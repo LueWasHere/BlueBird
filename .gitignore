@@ -1,3 +1,6 @@
-/target
-.replit/*
-__pycache__/*
+.replit
+__pycache__
+poetry.lock
+replit.nix
+pyproject.toml
+venv
