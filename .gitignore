@@ -1,3 +1,5 @@
 /target
 .replit/*
 __pycache__/*
+
+build/*
