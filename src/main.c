@@ -4,9 +4,7 @@
 #include "cogs/panic.h"
 
 int main(int argc, char* argv[]) {
-    printf("Hello, Codespaces!\n");
-
-    ParseArgs(argc, argv);
+    args parsedArgs = ParseArgs(argc, argv);
 
     return 0;
 }

@@ -15,11 +15,24 @@ typedef struct args {
     bool verbose;
 } args;
 
+enum ARG_NUMBER {
+    HELP_MESSAGE,
+    VERSION_MESSAGE,
+
+    INPUT_PATH,
+    OUTPUT_PATH,
+
+    VERBOSE,
+
+    INVALID
+};
+
 typedef struct ValidArgument {
     char* helpMessage;
     char* shortForm;
     char* longForm;
     bool acceptsInput;
+    int arg_number; // ARG_NUMBER enum
 } ValidArgument;
 
 args ParseArgs(int argc, char* argv[]);
