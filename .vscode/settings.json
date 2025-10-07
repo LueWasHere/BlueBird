@@ -1,6 +1,10 @@
 {
     "files.associations": {
         "stdlib.h": "c",
-        "formatting.h": "c"
+        "formatting.h": "c",
+        "arg_parser.h": "c",
+        "stdio.h": "c",
+        "string.h": "c",
+        "verbose.h": "c"
     }
 }

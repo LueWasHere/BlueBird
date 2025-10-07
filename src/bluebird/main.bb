@@ -1,4 +1,3 @@
-# BlueBird 1.0 Example
 ###
 Author: LueWasHere
 Date: 9/30/2025
@@ -81,14 +80,18 @@ fn whine(value: string) {
 
 class PrivatesAndPublics
     pub epicValue = "Super rad value"; # Variables are always infered as public, even when pub keyword isn't used
-    piv superSecretValue = "Nuh uh"; # Explicitly defined as private
+    priv superSecretValue = "Nuh uh"; # Explicitly defined as private
     
     fn &init {
         pub this.pubValue = "some value"; # Usage of "this" to assign new variables to the class is required inside a function
         throwAwayValue = 0; # this keyword not used, this value is tossed after the function is complete
     }
 
-    piv fn somePrivateFunction {
+    priv fn somePrivateFunction {
         return "Hehe, all the secrets are mine!!";
     }
 
+imut cantTouchMe = "I'm constant and can't be changed!";
+mut imJustABill = "Sitting on capital hill waiting to be ratified..."; # Mutability is assumed, immutability must be explicitly defined
+
+# cantTouchMe = ""; # Error

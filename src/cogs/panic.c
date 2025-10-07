@@ -1,9 +1,13 @@
+// ---- Include main header ----
 #include "panic.h"
 
+// ---- Global includes ----
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
+// ---- Helpers (Not defined in header) ----
+// --- Detect Platform ---
 #if defined(_WIN32) || defined(_WIN64)
     char* os = "Windows";
 #elif defined(__linux__)
@@ -32,7 +36,9 @@
 char* PanicNormalPlains[] = { "MemoryAllocationFailure",
                               "SyntaxError",
                               "InvalidArgument",
-                              "InvalidPanicType" };
+                              "InvalidPanicType",
+                              "NoInputFile",
+                              "FileIOError" };
 size_t NumberOfPanicPlains = sizeof(PanicNormalPlains) / sizeof(PanicNormalPlains[0]);
 
 int count_lines(const char *str) {
@@ -52,6 +58,7 @@ int count_lines(const char *str) {
     return lines + 1; // add one for the last line
 }
 
+// ---- Header definitions ----
 void BB_Panic(PanicData panic) {
     if (panic.panicType > (int)NumberOfPanicPlains || panic.panicType < 0) {
         PanicData newPanic;
@@ -77,6 +84,7 @@ void BB_Panic(PanicData panic) {
 
     printf("✗ PANIC [BB%04d %s]  %s:%d:%d", panic.panicType, PanicNormalPlains[panic.panicType], (panic.filepath ? panic.filepath : "unknown_file.bb"), panic.linenum, panic.charnum);
     if (!panic.compact) printf("\n\n");
+    else printf("  |  ");
     printf("%s\n", (panic.message ? panic.message : "-- No message --"));
 
     if (panic.compact) exit(EXIT_FAILURE);

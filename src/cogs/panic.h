@@ -9,7 +9,9 @@ enum PanicType {
     MEMORY_ALLOCATION_FAILURE,
     SYNTAX_ERROR,
     INVALID_ARGUMENT,
-    INVALID_PANIC_TYPE
+    INVALID_PANIC_TYPE,
+    NO_INPUT_FILE,
+    FILE_IO_ERROR
 };
 
 typedef struct PanicData {

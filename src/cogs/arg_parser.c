@@ -168,5 +168,20 @@ args ParseArgs(int argc, char* argv[]) {
         }
     }
 
+    if (!resArgs.inputPath) { 
+        BB_Panic((PanicData){ false, 0, 0, 
+                            "(CLI Arguments)", 
+                            BuildTraceback(
+                                NULL, 
+                                formatCallString(argc, argv),
+                                0,
+                                0,
+                                "No input file specefied"
+                            ), 
+                            NULL,
+                            "A path to a .bb file is required",
+                            NO_INPUT_FILE });
+    }
+
     return resArgs;
 }
