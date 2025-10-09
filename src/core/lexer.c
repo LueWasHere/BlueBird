@@ -72,7 +72,8 @@ void _AddWordToCollectionIfNotEmpty(char** word, int* length, TokenCollection* c
         resToken->tokenRaw = malloc(*length + 1);
         strcpy(resToken->tokenRaw, *word);
 
-        resToken->tokenType = WORD;
+        if (_CheckInCollection(keywords, number_of_keywords, *word)) resToken->tokenType = NAMED_OPERATOR;
+        else resToken->tokenType = WORD;
 
         memset(*word, '\0', *length);
         *length = 0;
@@ -97,6 +98,10 @@ TokenCollection LexFile(char* filePath, bool verbose) {
     char* build_word = malloc(MAX_LINE);
     int build_length = 0;
     char* build_word_pointer = &build_word;
+
+    bool build_string = false;
+    bool build_with_single = false;
+
     memset(build_word, '\0', MAX_LINE);
 
     bool inComment = false;
@@ -128,7 +133,7 @@ TokenCollection LexFile(char* filePath, bool verbose) {
 
             bool foundToken = false;
 
-            if (!inComment) {
+            if (!inComment && !build_string) {
                 // First, check for a delimeter in order of length
                 //if (_CheckInCollection(delimeters, number_of_delimeters, tripleCheck)) { _AddTokenToCollection(tripleCheck, DELIMETER, &simpleTokens); }
                 //else if (_CheckInCollection(delimeters, number_of_delimeters, doubleCheck)) { _AddTokenToCollection(doubleCheck, DELIMETER, &simpleTokens); }
@@ -138,6 +143,14 @@ TokenCollection LexFile(char* filePath, bool verbose) {
                     _AddWordToCollectionIfNotEmpty(build_word_pointer, &build_length, &simpleTokens); 
                     _AddTokenToCollection(singleCheck, DELIMETER, &simpleTokens); 
                     foundToken = true; 
+
+                    if (!strcmp("\"", singleCheck)) {
+                        build_string = true;
+                        build_with_single = false;
+                    } else if (!strcmp("'", singleCheck)) {
+                        build_string = true;
+                        build_with_single = true;
+                    }
                 }
                 
                 // Then check for logicals in order of length
@@ -157,13 +170,27 @@ TokenCollection LexFile(char* filePath, bool verbose) {
                 }
                 
                 // Finally, handle word logic
-                if (!foundToken && strcmp(singleCheck, "\r") && strcmp(singleCheck, "\n") && strcmp(singleCheck, " ")) {
+                if (!foundToken && strcmp(singleCheck, "\r") && strcmp(singleCheck, "\n") && strcmp(singleCheck, " ") && !build_string) {
                     strcat(build_word, singleCheck);
                     build_length++;
-                } else if (!foundToken && (!strcmp(singleCheck, "\r") || !strcmp(singleCheck, "\n") || !strcmp(singleCheck, " "))) {
+                } else if (!foundToken && (!strcmp(singleCheck, "\r") || !strcmp(singleCheck, "\n") || !strcmp(singleCheck, " ")) && !build_string) {
                     _AddWordToCollectionIfNotEmpty(build_word_pointer, &build_length, &simpleTokens);
                 }
             } else if (!strcmp(doubleCheck, "\n") && !inMultilineComment) inComment = false;
+            else if (build_string) {
+                if (!strcmp("'", singleCheck) && build_with_single) { 
+                    _AddWordToCollectionIfNotEmpty(build_word_pointer, &build_length, &simpleTokens); 
+                    build_string = false;
+                    _AddTokenToCollection(singleCheck, DELIMETER, &simpleTokens);
+                } else if (!strcmp("\"", singleCheck) && !build_with_single) {
+                    _AddWordToCollectionIfNotEmpty(build_word_pointer, &build_length, &simpleTokens); 
+                    build_string = false;
+                    _AddTokenToCollection(singleCheck, DELIMETER, &simpleTokens);
+                } else {
+                    strcat(build_word, singleCheck);
+                    build_length++;
+                }
+            }
         }
         
         if ((int)strlen(buffer) > peakBufferUsage && verbose) peakBufferUsage = strlen(buffer);

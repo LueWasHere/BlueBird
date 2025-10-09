@@ -9,7 +9,7 @@ enum TokenType {
     DELIMETER,
     LOGIC_OPERATOR,
     NAMED_OPERATOR, // A.K.A Keyword
-    DATA_MARKER
+    ESCAPE
 };
 
 typedef struct Token {

@@ -1,4 +1,4 @@
-fn fib_rec( nth: Uint8 ) -> Uint64 {
+fn fib_rec( nth: Uint8 ) -> Uint64 | !ValuePanic {
     ###
     Recursive function to calculate the nth Fibonacci number.
     ###

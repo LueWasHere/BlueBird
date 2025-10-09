@@ -95,3 +95,6 @@ imut cantTouchMe = "I'm constant and can't be changed!";
 mut imJustABill = "Sitting on capital hill waiting to be ratified..."; # Mutability is assumed, immutability must be explicitly defined
 
 # cantTouchMe = ""; # Error
+
+escp = "Haha! \"";
+escp = 'haha! \'';
