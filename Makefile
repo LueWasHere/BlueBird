@@ -4,12 +4,11 @@ CFLAGS  ?= -Wall -Wextra -O0 -g
 LDFLAGS ?=
 SRCDIR  := src
 BUILDDIR:= build
-BIN     := $(BUILDDIR)/app
+APPNAME := bluebird
+BIN     := $(BUILDDIR)/${APPNAME}
 
 # All .c files recursively under src/
 SOURCES := $(shell find $(SRCDIR) -name '*.c')
-
-@echo "Detected sources: "
 
 # Map src/foo/bar.c -> build/foo/bar.o
 OBJECTS := $(patsubst $(SRCDIR)/%.c,$(BUILDDIR)/%.o,$(SOURCES))
@@ -32,7 +31,7 @@ $(BUILDDIR)/%.o: $(SRCDIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 run: $(BIN)
-	./$(BIN)
+	./$(BIN) ./bluebird/10_fib.bb
 
 clean:
 	rm -rf $(BUILDDIR) $(BIN)

@@ -5,7 +5,11 @@
 #include <stdbool.h>
 
 enum TokenType {
-    NAME
+    WORD,
+    DELIMETER,
+    LOGIC_OPERATOR,
+    NAMED_OPERATOR, // A.K.A Keyword
+    DATA_MARKER
 };
 
 typedef struct Token {

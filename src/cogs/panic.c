@@ -116,7 +116,7 @@ char* BuildTraceback(char* context, char* offender, int linenum, int charnum, ch
             sprintf(formattedContext, "%d | %s", linenum-1, context);
             formattedContext[context_length-1] = '\0';
         } else if (numberOfLinesInContext != 0) {
-            char* line = strtok(context, "\n");
+            /*char* line = strtok(context, "\n");
             int loc_line_num = 0;
 
             while (line != NULL) {
@@ -138,7 +138,9 @@ char* BuildTraceback(char* context, char* offender, int linenum, int charnum, ch
                 strcat(formattedContext, next_append);
 
                 line = strtok(NULL, "\n");
-            }
+            }*/
+
+            formattedContext = "(TMP TRACEBACK)";
         }
     } else {
         formattedContext = "";
