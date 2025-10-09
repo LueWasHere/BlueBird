@@ -7,6 +7,8 @@ BUILDDIR:= build
 APPNAME := bluebird
 BIN     := $(BUILDDIR)/${APPNAME}
 
+TEST_PROGRAM := ./bluebird/99_testAll.bb
+
 # All .c files recursively under src/
 SOURCES := $(shell find $(SRCDIR) -name '*.c')
 
@@ -31,7 +33,7 @@ $(BUILDDIR)/%.o: $(SRCDIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 run: $(BIN)
-	./$(BIN) ./bluebird/10_fib.bb
+	./$(BIN) $(TEST_PROGRAM)
 
 clean:
 	rm -rf $(BUILDDIR) $(BIN)
