@@ -65,7 +65,7 @@ Prerequisites
 ### Building
 
 ```bash
-git clone https://github.com/<your-username>/BlueBird.git
+git clone https://github.com/LueWasHere/BlueBird.git
 cd BlueBird
 mkdir build && cd build
 make all
