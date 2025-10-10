@@ -1,3 +1,5 @@
+<div id="bluebird logo" style="text-align: center;">![BlueBird Logo](BlueBird.png)</div>
+
 # 🕊️ BlueBird Language
 
 BlueBird is a modern, lightweight programming language focused on **clarity, speed, and expressive syntax**.  
@@ -114,7 +116,7 @@ Make sure to update tests as appropriate.
 ---
 
 ## ⚖️ License
-MIT License © 2025 [Adam S. Duncan](adamduncan.greyarea.icu)
+MIT License © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 ---
 
