@@ -1,4 +1,4 @@
-<div id="bluebird logo" style="text-align: center;">![BlueBird Logo](BlueBird.png)</div>
+<img id="bluebird logo" style="align: center;">![BlueBird Logo](BlueBird.png)</img>
 
 # 🕊️ BlueBird Language
 
