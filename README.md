@@ -37,6 +37,8 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValuePanic {
 }
 ```
 
+---
+
 ## 🛠️ Build & Run
 Prerequisites
 * Make ≥ 4.3
@@ -59,11 +61,15 @@ Upon running ```make all```, the executable will be contained in ```./build/blue
 ./<path-to-bluebird>/bluebird <path-to-source-file>.bb
 ```
 
+---
+
 ## 📜 Philosophy
 
 BlueBird rejects the trend of hidden abstraction layers and cryptic macro magic.
 It aims for explicitness, intentional design, and error transparency.
 Every construct should say what it means - no more, no less.
+
+---
 
 ## 🧠 Design Principles
 | Principle                | Description                                                      |
@@ -72,6 +78,8 @@ Every construct should say what it means - no more, no less.
 | **No Hidden Behavior**   | No automatic memory juggling, no implicit conversions.           |
 | **Native Safety**        | You can touch memory, but you’ll *know* when you do.             |
 | **Keywords over Macros** | `panic`, `throw`, `guard` - simple, clear, and visible.          |
+
+---
 
 ## 🧰 Project Structure
 
@@ -85,13 +93,17 @@ Every construct should say what it means - no more, no less.
 └── docs/               # Language documentation
 ```
 
+---
+
 ## 🐦 Roadmap
-☑ Syntax and language design
-☐ Core compiler and lexer
-☐ Bytecode interpreter
-☐ Standard library
-☐ Package manager (bbpkg)
-☐ IDE syntax highlighting + LSP
+#### ☑ Syntax and language design
+#### ☐ Core compiler and lexer
+#### ☐ Bytecode interpreter
+#### ☐ Standard library
+#### ☐ Package manager (bbpkg)
+#### ☐ IDE syntax highlighting + LSP
+
+---
 
 ## 🤝 Contributing
 
@@ -99,9 +111,13 @@ Pull requests are welcome!
 For major changes, open an issue first to discuss what you'd like to change.
 Make sure to update tests as appropriate.
 
+---
+
 ## ⚖️ License
 MIT License © 2025 [Adam S. Duncan](adamduncan.greyarea.icu)
 
+---
+
 ## Motto
 
-| “Let your programs fly free as a bluebird”
+> “Let your programs fly free as a bluebird”
