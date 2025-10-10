@@ -4,6 +4,7 @@
 #include "cogs/panic.h"
 
 #include "core/lexer.h"
+#include "core/bbvm.h"
 #include "cogs/verbose.h"
 
 ValidArgument validArgsM[] = { (ValidArgument){ "Prints the help message", "-h", "--help", false, HELP_MESSAGE },
@@ -52,9 +53,16 @@ int main(int argc, char* argv[]) {
 
     printf("Got %ld tokens\n", tokens.numberOfTokens);
 
-    for (int i = 0; i < (int)tokens.numberOfTokens; i++) {
-        printf("%s | %d (%s)\n", tokens.collectedTokens[i].tokenRaw, tokens.collectedTokens[i].tokenType, TokenNames[tokens.collectedTokens[i].tokenType]);
-    }
+    //for (int i = 0; i < (int)tokens.numberOfTokens; i++) {
+    //    printf("%s | %d (%s)\n", tokens.collectedTokens[i].tokenRaw, tokens.collectedTokens[i].tokenType, TokenNames[tokens.collectedTokens[i].tokenType]);
+    //}
+
+    printf("Running test program\n");
+
+    int test_program[] = { NOP, LOAD_REGISTER_IMMEDIATE, 5, 7423 };
+    int test_program_length = sizeof(test_program) / sizeof(test_program[0]);
+
+    _RUN(test_program, test_program_length, 32);
 
     printf("K\n");
 

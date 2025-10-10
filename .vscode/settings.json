@@ -5,6 +5,7 @@
         "arg_parser.h": "c",
         "stdio.h": "c",
         "string.h": "c",
-        "verbose.h": "c"
+        "verbose.h": "c",
+        "lexer.h": "c"
     }
 }
