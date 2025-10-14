@@ -49,9 +49,9 @@ int main(int argc, char* argv[]) {
     if (parsedArgs.versionMessage) PrintVersionNumber();
 
     if (parsedArgs.verbose) ClearTerminal();
-    TokenCollection tokens = LexFile(parsedArgs.inputPath, parsedArgs.verbose);
+    //TokenCollection tokens = LexFile(parsedArgs.inputPath, parsedArgs.verbose);
 
-    printf("Got %ld tokens\n", tokens.numberOfTokens);
+    //printf("Got %ld tokens\n", tokens.numberOfTokens);
 
     //for (int i = 0; i < (int)tokens.numberOfTokens; i++) {
     //    printf("%s | %d (%s)\n", tokens.collectedTokens[i].tokenRaw, tokens.collectedTokens[i].tokenType, TokenNames[tokens.collectedTokens[i].tokenType]);
@@ -59,7 +59,25 @@ int main(int argc, char* argv[]) {
 
     printf("Running test program\n");
 
-    int test_program[] = { NOP, LOAD_REGISTER_IMMEDIATE, 5, 7423 };
+    int test_program[] = { CALL_ADDRESS_WITH_IMMEDIATE_AS_ADDRESS, 3, // Call Fib_Idiomatic
+                           MAIN_RETURN_IMMEDIATE, 0, 
+                           // Fib_idiomatic
+                               LOAD_REGISTER_IMMEDIATE, 2, 47, // Calculate 92nd fib number 
+                               LOAD_REGISTER_IMMEDIATE, 0, 0,  // a = 0
+                               LOAD_REGISTER_IMMEDIATE, 1, 1,  // b = 1
+                               
+                               // _Loop:
+                                   COMPARE_REGISTER_WITH_IMMEDIATE, 2, 0, // Compare register 2 with 0
+                                   JUMP_IF_EQUAL_WITH_IMMEDIATE_AS_ADDRESS, 34, // If equal, goto return
+                                   
+                                   ADD_REGISTERS, 0, 1, 1,
+                                   SWAP_REGISTERS, 0, 1,
+
+                                   // Decrement loop counter and jump back
+                                   DECREMENT_REGISTER, 2,
+                                   JUMP_UNCONDITIONAL_WITH_IMMEDIATE_AS_ADDRESS, 12,
+                               // _Return
+                                   RETURN_VOID_FROM_CALL };
     int test_program_length = sizeof(test_program) / sizeof(test_program[0]);
 
     _RUN(test_program, test_program_length, 32);
