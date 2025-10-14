@@ -136,6 +136,6 @@ MIT License © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 ---
 
-## Motto
+## 🧭 Motto
 
 > “Let your programs fly free as a bluebird”
