@@ -46,7 +46,7 @@ int _RUN(int program[], int program_length, int maxHeapSize) {
 
     int return_value = 0;
 
-    printf("Program starting.\n");
+    //printf("Program starting.\n");
     for (int i = 0; i < program_length; i++) {
         STACK_FRAME current_frame = (STACK_FRAME){ FLAGS, stackPointer, i - 1 };
 
@@ -149,16 +149,16 @@ int _RUN(int program[], int program_length, int maxHeapSize) {
                 break;
         }
     }
-    printf("Program finished.\n");
+    //printf("Program finished.\n");
 
-    printf("Ending register values: \n");
-    for (int i = 0; i < 64; i++) {
-        if ((i % 8) == 0) printf("\n");
-        else printf(" ");
+    //printf("Ending register values: \n");
+    //for (int i = 0; i < 64; i++) {
+    //    if ((i % 8) == 0) printf("\n");
+    //    else printf(" ");
    
-        printf("%u", registers[i]);
-    }
-    printf("\n");
+    //    printf("%u", registers[i]);
+    //}
+    printf("%u", registers[0]);
 
     free(heap);
 

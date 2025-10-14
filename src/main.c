@@ -57,7 +57,7 @@ int main(int argc, char* argv[]) {
     //    printf("%s | %d (%s)\n", tokens.collectedTokens[i].tokenRaw, tokens.collectedTokens[i].tokenType, TokenNames[tokens.collectedTokens[i].tokenType]);
     //}
 
-    printf("Running test program\n");
+    //printf("Running test program\n");
 
     int test_program[] = { CALL_ADDRESS_WITH_IMMEDIATE_AS_ADDRESS, 3, // Call Fib_Idiomatic
                            MAIN_RETURN_IMMEDIATE, 0, 
