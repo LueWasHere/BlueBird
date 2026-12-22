@@ -4,7 +4,7 @@
 /* Strings borrow image bytes or retain a heap owner.
    Type zero is an empty binding and can never be read as a value. */
 enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, BOX = 20, ALIAS = 21 };
-typedef struct {
+typedef struct Scalar {
     Id type, length;
     struct HeapObject *object;
     bool readonly;
@@ -29,7 +29,7 @@ typedef struct HeapObject {
 typedef struct Frame {
     struct Frame *caller;
     Block *mark;
-    Id fn, pc, site, dest, depth;
+    Id fn, pc, site, dest, depth, ip;
     Scalar pending;
     Id stage;
     Scalar slots[];

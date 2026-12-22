@@ -121,6 +121,8 @@ void release_until(BBImage *b, Block *mark) {
 
 void bb_free(BBImage *b) {
     if (!b) return;
+    if (b->fn)
+        for (Id i = 0; i < b->functions; i++) free(b->fn[i].ins);
     release_until(b, NULL);
     free(b->bytes);
     free(b);
@@ -427,6 +429,7 @@ static bool parse_image(BBImage *b, size_t length) {
     functions(b);
     classes(b);
     verify_code(b);
+    bb_cache_constants(b);
     return true;
 }
 

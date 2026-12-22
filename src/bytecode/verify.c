@@ -1,4 +1,5 @@
 #include "bytecode/internal.h"
+#include <stdlib.h>
 #include <string.h>
 
 /* D destination, Q discardable destination, L binding, S source.
@@ -64,8 +65,17 @@ const Opcode bb_opcodes[256] = {
 
 typedef struct {
     Id pc, op, dest, jump, base, count, reads[3], nread;
+    Id fields[4], link, src[2];
+    uint8_t src_mode[2], lmode, nsrc, has_link;
     bool reached, queued;
 } Instruction;
+
+/* Resolve one source operand's mode bits into a runtime-friendly form. */
+static void capture_source(Instruction *in, Id mode, Id x) {
+    Id i = in->nsrc++;
+    in->src[i] = x;
+    in->src_mode[i] = (uint8_t)mode;
+}
 
 static bool receiver(Function *f, Id slot) {
     return (f->flags & 1) && slot == f->arity;
@@ -74,14 +84,19 @@ static bool receiver(Function *f, Id slot) {
 static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
-    const char *format = bb_opcodes[op].layout;
-    if (!format) reject(b, "unknown opcode");
-    in->dest = in->jump = ABSENT;
+    const char *layout = bb_opcodes[op].layout;
+    if (!layout) reject(b, "unknown opcode");
+    in->dest = in->jump = in->link = ABSENT;
+    in->nsrc = 0;
+    in->has_link = 0;
+    in->lmode = 0;
+    for (Id i = 0; i < 4; i++) in->fields[i] = 0;
     Function *callee = NULL;
     Id global = ABSENT;
-    for (; *format; format++) {
+    for (const char *format = layout; *format; format++) {
         char kind = *format;
         Id x = read_le(b, r, kind == 'V' ? 2 : 4);
+        in->fields[format - layout] = x;
         if (strchr("DQLS", kind)) {
             Id mode = modes & 3;
             modes >>= 2;
@@ -90,8 +105,15 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     receiver(f, x)) reject(b, "invalid destination");
                 in->dest = x;
             } else {
-                if (kind == 'L' && (mode > 1 || (mode && b->current != b->entry)))
-                    reject(b, "invalid binding operand");
+                if (kind == 'L') {
+                    if (mode > 1 || (mode && b->current != b->entry))
+                        reject(b, "invalid binding operand");
+                    in->has_link = 1;
+                    in->lmode = (uint8_t)mode;
+                    in->link = x;
+                } else {
+                    capture_source(in, mode, x);
+                }
                 if ((!mode && x >= f->slots) || (mode == 1 && x >= b->globals) ||
                     (mode == 2 && x >= b->constants)) reject(b, "source out of bounds");
                 if (op == 0x13) {
@@ -338,6 +360,33 @@ void verify_code(BBImage *b) {
             if (in->op >= 0x40 && in->op <= 0x42 && !boundary(b, starts, id, in->jump))
                 reject(b, "invalid jump target");
         }
+        f->nins = flow.n;
+        size_t decoded_bytes = (size_t)flow.n * sizeof(DecodedIns);
+        if (flow.n && decoded_bytes / sizeof(DecodedIns) != flow.n)
+            reject(b, "image memory limit exceeded");
+        if (decoded_bytes > MAX_MEMORY - b->allocated)
+            reject(b, "image memory limit exceeded");
+        DecodedIns *decoded = calloc(flow.n, sizeof(DecodedIns));
+        if (flow.n && !decoded) reject(b, "out of memory");
+        f->ins = decoded;
+        for (Id i = 0; i < flow.n; i++) {
+            Instruction *in = flow.ins + i;
+            DecodedIns *out = decoded + i;
+            out->pc = in->pc;
+            out->op = (uint8_t)in->op;
+            for (Id j = 0; j < 4; j++) out->fields[j] = in->fields[j];
+            out->jump = in->op >= 0x40 && in->op <= 0x42 ? flow.index[in->jump] : ABSENT;
+            out->link = in->link;
+            out->count = in->count;
+            out->lmode = in->lmode;
+            out->has_link = in->has_link;
+            out->nsrc = in->nsrc;
+            for (Id j = 0; j < 2; j++) {
+                out->src[j] = in->src[j];
+                out->src_mode[j] = in->src_mode[j];
+            }
+        }
+        b->allocated += decoded_bytes;
         charge(b, b->handlers);
         for (Id i = 0; i < b->handlers; i++) {
             Handler h = b->handler[i];
@@ -350,6 +399,7 @@ void verify_code(BBImage *b) {
                 (h.target >= h.start && h.target < h.end) ||
                 h.dest >= f->slots || f->slot[h.dest].type || f->slot[h.dest].flags ||
                 h.dest < f->arity) reject(b, "invalid handler range or destination");
+            b->handler[i].target_ip = flow.index[h.target];
         }
         b->current = id;
         b->offset = start;

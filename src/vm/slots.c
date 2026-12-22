@@ -45,7 +45,7 @@ static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
 }
 
 static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x) {
-    if (mode == 2) return bb_constant(b, x);
+    if (mode == 2) return b->constant_values[x];
     if (mode == 3) return (Scalar){.type=SIGNED,
         .i=x <= INT32_MAX ? (int64_t)x : (int64_t)x - INT64_C(4294967296)};
     Scalar v = bb_read(mode ? globals[x] : frame->slots[x]);
@@ -92,6 +92,7 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
             frame->pending = (Scalar){0};
             frame->stage = 0;
             frame->pc = h->target;
+            frame->ip = h->target_ip;
             return frame;
         }
         Id effect = b->fn[frame->fn].effect;
@@ -128,7 +129,7 @@ static Frame *dispatch(BBImage *b, Frame *caller, Scalar self, Id fn, Id dest, I
 /* Resume the same instruction after each initializer. Only publish the
    result after both stages and all required base constructors succeed. */
 static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent,
-                        Id base, Id count) {
+                        Id base, Id count, Id ip) {
     Class c = b->class[id];
     if (!frame->stage) {
         if (parent && parent->type) reject(b, "base already initialized");
@@ -142,6 +143,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
             continue;
         }
         if (init) bb_access(b, id, b->fn[fn].flags);
+        frame->ip = ip;
         frame->pc = frame->site;
         return dispatch(b, frame, frame->pending, fn, ABSENT, base, init ? count : 0);
     }
@@ -174,35 +176,28 @@ static void run_frames(BBImage *b) {
     while (frame) {
         if (b->stress || b->live >= b->threshold) bb_collect(b, frame, globals);
         Function *f = &b->fn[frame->fn];
-        size_t start = b->sections[6].pos + f->start;
-        frame->site = frame->pc;
+        Id cur_ip = frame->ip;
+        const DecodedIns *in = f->ins + cur_ip;
+        frame->ip = cur_ip + 1;
+        frame->site = in->pc;
+        frame->pc = cur_ip + 1 < f->nins ? f->ins[cur_ip + 1].pc : f->length;
         b->trace_depth = frame->depth;
         b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site};
         location(b, frame->fn, frame->site);
-        Reader r = {start + frame->pc, start + f->length};
-        Id op = read_le(b, &r, 1);
-        Id modes = read_le(b, &r, 1);
-        Id fields[4] = {0}, count = 0, n = 0;
+        Id op = in->op;
+        const Id *fields = in->fields;
+        Id count = in->count;
+        Id d = fields[0];
         Scalar *slot = NULL;
         Binding binding = {0};
-        Scalar operands[2] = {0};
-        const char *layout = bb_opcodes[op].layout;
-        for (Id i = 0; layout[i]; i++) {
-            char kind = layout[i];
-            Id x = fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
-            if (kind == 'A') count = read_le(b, &r, 2);
-            if (kind == 'S') operands[n++] = source(b, frame, globals, modes & 3, x);
-            if (kind == 'L') {
-                slot = modes & 3 ? globals+x : frame->slots+x;
-                binding = modes & 3 ? b->global[x] : f->slot[x];
-                if (!slot->type) reject(b, "uninitialized binding");
-            }
-            if (strchr("DQSL", kind)) modes >>= 2;
+        if (in->has_link) {
+            slot = in->lmode ? globals + in->link : frame->slots + in->link;
+            binding = in->lmode ? b->global[in->link] : f->slot[in->link];
+            if (!slot->type) reject(b, "uninitialized binding");
         }
-        frame->pc = r.pos - start;
-        location(b, frame->fn, frame->site);
-        Id d = fields[0];
-        Scalar x = operands[0], y = operands[1];
+        Scalar x = {0}, y = {0};
+        if (in->nsrc) x = source(b, frame, globals, in->src_mode[0], in->src[0]);
+        if (in->nsrc > 1) y = source(b, frame, globals, in->src_mode[1], in->src[1]);
         Scalar link = slot ? bb_target(*slot) : (Scalar){0};
         Scalar target = bb_read(link);
         if (slot) {
@@ -229,9 +224,15 @@ static void run_frames(BBImage *b) {
             bb_ref(b, slot, binding);
             globals[d] = *slot;
             break;
-        case 0x40: frame->pc = d; break;
+        case 0x40:
+            frame->ip = in->jump;
+            frame->pc = f->ins[in->jump].pc;
+            break;
         case 0x41: case 0x42:
-            if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) frame->pc = fields[1];
+            if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) {
+                frame->ip = in->jump;
+                frame->pc = f->ins[in->jump].pc;
+            }
             break;
         case 0x50: frame = push(b, frame, fields[1], d, fields[2]); break;
         case 0x51: case 0x65: {
@@ -249,14 +250,14 @@ static void run_frames(BBImage *b) {
         case 0x61: {
             if (!frame->stage && x.type != CLASS) reject(b, "expected class");
             Id id = frame->stage ? b->named[frame->pending.type-256].owner : x.length;
-            frame = construct(b, frame, id, d, NULL, fields[2], count);
+            frame = construct(b, frame, id, d, NULL, fields[2], count, cur_ip);
             break;
         }
         case 0x62: assign(b, frame, d, bb_field(b, x, fields[2], NULL)); break;
         case 0x63: bb_field(b, target, fields[1], &x); break;
         case 0x64: {
             Scalar *base = base_slot(b, frame->slots[f->arity], d);
-            frame = construct(b, frame, d, ABSENT, base, fields[1], count);
+            frame = construct(b, frame, d, ABSENT, base, fields[1], count, cur_ip);
             break;
         }
         case 0x66:

@@ -9,14 +9,24 @@
 enum { MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096, MAX_DEPTH = 4096 };
 
 typedef uint32_t Id;
+typedef struct Scalar Scalar;
 typedef struct { size_t pos, end; } Reader;
 typedef struct { Id type, flags; } Binding;
+
+/* Runtime view of a verified instruction. Operand modes are resolved once so
+   the dispatch loop never re-parses bytecode layouts or mode bits. */
+typedef struct {
+    Id pc, fields[4], jump, link, count, src[2];
+    uint8_t op, lmode, nsrc, has_link, src_mode[2], pad[2];
+} DecodedIns;
 typedef struct {
     Id name, owner, flags, arity, slots, result, effect, start, length;
     Binding *slot;
+    DecodedIns *ins;
+    Id nins;
     bool listed;
 } Function;
-typedef struct { Id fn, start, end, target, type, dest; } Handler;
+typedef struct { Id fn, start, end, target, target_ip, type, dest; } Handler;
 typedef struct { Id name, kind, owner; } Named;
 typedef struct {
     Id count, *bases, type, fields, *names, methods, *functions;
@@ -32,6 +42,7 @@ struct BBImage {
     Reader sections[9];
     Id entry, constants, types, globals, functions, classes, handlers;
     Constant *pool;
+    Scalar *constant_values;
     Named *named;
     Binding *global;
     Id *global_names;
@@ -65,4 +76,5 @@ bool is_error(BBImage *b, Id type);
 typedef struct { const char *name, *layout; } Opcode;
 extern const Opcode bb_opcodes[256];
 void verify_code(BBImage *b);
+void bb_cache_constants(BBImage *b);
 #endif
