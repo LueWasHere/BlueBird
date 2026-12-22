@@ -1,10 +1,11 @@
 #include "vm/slots.h"
+#include "extensions/runtime.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
-/* Collection only runs between instructions. C temporaries never cross
-   that boundary, so allocations within one instruction need no root stack. */
+/* VM allocation never collects. Native providers may explicitly collect
+   between API calls, when all live handles are registered as roots. */
 HeapObject *bb_object(BBImage *b, Id count, size_t bytes) {
     if (count > MAX_MEMORY / sizeof(Scalar) || bytes > MAX_MEMORY)
         reject(b, "object too large");
@@ -37,6 +38,7 @@ size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
         mark(&gray, f->pending);
         for (Id i = 0; i < b->fn[f->fn].slots; i++) mark(&gray, f->slots[i]);
     }
+    if (b->native) bb_native_mark(b, &gray, mark);
     while (gray) {
         HeapObject *o = gray;
         gray = o->gray;

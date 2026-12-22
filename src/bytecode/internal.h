@@ -52,6 +52,8 @@ struct BBImage {
     BBSource *source;
     char *error;
     size_t capacity;
+    struct NativeRuntime *native;
+    jmp_buf *native_trap;
     jmp_buf failure;
 };
 

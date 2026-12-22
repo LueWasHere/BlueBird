@@ -1,4 +1,5 @@
 #include "bytecode/internal.h"
+#include "extensions/runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +79,10 @@ static void describe_location(BBImage *b) {
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {
+    if (b->native_trap) {
+        snprintf(b->error, b->capacity, "%s", message);
+        longjmp(*b->native_trap, 1);
+    }
     if (b->source) snprintf(b->error, b->capacity, "%s", message);
     else if (b->current == ABSENT)
         snprintf(b->error, b->capacity, "byte %zu: %s", b->offset, message);
@@ -119,6 +124,7 @@ void release_until(BBImage *b, Block *mark) {
 
 void bb_free(BBImage *b) {
     if (!b) return;
+    bb_native_shutdown(b);
     release_until(b, NULL);
     free(b->bytes);
     free(b);
