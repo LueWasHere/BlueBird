@@ -1,3 +1,4 @@
+from hashlib import sha256
 import re
 import sys
 from pathlib import Path
@@ -12,7 +13,7 @@ def check(path, output="", error=None, known=None, label=None):
     result = run(["build/bluebird", path], capture_output=True, text=True, timeout=3)
     if known and (result.returncode, result.stdout, result.stderr) == (1, "", known + "\n"):
         counts["known"] += 1
-        print(f"KNOWN {label}: {known}")
+        print(f"KNOWN {label or path}: {known}")
         return
     if error is None:
         diagnostic = not result.stderr
@@ -26,6 +27,33 @@ def check(path, output="", error=None, known=None, label=None):
     counts["diagnostic" if error else "output"] += 1
 
 
+def check_originals():
+    root = Path("tests/original")
+    manifest = dict(line.split("  ")[::-1] for line in (root / "SHA256SUMS").read_text().splitlines())
+    if set(manifest) != {p.name for p in root.glob("*.bb")}:
+        raise AssertionError("Original example set changed")
+    for name, digest in manifest.items():
+        if sha256((root / name).read_bytes()).hexdigest() != digest:
+            raise AssertionError(f"{name} differs from the original snapshot")
+    check(root / "00_minimal.bb", "ok\n")
+    check(root / "01_indentsVbraces.bb", "indent\nbraces\n")
+    check(root / "02_autoSemicolons.bb", "one\ntwo\nthree\n")
+    check(root / "03_none_reinforcement.bb", "pong\n")
+    check(root / "04_scoping.bb", "inner 10\nouter 0\n")
+    check(root / "05_refVcopy.bb", "A\nB\nY\nZ\n")
+    check(root / "06_mutVimut.bb", error="immutable binding")
+    check(root / "09_datatypes.bb", known="line 4: expected newline or semicolon")
+    # These spellings were deliberately retired. Pin the first diagnostic.
+    for name, message in {
+        "07_class_staticVinstance.bb": "line 2: unexpected character",
+        "08_inheritance_override.bb": "line 2: unexpected character",
+        "10_fib.bb": "line 1: expected error type",
+        "99_testAll.bb": "line 18: unexpected character",
+    }.items():
+        check(root / name, error=message)
+
+
+check_originals()
 check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
 check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
 check("bluebird/examples/03_none_reinforcement.bb", "pong\n")

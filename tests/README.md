@@ -21,6 +21,18 @@ python3 tests/run.py --strict
 - [integration](integration/) and [regression](regression/) keep their
   existing expectations in [run.py](run.py).
 
+## Original source examples
+
+[tests/original](original/) preserves all 12 files from
+[ddcc01a](https://github.com/LueWasHere/BlueBird/tree/ddcc01a/bluebird/examples).
+The runner checks their SHA-256 digests before running the exact bytes.
+Keep these files unchanged. Edit [the current examples](../bluebird/examples/)
+when the language evolves.
+
+Example 06 intentionally writes to an immutable binding. Examples 07, 08
+and 99 use the retired constructor spelling, and 10 uses the old error
+name. Tests check those historical diagnostics separately from current syntax.
+
 ## README conformance
 
 [fib_naive.bb](readme/fib_naive.bb) and
