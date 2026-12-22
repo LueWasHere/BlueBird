@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <string.h>
 #include <stddef.h>
 #include "bytecode/code.h"
 #include "diagnostics/error.h"
@@ -36,13 +38,34 @@ static Value add(int64_t a, int64_t b, int subtract, int line) {
     return (Value){.type=INT, .number=subtract ? a-b : a+b};
 }
 
+static Value compare(Value a, Value b, int op, int line) {
+    if (a.type != b.type) fail(line, "comparison type mismatch");
+    if (op != EQ && op != NE && a.type != INT)
+        fail(line, "ordering requires integers");
+    int order = a.type == STR ? strcmp(a.string, b.string)
+                              : (a.number > b.number) - (a.number < b.number);
+    int result = op == EQ ? order == 0 : op == NE ? order != 0 :
+                 op == LE ? order <= 0 : op == GE ? order >= 0 :
+                 op == '<' ? order < 0 : order > 0;
+    return (Value){.type=BOOL, .number=result};
+}
+
+enum { MAX_FRAMES = 256, MAX_VALUES = 8192 };
+typedef struct {
+    Cell slots[SLOTS];
+    int resume, discard;
+} Frame;
+
 void run(const Instruction *code) {
-    Cell slots[SLOTS] = {0};
-    // Left-associative arithmetic needs two operands, plus one pending assignment.
-    Value stack[3];
+    static Frame frames[MAX_FRAMES];
+    static Value stack[MAX_VALUES];
+    int depth = 0;
     int sp = 0, pc = 0;
     for (;;) {
         const Instruction *i = &code[pc++];
+        Cell *slots = frames[depth].slots;
+        if ((i->op == PUSH || i->op == LOAD) && sp == MAX_VALUES)
+            fail(i->line, "operand stack overflow");
         Cell *c = &slots[i->slot];
         int line = i->line;
         if (i->declare) *c = (Cell){.type=i->constraint};
@@ -69,7 +92,14 @@ void run(const Instruction *code) {
             stack[sp++] = add(a, b, i->op == MINUS, line);
             break;
         }
-        case OUTPUT: display(stack[--sp]); break;
+        case OUTPUT:
+            sp -= i->other;
+            for (int k = 0; k < i->other; k++) {
+                if (k) putchar(' ');
+                display(stack[sp + k]);
+            }
+            putchar('\n');
+            break;
         case TEST:
             if (integer(target(c,line)->value,line) >= integer(slots[i->other].value,line))
                 pc = i->jump;
@@ -77,6 +107,32 @@ void run(const Instruction *code) {
         case NEXT:
             assign(c, add(integer(target(c,line)->value,line), 1, 0, line), line);
             pc = i->jump;
+            break;
+        case CMP: {
+            Value right = stack[--sp];
+            stack[sp-1] = compare(stack[sp-1], right, i->other, line);
+            break;
+        }
+        case JUMP: pc = i->jump; break;
+        case BRANCH_FALSE:
+            check(BOOL, stack[--sp], line);
+            if (!stack[sp].number) pc = i->jump;
+            break;
+        case INVOKE:
+            if (++depth == MAX_FRAMES) fail(line, "call stack overflow");
+            // Parameters and locals are initialized by their declaring STORE.
+            frames[depth].resume = pc;
+            frames[depth].discard = i->discard;
+            pc = i->jump;
+            break;
+        case RET:
+            if (i->has_value) {
+                check(i->constraint, stack[sp-1], line);
+                if (frames[depth].discard) sp--;
+            } else if (!frames[depth].discard || i->constraint != ANY) {
+                fail(line, "missing return value");
+            }
+            pc = frames[depth--].resume;
             break;
         case STOP: return;
         }

@@ -5,7 +5,15 @@
 
 static Node *names[SLOTS];
 static int scope[SLOTS], depth;
-static int count, next_slot;
+static int count, next_slot, base;
+static Node *functions[SLOTS], *current;
+static int function_count;
+
+static Node *find_function(Token *t) {
+    for (int i = 0; i < function_count; i++)
+        if (!strcmp(functions[i]->token->text, t->text)) return functions[i];
+    return NULL;
+}
 
 static int allocate(int line) {
     if (next_slot == SLOTS) fail(line, "too many variables");
@@ -13,13 +21,23 @@ static int allocate(int line) {
 }
 
 static Node *lookup(Token *t) {
-    for (int i = count - 1; i >= 0; i--)
+    for (int i = count - 1; i >= base; i--)
         if (!strcmp(names[i]->token->text, t->text)) return names[i];
     return NULL;
 }
 
 static void expression(Node *n) {
-    if (n->form == READ) {
+    if (n->form == CALL) {
+        n->function = find_function(n->token);
+        if (!n->function) fail(n->token->line, "undefined function");
+        Node *param = n->function->args;
+        for (Node *arg = n->args; arg; arg = arg->next) {
+            if (!param) fail(n->token->line, "too many arguments");
+            expression(arg);
+            param = param->next;
+        }
+        if (param) fail(n->token->line, "too few arguments");
+    } else if (n->form == READ) {
         Node *binding = lookup(n->token);
         if (!binding) fail(n->token->line, "undefined variable");
         n->slot = binding->slot;
@@ -49,8 +67,47 @@ void resolve(Node *root) {
     int saved = count;
     depth++;
     for (Node *n = root; n; n = n->next) {
+        int line = n->token->line;
+        if (n->form == FUNCTION) {
+            if (depth != 1) fail(line, "functions must be top-level");
+            if (function_count == SLOTS) fail(line, "too many functions");
+            if (find_function(n->token)) fail(line, "duplicate function");
+            functions[function_count++] = current = n;
+            base = count;
+            for (Node *p = n->args; p; p = p->next) {
+                if (lookup(p->token)) fail(p->token->line, "duplicate parameter");
+                bind(p, 1);
+            }
+            resolve(n->body);
+            count = base;
+            base = 0;
+            current = NULL;
+            continue;
+        }
+        if (n->form == RETURN) {
+            if (!current) fail(line, "return outside function");
+            if (current->type) {
+                int expects_value = strcmp(current->type->text, "none") != 0;
+                if (expects_value != (n->left != NULL))
+                    fail(line, "return does not match function signature");
+            }
+            if (n->left) expression(n->left);
+            continue;
+        }
+        if (n->form == CALL) {
+            expression(n);
+            continue;
+        }
+        if (n->form == PRINT) {
+            for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+            continue;
+        }
         expression(n->left);
-        if (n->form == PRINT) continue;
+        if (n->form == IF) {
+            resolve(n->body);
+            resolve(n->otherwise);
+            continue;
+        }
         if (n->form == LOOP) {
             expression(n->right);
             int outer = count;

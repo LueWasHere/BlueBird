@@ -40,11 +40,17 @@ Token *lex(char *p) {
             begin++;
             while (*p && *p != c && *p != '\n') p++;
             if (*p != c) fail(line, "unterminated string");
+        } else if (c == '-' && *p == '>') {
+            t->kind = ARROW;
+            p++;
+        } else if (*p == '=' && strchr("=!<>", c)) {
+            t->kind = c == '=' ? EQ : c == '!' ? NE : c == '<' ? LE : GE;
+            p++;
         } else if (c == '.' && *p == '.') {
             t->kind = RANGE;
             p++;
         } else {
-            if (!strchr("=+-(),:;{}@", c)) fail(line, "unexpected character");
+            if (!strchr("=<>+-(),:;{}@", c)) fail(line, "unexpected character");
             t->kind = c;
         }
         size_t n = p - begin;

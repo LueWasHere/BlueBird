@@ -2,7 +2,7 @@
 
 ## Executable subset
 
-Run examples 00, 05 and 06 with the CLI. Example 06 intentionally fails.
+Run examples 00 through 06 with the CLI. Example 06 intentionally fails.
 The other numbered examples are design sketches.
 
 - Use one statement per line or separate statements with semicolons.
@@ -19,14 +19,27 @@ The other numbered examples are design sketches.
   print(r) to read it and @r = 3 to write through it. Plain r = 3
   replaces the alias. Typed bindings cannot hold references yet.
 - Two-target assignment evaluates both expressions before storing.
-  print accepts one expression.
+  print accepts comma-separated expressions and separates results with spaces.
 - for i in start..end evaluates both bounds once and excludes end.
   Each loop chooses braces or indentation independently. A brace must
   close with a brace. See tests/integration/mixed.bb.
 
+- Top-level functions use fn with optional parameter lists and optional
+  parameter and result types. Calls require parentheses. Declare functions
+  before use. Direct recursion works. Function locals are isolated from
+  top-level variables. Arguments and results pass by value.
+- A bare return or fallthrough produces no value. A function declared
+  -> none cannot return a value. A typed result must be present on the
+  executed path. A statement call discards any result.
+- if, elif and else accept the same blocks as loops. Conditions require
+  bool. Equality (== and !=) compares values of the same type. Ordering
+  (<, <=, >, >=) compares integers. Addition and subtraction bind more
+  tightly than comparison. Parentheses group expressions.
+
+See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
+
 ## Planned semantics
 
-Apply the same block rules to functions, classes and conditionals.
 A panic terminates execution. A throw can be caught. Neither construct
-is currently parsed. Functions, none, guards, classes, inheritance,
-formatted strings and the full numeric model remain future work.
+is currently parsed. Guards, classes, inheritance, formatted strings and
+the full numeric model remain future work.

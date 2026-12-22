@@ -107,15 +107,35 @@ Every construct should say what it means - no more, no less.
 
 ## 🧰 Project Structure
 
-```bash
+```text
 .
-├── 
-├── src/                # Compiler and runtime source
-├── bluebird/           # BlueBird files
-|   ├─── std/           # Standard library modules
-|   └─── examples/      # Example BlueBird programs
-└── docs/               # Language documentation
+├── Makefile             # Build from the repository root with make (C17)
+├── src/
+│   ├── cli/             # File loading and command-line entry point
+│   ├── lexer/           # Tokens and indentation
+│   ├── parser/          # Statements and expressions
+│   ├── ast/             # Syntax tree definitions
+│   ├── semantic/        # Name resolution and scope checks
+│   ├── compiler/        # Bytecode generation
+│   ├── bytecode/        # Instruction definitions
+│   ├── vm/              # Execution, operand stack and call frames
+│   ├── runtime/         # Values and type checks
+│   └── diagnostics/     # Error reporting
+├── bluebird/
+│   ├── examples/        # Runnable examples and language sketches
+│   └── std/             # Reserved for the standard library
+├── tests/
+│   ├── unit/            # C runtime checks
+│   ├── integration/     # End-to-end BlueBird programs
+│   └── regression/      # Reproductions of past bugs
+├── benchmarks/          # Source workloads
+├── tools/               # Measurement scripts
+└── docs/
+    ├── language/        # Supported syntax and planned semantics
+    └── architecture/    # Build, execution and bootstrap plans
 ```
+
+See the [build and test instructions](docs/architecture/) and [current language subset](docs/language/).
 
 ---
 

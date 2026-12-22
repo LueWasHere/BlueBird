@@ -28,37 +28,116 @@ static Token *expect(int kind) {
     return at - 1;
 }
 
+static Node *expression(void);
+static Node *block(int indent, int braces);
+static int nesting;
+
+static Node *arguments(int parameters) {
+    Node *head = NULL, **tail = &head;
+    expect('(');
+    if (!take(')')) {
+        do {
+            if (parameters) {
+                *tail = node(ASSIGN, expect(NAME));
+                if (take(':')) (*tail)->type = expect(NAME);
+            } else *tail = expression();
+            tail = &(*tail)->next;
+        } while (take(','));
+        expect(')');
+    }
+    return head;
+}
+
 static Node *atom(void) {
     Token *t = at;
+    if (take('(')) {
+        Node *value = expression();
+        expect(')');
+        return value;
+    }
     if (word("true") || word("false") || t->kind == STRING || t->kind == NUMBER) {
         at++;
         return node(LITERAL, t);
     }
-    return node(READ, expect(NAME));
+    Node *n = node(READ, expect(NAME));
+    if (at->kind == '(') {
+        n->form = CALL;
+        n->args = arguments(0);
+    }
+    return n;
 }
 
-static Node *expression(void) {
+static Node *sum(void) {
     Node *value = atom();
     while (at->kind == '+' || at->kind == '-') {
         Token *op = at++;
-        Node *sum = node(op->kind == '+' ? ADD : SUB, op);
-        sum->left = value;
-        sum->right = atom();
-        value = sum;
+        Node *binary = node(op->kind == '+' ? ADD : SUB, op);
+        binary->left = value;
+        binary->right = atom();
+        value = binary;
     }
     return value;
 }
 
-static Node *block(int indent, int braces);
+static Node *expression(void) {
+    if (++nesting > 128) fail(at->line, "expression too deep");
+    Node *value = sum();
+    int k = at->kind;
+    if (k == EQ || k == NE || k == '<' || k == '>' || k == LE || k == GE) {
+        Node *comparison = node(COMPARE, at++);
+        comparison->left = value;
+        comparison->right = sum();
+        value = comparison;
+    }
+    nesting--;
+    return value;
+}
+
+static Node *suite(Token *start) {
+    if (take('{')) return block(0, 1);
+    if (!at->kind || at->kind == '}' || at->line == at[-1].line || at->indent <= start->indent)
+        fail(at->line, "expected indented body");
+    return block(at->indent, 0);
+}
 
 static Node *statement(void) {
     Token *start = at;
+    if (word("fn")) {
+        at++;
+        Node *n = node(FUNCTION, expect(NAME));
+        if (at->kind == '(') n->args = arguments(1);
+        if (take(ARROW)) n->type = expect(NAME);
+        n->body = suite(start);
+        return n;
+    }
+    if (word("return")) {
+        at++;
+        Node *n = node(RETURN, start);
+        if (at->kind && at->kind != ';' && at->kind != '}' && at->line == start->line)
+            n->left = expression();
+        return n;
+    }
+    if (word("if")) {
+        Node *head = NULL, **branch = &head;
+        do {
+            Token *keyword = at++;
+            Node *n = node(IF, keyword);
+            *branch = n;
+            n->left = expression();
+            n->body = suite(keyword);
+            branch = &n->otherwise;
+            if (at->line != at[-1].line && at->indent != start->indent) break;
+            if (word("else")) {
+                *branch = suite(at++);
+                break;
+            }
+        } while (word("elif"));
+        return head;
+    }
     if (word("print")) {
         at++;
         Node *n = node(PRINT, start);
-        expect('(');
-        n->left = expression();
-        expect(')');
+        n->args = arguments(0);
         return n;
     }
     if (word("for")) {
@@ -69,13 +148,14 @@ static Node *statement(void) {
         n->left = expression();
         expect(RANGE);
         n->right = expression();
-        if (take('{')) n->body = block(0, 1);
-        else {
-            if (at->line == at[-1].line || at->indent <= start->indent)
-                fail(at->line, "expected indented loop body");
-            n->body = block(at->indent, 0);
-        }
+        n->body = suite(start);
         return n;
+    }
+    if (at->kind == NAME && at[1].kind == '(') {
+        Node *call = atom();
+        if (call->form != CALL) fail(start->line, "expected call");
+        call->discard = 1;
+        return call;
     }
     int immutable = word("imut");
     int declaration = immutable || word("mut");

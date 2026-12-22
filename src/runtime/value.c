@@ -16,7 +16,7 @@ void check(Type type, Value v, int line) {
 }
 
 void display(Value v) {
-    if (v.type == STR) puts(v.string);
-    else if (v.type == BOOL) puts(v.number ? "true" : "false");
-    else printf("%" PRId64 "\n", v.number);
+    if (v.type == STR) fputs(v.string, stdout);
+    else if (v.type == BOOL) fputs(v.number ? "true" : "false", stdout);
+    else printf("%" PRId64, v.number);
 }

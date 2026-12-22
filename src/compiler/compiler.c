@@ -28,7 +28,12 @@ static Type constraint(Token *t) {
 
 static void expr(Node *n) {
     Token *t = n->token;
-    if (n->form == READ) emit(LOAD, n);
+    if (n->form == CALL) {
+        for (Node *arg = n->args; arg; arg = arg->next) expr(arg);
+        Instruction *call = emit(INVOKE, n);
+        call->jump = n->function->entry;
+        call->discard = n->discard;
+    } else if (n->form == READ) emit(LOAD, n);
     else if (n->form == LITERAL) {
         Value *v = &emit(PUSH, n)->value;
         if (t->kind == STRING) *v = (Value){.type=STR, .string=t->text};
@@ -41,7 +46,8 @@ static void expr(Node *n) {
     } else {
         expr(n->left);
         expr(n->right);
-        emit(n->form == ADD ? PLUS : MINUS, n);
+        if (n->form == COMPARE) emit(CMP, n)->other = t->kind;
+        else emit(n->form == ADD ? PLUS : MINUS, n);
     }
 }
 
@@ -54,11 +60,60 @@ static void store(Node *n) {
     i->other = n->left->slot;
 }
 
+static Type result_type;
+
 static void statements(Node *root) {
     for (Node *n = root; n; n = n->next) {
+        if (n->form == FUNCTION) {
+            Instruction *skip = emit(JUMP, n);
+            n->entry = pc;
+            Node *params[SLOTS];
+            int count = 0;
+            for (Node *p = n->args; p; p = p->next) params[count++] = p;
+            while (count) {
+                Node *p = params[--count];
+                Instruction *param = emit(STORE, p);
+                param->declare = 1;
+                param->constraint = constraint(p->type);
+            }
+            result_type = n->type && !strcmp(n->type->text, "none") ? ANY : constraint(n->type);
+            statements(n->body);
+            emit(RET, n)->constraint = result_type;
+            skip->jump = pc;
+            continue;
+        }
+        if (n->form == RETURN) {
+            if (n->left) expr(n->left);
+            Instruction *ret = emit(RET, n);
+            ret->has_value = n->left != NULL;
+            ret->constraint = result_type;
+            continue;
+        }
+        if (n->form == CALL) {
+            expr(n);
+            continue;
+        }
+        if (n->form == IF) {
+            expr(n->left);
+            Instruction *branch = emit(BRANCH_FALSE, n);
+            statements(n->body);
+            Instruction *end = emit(JUMP, n);
+            branch->jump = pc;
+            statements(n->otherwise);
+            end->jump = pc;
+            continue;
+        }
+        if (n->form == PRINT) {
+            int count = 0;
+            for (Node *arg = n->args; arg; arg = arg->next) {
+                expr(arg);
+                count++;
+            }
+            emit(OUTPUT, n)->other = count;
+            continue;
+        }
         if (n->form != REF) expr(n->left);
-        if (n->form == PRINT) emit(OUTPUT, n);
-        else if (n->form == LOOP) {
+        if (n->form == LOOP) {
             store(n);
             expr(n->right);
             Instruction *end = emit(STORE, n);
