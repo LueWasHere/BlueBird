@@ -1,16 +1,18 @@
 # BlueBird standard library
 
-Import one function per line at the start of a source file.
+Call the functions below directly in a program or local module. The compiler
+loads a library module when it sees a call that needs it. Built-ins such as
+`print` and `len` work even without the library directory.
 
 ```bluebird
-from std.string import split
-from std.string import trim
-from std.collections import reverse
-from std.string import join
-
 words = split(trim("  blue bird  "), " ")
 print(join(reverse(words), "-"))  # bird-blue
 ```
+
+Local functions, classes and explicit imports take precedence over default
+names. You can still write `from std.math import gcd` to document a dependency.
+Only public functions are available. The library's own source files use
+explicit imports between modules.
 
 The Linux compiler finds `bluebird/std` relative to the compiler executable
 in `build/`. Set `BLUEBIRD_STDLIB` to an alternative trusted directory if
@@ -34,8 +36,6 @@ File operations follow symlinks. Writes are synchronous and can partially
 modify a file on failure. No encoding conversion or newline is added.
 
 ```bluebird
-from std.io import read_text
-
 try
     print(read_text("notes.txt"))
 catch err: IOError

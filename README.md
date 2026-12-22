@@ -38,7 +38,8 @@ travels with it. An out-of-range write still fails.
 
 > **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
 > and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules)
-> and the [standard library](bluebird/std/).
+> and the [standard library](bluebird/std/). Call functions like `trim()`,
+> `gcd()` and `read_text()` directly without imports.
 
 ## Quick start
 

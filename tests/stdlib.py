@@ -34,6 +34,47 @@ class StandardLibrary(unittest.TestCase):
         self.env["BLUEBIRD_STDLIB"] = str(self.root / "missing")
         self.assertEqual(self.invoke("bbvm", self.image), expected)
 
+    def test_defaults(self):
+        self.both("""write_text("data", join(reverse(split(trim(" blue bird "), " ")), "-"))
+append_text("data", "!")
+print(read_text("data"), gcd(54, 24), basename("/tmp/test"))
+print(sum([1, 2]), clamp(8, 2, 3), min(1, 2), max(3, 4))
+print(count([1, 2], 1), contains([1], 1), find("blue", "l"))
+print(starts_with("blue", "b"), ends_with("bird", "rd"), join_path(dirname("/ab/c"), "d"))
+""", "bird-blue! 6 test\n3 3 1 4\n1 true 1\ntrue true /ab/d\n")
+
+    def test_defaults_in_dependency(self):
+        (self.root / "helper.bb").write_text('pub fn clean(x) { return trim(x) }')
+        self.both('from helper import clean\nfrom std.math import gcd\nprint(clean(" ok "), gcd(4,6), max(1,3))',
+                  "ok 2 3\n")
+
+    def test_local_priority(self):
+        self.env["BLUEBIRD_STDLIB"] = str(self.root / "missing")
+        (self.root / "other.bb").write_text("pub fn sum(x) { return 42 }")
+        self.both("""from other import sum
+fn gcd(a, b) { return a + b }
+print(gcd(5, 6), sum([]), len("trim"))
+""", "11 42 4\n")
+
+    def test_lazy_loading(self):
+        lib = self.root / "lib"
+        lib.mkdir()
+        (lib / "math.bb").write_text("pub fn gcd(a,b) { return 77 }")
+        self.env["BLUEBIRD_STDLIB"] = str(lib)
+        self.both("print(gcd(4, 2))", "77\n")
+
+    def test_method_is_not_a_library_call(self):
+        self.env["BLUEBIRD_STDLIB"] = str(self.root / "missing")
+        self.both("""class Box
+    fn trim() { return 7 }
+box = Box()
+print(box.trim())
+""", "7\n")
+
+    def test_private_helper(self):
+        self.app.write_text('print(trim(" x "), space(" "))')
+        self.invoke("bluebird", "check", self.app, error="undefined function 'space'")
+
     def test_math(self):
         self.both("""from std.math import gcd
 from std.math import clamp

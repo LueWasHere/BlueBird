@@ -114,6 +114,7 @@ static Node *atom(void) {
     }
     Node *n = node(READ, expect(NAME));
     if (at->kind == '(') {
+        t->bare_call = 1;
         n->form = CALL;
         n->args = arguments(0);
     }

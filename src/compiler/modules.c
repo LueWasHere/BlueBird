@@ -88,16 +88,7 @@ static const char *library(int offset) {
     return directory.data;
 }
 
-static Token *import_one(Module *m, Token *t) {
-    int standard = !strcmp(t[1].text, "std") && t[2].kind == '.';
-    Token *file = t + (standard ? 3 : 1);
-    if (t->indent || file->kind != NAME || file[1].kind != NAME ||
-        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
-        (file[3].kind && file[3].line == t->line))
-        fail(t->offset, "expected 'from module import function' on its own line");
-    Token *name = file + 2;
-    if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
-
+static void import_function(Module *m, Token *file, Token *name, int standard) {
     const char *root = standard ? library(file->offset) : m->path;
     const char *slash = strrchr(root, '/');
     size_t dir = standard ? strlen(root) : slash ? (size_t)(slash + 1 - root) : 0;
@@ -112,11 +103,61 @@ static Token *import_one(Module *m, Token *t) {
         if (fn->exported && !strcmp(fn->token->text, name->text)) {
             Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
             imports[m->count++] = fn;
-            return name + 1;
+            return;
         }
         if (fn == dep->last) break;
     }
     fail(name->offset, "module '%s' does not export '%s'", file->text, name->text);
+}
+
+static Token *import_one(Module *m, Token *t) {
+    int standard = !strcmp(t[1].text, "std") && t[2].kind == '.';
+    Token *file = t + (standard ? 3 : 1);
+    if (t->indent || file->kind != NAME || file[1].kind != NAME ||
+        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
+        (file[3].kind && file[3].line == t->line))
+        fail(t->offset, "expected 'from module import function' on its own line");
+    Token *name = file + 2;
+    if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
+
+    import_function(m, file, name, standard);
+    return name + 1;
+}
+
+// Only public names in the default library belong here. An explicit import
+// still works for custom modules in BLUEBIRD_STDLIB.
+static const struct { const char *name, *module; } defaults[] = {
+    {"contains", "collections"}, {"count", "collections"},
+    {"reverse", "collections"}, {"sum", "collections"},
+    {"read_text", "io"}, {"write_text", "io"}, {"append_text", "io"},
+    {"min", "math"}, {"max", "math"}, {"clamp", "math"}, {"gcd", "math"},
+    {"basename", "path"}, {"dirname", "path"}, {"join_path", "path"},
+    {"starts_with", "string"}, {"ends_with", "string"}, {"find", "string"},
+    {"trim", "string"}, {"split", "string"}, {"join", "string"},
+};
+
+static void import_defaults(Module *m, Token *tokens) {
+    // Record just the first call per name. Method names, strings and
+    // declarations aren't calls, even if followed by parentheses.
+    enum { COUNT = sizeof defaults / sizeof defaults[0] };
+    Token *calls[COUNT] = {0};
+    for (Token *t = tokens; t->kind; t++) {
+        if (!t->bare_call) continue;
+        for (int i = 0; i < COUNT; i++)
+            if (!calls[i] && !strcmp(t->text, defaults[i].name)) calls[i] = t;
+    }
+    for (Node *n = m->first; n; n = n->next) {
+        if (n->form != FUNCTION && n->form != CLASS) continue;
+        for (int i = 0; i < COUNT; i++)
+            if (calls[i] && !strcmp(n->token->text, defaults[i].name)) calls[i] = NULL;
+    }
+    for (int i = 0; i < COUNT; i++) {
+        Token *name = calls[i];
+        if (!name || imported_function(name)) continue;
+        Token file = *name;
+        strcpy(file.text, defaults[i].module);
+        import_function(m, &file, name, 1);
+    }
 }
 
 static Module *load(const char *path, Token *via, int standard) {
@@ -150,6 +191,7 @@ static Module *load(const char *path, Token *via, int standard) {
             fail(n->token->offset, "imported modules may only declare functions");
         m->last = n;
     }
+    if (!standard) import_defaults(m, t);
     if (m->first) {
         *tail = m->first;
         tail = &m->last->next;
