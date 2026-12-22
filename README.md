@@ -163,8 +163,16 @@ BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
 emits instructions in memory and the VM executes them in the same process.
 Phase 3 targets the [BBVM 0.1 draft](docs/bytecode/). Verify a portable file with
 `build/bluebird verify tests/bytecode/print.bbc`. Success is silent. Invalid
-images produce a diagnostic and a nonzero exit status. Portable emission
-and execution are pending. The standard library is still ahead.
+images produce a diagnostic and a nonzero exit status. Both runners execute the scalar subset
+without a source file. Each command below prints `42`.
+
+```sh
+build/bluebird tests/bytecode/print.bbc
+build/bbvm tests/bytecode/print.bbc
+```
+
+The compiler still uses its in-memory instruction format for source code.
+Portable emission is pending. The standard library is still ahead.
 
 Checked items describe behavior covered by the [test suite](tests/).
 See the [language notes](docs/language/) for current syntax and the
@@ -190,7 +198,7 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — loader and verifier
+### 3. Portable bytecode and C VM — scalar execution
 
 The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
 
@@ -198,8 +206,10 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [ ] Pass `make bytecode-conformance` with the portable compiler and both runners.
 - [ ] Lower expressions to frame slots and implement global reads and explicit global writes.
 - [ ] Build and disassemble `.bbc` files with debug information enabled by default.
-- [ ] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
-- [ ] Emit bytecode without host pointers. Load and execute it in a fresh process without the source file.
+- [x] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
+- [x] Execute scalar images with calls, branches, globals and error handlers in a fresh process.
+- [ ] Implement heap-backed references, collections, classes, casts and string operations on the slot VM.
+- [ ] Emit portable bytecode from source and test source-free round trips.
 - [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.

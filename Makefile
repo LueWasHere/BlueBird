@@ -1,9 +1,12 @@
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 CPPFLAGS += -Isrc
-objects := $(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c))
+objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
+runner := build/cli/bbvm.o build/cli/image.o build/bytecode/image.o build/bytecode/verify.o build/vm/slots.o build/vm/scalar.o
 .PHONY: all test clean sanitize
-all: build/bluebird
+all: build/bluebird build/bbvm
+build/bbvm: $(runner)
+	$(CC) $(LDFLAGS) $^ -o $@
 build/bluebird: $(objects)
 	$(CC) $(LDFLAGS) $^ -o $@
 build/%.o: src/%.c
@@ -29,4 +32,4 @@ sanitize:
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
 clean:
 	rm -rf build
--include $(objects:.o=.d)
+-include $(objects:.o=.d) build/cli/bbvm.d

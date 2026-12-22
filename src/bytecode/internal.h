@@ -35,6 +35,7 @@ struct BBImage {
     Block *blocks;
     size_t allocated, offset, budget;
     Id current;
+    Id unsupported_fn, unsupported_pc;
     char *error;
     size_t capacity;
     jmp_buf failure;
@@ -48,5 +49,7 @@ Id read_le(BBImage *b, Reader *r, unsigned width);
 Id word(BBImage *b, Reader *r);
 Id name_id(BBImage *b, Id id);
 bool is_error(BBImage *b, Id type);
+bool bb_supported(Id op);
+extern const char *const bb_layout[256];
 void verify_code(BBImage *b);
 #endif

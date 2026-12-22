@@ -6,20 +6,13 @@
 #include "bytecode/code.h"
 
 int main(int argc, char **argv) {
-    if (argc == 3 && !strcmp(argv[1], "verify")) {
-        char error[256];
-        BBImage *image = bb_load(argv[2], error, sizeof error);
-        if (!image) {
-            fprintf(stderr, "%s: BBVM: %s\n", argv[2], error);
-            return 1;
-        }
-        bb_free(image);
-        return 0;
-    }
+    if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false);
     if (argc != 2 || !strcmp(argv[1], "--help")) {
-        fprintf(stderr, "Usage: bluebird FILE.bb\n       bluebird verify FILE.bbc\n");
+        fprintf(stderr, "Usage: bluebird FILE.bb | FILE.bbc\n       bluebird verify FILE.bbc\n");
         return argc == 2 ? 0 : 2;
     }
+    const char *ext = strrchr(argv[1], '.');
+    if (ext && !strcmp(ext, ".bbc")) return bb_file(argv[1], true);
     FILE *file = fopen(argv[1], "rb");
     if (!file) {
         perror(argv[1]);

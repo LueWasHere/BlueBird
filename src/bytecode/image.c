@@ -135,6 +135,7 @@ static void constants(BBImage *b) {
     for (Id i = 0; i < b->constants; i++) {
         Constant *c = &b->pool[i];
         Id tag = c->tag = read_le(b, &r, 1);
+        c->start = r.pos;
         if (tag == 15) {
             c->length = word(b, &r);
             c->start = take(b, &r, c->length);

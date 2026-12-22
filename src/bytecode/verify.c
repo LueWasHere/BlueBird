@@ -3,7 +3,7 @@
 
 /* D destination, Q discardable destination, L binding, S source.
    A is a slot window, V a service, all other letters are raw u32s. */
-static const char *const layout[256] = {
+const char *const bb_layout[256] = {
     [0x00]="", [0x01]="", [0x02]="S", [0x03]="L",
     [0x10]="D", [0x11]="DS", [0x12]="GS",
     [0x20]="DSS", [0x21]="DSS", [0x22]="DSS", [0x23]="DSS", [0x24]="DSS",
@@ -33,7 +33,7 @@ static bool receiver(Function *f, Id slot) {
 static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
-    const char *format = layout[op];
+    const char *format = bb_layout[op];
     if (!format) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
@@ -254,6 +254,7 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
 
 void verify_code(BBImage *b) {
     Block *scratch = b->blocks;
+    b->unsupported_fn = ABSENT;
     unsigned char *starts = allocate(b, b->sections[6].end - b->sections[6].pos, 1);
     for (Id id = 0; id < b->functions; id++) {
         Block *mark = b->blocks;
@@ -272,6 +273,10 @@ void verify_code(BBImage *b) {
             Instruction *in = flow.ins + flow.n++;
             in->pc = pc;
             decode(b, f, &r, in);
+            if (b->unsupported_fn == ABSENT && !bb_supported(in->op)) {
+                b->unsupported_fn = id;
+                b->unsupported_pc = pc;
+            }
         }
         for (Id i = 0; i < flow.n; i++) {
             Instruction *in = flow.ins + i;

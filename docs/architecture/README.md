@@ -70,7 +70,23 @@ update. Dictionary lookup currently scans alternating keys and values.
 ## Portable bytecode
 
 The [BBVM 0.1 draft](../bytecode/) specifies the Phase 3 transition from
-the current operand stack to indexed frame slots. File execution is pending.
+the current operand stack to indexed frame slots. Both `bluebird FILE.bbc` and
+`bbvm FILE.bbc` verify before calling the same slot engine. The standalone
+binary links the loader, verifier, scalar operations and frame loop only.
+The source compiler and existing stack interpreter remain in `bluebird`.
+
+The executable subset covers NOP, RET_NONE, RET, RESET, MOV, STORE_GLOBAL,
+arithmetic, comparison, jumps, CALL, ERROR, THROW, PANIC and print.
+Verification accepts the broader specification. Execution rejects any
+image containing an unimplemented opcode before entering its first frame.
+The runners do not sandbox programs or limit loop iterations.
+
+Each invocation creates fresh globals and an explicit frame chain capped
+at 4,096 active calls. Calls copy arguments into constrained slots. Normal
+returns restore the continuation. Throws search handlers at the saved
+call site. Image-owned strings and errors survive frame release. The
+runtime releases frame storage on return, unwinding and fatal errors.
+Heap-backed objects and references remain future work.
 
 `bluebird verify FILE.bbc` loads a complete image through `bb_load` and
 releases it through `bb_free` without executing code. The loader owns

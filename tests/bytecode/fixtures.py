@@ -136,3 +136,70 @@ def invalid():
     yield "ref-overwrite", image(MOVE + b"\x80\x00" + words(0, 0) + RET)
     yield "immutable-rewrite", image(MOVE + MOVE + RET, tables={
         4: words(1, 0, ABSENT, 0, 1, NONE, 0, 0, 22, 0, 1)})
+
+
+def execution():
+    """Image, expected stdout and optional runtime diagnostic."""
+    def frame(code, slots=1, tables=None):
+        metadata = words(1, 0, ABSENT, 0, slots, NONE, 0, 0, len(code))
+        return image(code, tables={**(tables or {}), 4: metadata + words(0, 0) * slots})
+
+    def binary(op, x, y):
+        return bytes([op, 0x3c]) + words(0, x, y)
+
+    for op, result in enumerate([13, 7, 30, 3, 1], 0x20):
+        yield f"math-{op}", frame(binary(op, 10, 3) + PRINT + RET), f"{result}\n".encode(), None
+    for op, result in enumerate([False, True, False, False, True, True], 0x30):
+        yield f"compare-{op}", frame(binary(op, 10, 3) + PRINT + RET), (
+            b"true\n" if result else b"false\n"), None
+    yield "negative", frame(binary(0x23, ABSENT - 6, 2) + PRINT + RET), b"-3\n", None
+    yield "division", frame(binary(0x23, 1, 0) + RET), b"", b"division by zero"
+    yield "alias", frame(MOVE + b"\x20\x30" + words(0, 0, 1) + PRINT + RET), b"43\n", None
+    yield "branch", frame(binary(0x30, 0, 1) + b"\x42\x00" + words(0, 34) +
+                          PRINT + CODE), b"42\n", None
+    glob = {3: words(1, 0, 5, 0)}
+    read = b"\x11\x04" + words(0, 0)
+    yield "global", frame(b"\x12\x03" + words(0, 7) + read + PRINT + RET, tables=glob), b"7\n", None
+    yield "unbound", frame(read + RET, tables=glob), b"", b"uninitialized global"
+    # Recursive sum(n) uses a separate parameter slot in each activation.
+    def call(dest, base):
+        return b"\x50\x00" + words(dest, 1, base) + b"\x01\x00"
+
+    main = MOVE + call(0, 0) + PRINT + RET
+    body = (b"\x30\x30" + words(1, 0, 0) + b"\x41\x00" + words(1, 68) +
+            b"\x21\x30" + words(1, 0, 1) + call(1, 1) +
+            b"\x20\x00" + words(0, 0, 1) + b"\x02\x00" + words(0))
+
+    def nested(body, handlers=(), result=5):
+        funcs = (words(2, 0, ABSENT, 0, 1, NONE, 0, 0, len(main), 0, 0) +
+                 words(1, ABSENT, 1 << 16, 2, result, 0, len(main), len(body), 5, 0, 0, 0))
+        return image(main, handlers, second=body, tables={4: funcs})
+
+    yield "sum", nested(body), b"903\n", None
+    yield "depth", nested(call(0, 0) + body[-6:]), b"", b"call depth"
+    yield "missing-result", nested(RET, result=0), b"", b"missing result"
+    handler = [words(0, 10, 26, 26, 18, 0)]
+    yield "unwind", nested(b"\x91\x02" + words(1), handler), b"silent\n", None
+    yield "panic", nested(b"\x92\x02" + words(1), handler), b"", b"panic"
+    for tag, raw, out in [(5, pack("<q", -9), b"-9"), (9, pack("<Q", 2**64-1), b"18446744073709551615"),
+                          (10, pack("<f", 2.5), b"2.5"), (15, words(3) + b"a\0b", b"a\0b")]:
+        constants = words(2) + image()[204:216] + bytes([tag]) + raw
+        load = b"\x11\x08" + words(0, 1)
+        yield f"constant-{tag}", frame(load + PRINT + RET, tables={1: constants}), out+b"\n", None
+        if tag == 9:
+            yield "overflow", frame(load + b"\x20\x30" + words(0, 0, 1) + RET,
+                                    tables={1: constants}), b"", b"overflow"
+    yield "unsupported", frame(MOVE + PRINT + b"\x70\x00" + words(0, 0) + b"\0\0" + RET), b"", b"not implemented"
+    yield "negate", frame(MOVE + b"\x25\x00" + words(0, 0) + PRINT + RET), b"-42\n", None
+    yield "positive", frame(MOVE + b"\x26\x00" + words(0, 0) + PRINT + RET), b"42\n", None
+    yield "not", frame(binary(0x30, 1, 2) + b"\x36\x00" + words(0, 0) + PRINT + RET), b"true\n", None
+    yield "reset", frame(MOVE + b"\x10\x00" + words(0) + CODE), b"42\n", None
+    yield "range", image(binary(0x22, 64, 2) + RET, tables={
+        4: words(1, 0, ABSENT, 0, 1, NONE, 0, 0, 16, 2, 0)}), b"", b"out of range"
+    yield "signed-overflow", frame(b"\x11\x08" + words(0, 1) +
+        b"\x23\x30" + words(0, 0, ABSENT) + RET, tables={
+        1: words(2) + image()[204:216] + b"\x05" + pack("<q", -(2**63))}), b"", b"overflow"
+    yield "multi-print", frame(b"\x00\x00" + MOVE + b"\x11\x0c" + words(1, 7) +
+        b"\xc0\x00\0\0" + words(0) + b"\x02\x00" + RET, 2), b"42 7\n", None
+    error = b"\x90\x08" + words(0, 18, 0) + b"\x91\x00" + words(0)
+    yield "error", frame(error), b"", b"uncaught error: <entry>"

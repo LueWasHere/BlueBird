@@ -6,7 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from fixtures import valid, invalid
+from fixtures import valid, invalid, execution
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parents[1] / "build"
@@ -91,17 +91,30 @@ class Integrity(Cases):
                 self.execute(CLI, HERE / (name + ".bb"), output)
 
 
-class Portable(Cases):
+class Runners(Cases):
     def test_verify_and_execute(self):
         path = self.tmp / "case.bbc"
         for group, reject in [(GOOD, False), (BAD, True)]:
             for name, data in group:
                 path.write_bytes(data)
-                for command in [(CLI, "verify"), (CLI,), (VM,)]:
+                for command in [(CLI,), (VM,)]:
                     with self.subTest(vector=name, command=command):
-                        output = b"" if reject else (None if len(command) == 2 else b"42\n")
+                        output = b"" if reject else b"42\n"
                         self.invoke(*command, path, failure=reject, stdout=output)
 
+    def test_execution(self):
+        path = self.tmp / "program.bbc"
+        for name, data, out, diagnostic in execution():
+            path.write_bytes(data)
+            with self.subTest(vector=name):
+                self.invoke(CLI, "verify", path)
+                for runner in (CLI, VM):
+                    p = self.invoke(runner, path, failure=bool(diagnostic), stdout=out)
+                    if diagnostic:
+                        self.assertIn(diagnostic, p.stderr)
+
+
+class Portable(Cases):
     def test_roundtrip(self):
         for name, output in {**SOURCES, "global": b"11\n"}.items():
             for flags in [(), ("--strip",)]:
@@ -130,8 +143,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--vm", action="store_true")
     args = parser.parse_args()
-    print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors", flush=True)
+    print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors, {len(list(execution()))} execution cases", flush=True)
     if args.vm and not VM.is_file():
         parser.error("build/bbvm is required for Phase 3 execution tests")
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Portable if args.vm else Integrity)
+    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cls)
+                               for cls in ([Portable] if args.vm else [Integrity, Runners]))
     raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())

@@ -7,12 +7,15 @@ run `build/bluebird verify tests/bytecode/join.bbc` and look for the
 uninitialized slot read at PC 30. The explicit global assignment in `global.bb`
 is reserved for Phase 3.
 
-Run `make bytecode-conformance` with a built `build/bbvm` and a portable
-`build/bluebird`. This target intentionally fails until those tools exist.
+The default suite also exercises both runners without a source file.
 It runs each image through verification and both runners as independent
 processes. A malformed image must produce a diagnostic and a nonzero
 exit with no stdout. A timeout, signal or sanitizer failure fails the test.
-The source cases compare output and status, including panic details,
+Additional images cover checked arithmetic, recursive calls, globals,
+typed slots, error propagation and unsupported instructions.
+
+`make bytecode-conformance` adds compiler round trips. This target is
+expected to fail until portable emission is implemented. The source cases compare output and status, including panic details,
 after two identical builds in each mode and deletion of the source copy.
 
 ## Binary review
