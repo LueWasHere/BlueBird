@@ -1,6 +1,6 @@
 # BBVM 0.1 — portable bytecode specification
 
-**Experimental draft for Phase 3.** The [C implementation](../architecture/)
+**Experimental draft including Phase 4 file instructions.** The [C implementation](../architecture/)
 uses this format for both direct source execution and saved images.
 
 A conforming reader must accept version 0.1 exactly, subject to documented
@@ -212,19 +212,33 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | a1 | FORMAT | D S | render using print formatting |
 | a2 | CONCAT | D S S | concatenate strings |
 | c0 | SERVICE | serviceID:u16 args | invoke runtime service |
+| c1 | READ_FILE | D S | read path into an empty or singleton list |
+| c2 | WRITE_FILE | D S S | replace path contents with bytes, return success |
+| c3 | APPEND_FILE | D S S | append bytes to path, return success |
 
 ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
 retain their more specific contracts. Experimental 0.1 now defines
-56 instructions. Earlier readers reject images
+59 instructions. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
 Service 0 is `print`, emitting argument renderings separated by one space
 and ending with LF. Reject other services. This is a bootstrap facility
 until standard library linkage exists.
+
+File instructions require string sources. Reject statically known mismatches
+during verification and check dynamic sources before touching the filesystem.
+READ_FILE returns a singleton list containing the bytes on success, including
+an empty string for a zero-length file. Failure returns an empty list.
+WRITE_FILE and APPEND_FILE create missing files and return a boolean.
+The [standard library](../../bluebird/std/) translates failures to catchable
+`IOError`. Both runners use ordinary host permissions and the current working
+directory. Only regular files are supported. Reject empty paths, embedded NUL
+in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.
+Writes are not atomic. Verification must never run an instruction.
 
 Execution advances by encoded length except for taken branches, calls,
 returns and error transfer. Calls resume at the next instruction on normal

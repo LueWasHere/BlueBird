@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700
 #include "compiler/modules.h"
 #include "core/storage.h"
 #include "diagnostics/error.h"
@@ -12,7 +13,7 @@ typedef struct {
     Buffer input, tokens, imports, sibling, filename;
     int count;
     Node *first, *last;
-    int loaded;
+    int loaded, standard;
 } Module;
 
 // Bounded DFS keeps buffers stable for the storage registry and caps recursion.
@@ -65,37 +66,60 @@ static Token *read_tokens(Module *m) {
     return tokens;
 }
 
-static Module *load(const char *path, Token *via);
+static Module *load(const char *path, Token *via, int standard);
+
+int standard_module(int id) { return files[id].standard; }
+
+// Linux source layout. Relocated compilers may specify a separate library root.
+static const char *library(int offset) {
+    const char *root = getenv("BLUEBIRD_STDLIB");
+    if (root && *root) return root;
+    static Buffer directory;
+    if (!directory.data) {
+        char *exe = realpath("/proc/self/exe", NULL);
+        if (!exe) fail(offset, "cannot locate compiler, set BLUEBIRD_STDLIB");
+        *strrchr(exe, '/') = 0;
+        const char suffix[] = "/../bluebird/std";
+        char *path = reserve(&directory, strlen(exe) + sizeof suffix, 1, offset);
+        strcpy(path, exe);
+        strcat(path, suffix);
+        free(exe);
+    }
+    return directory.data;
+}
 
 static Token *import_one(Module *m, Token *t) {
-    Token *file = t + 1;
-    if (t->indent || file->kind != NAME || t[2].kind != NAME ||
-        strcmp(t[2].text, "import") || t[3].kind != NAME || t[3].line != t->line ||
-        (t[4].kind && t[4].line == t->line))
+    int standard = !strcmp(t[1].text, "std") && t[2].kind == '.';
+    Token *file = t + (standard ? 3 : 1);
+    if (t->indent || file->kind != NAME || file[1].kind != NAME ||
+        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
+        (file[3].kind && file[3].line == t->line))
         fail(t->offset, "expected 'from module import function' on its own line");
-    Token *name = t + 3;
+    Token *name = file + 2;
     if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
 
-    const char *slash = strrchr(m->path, '/');
-    size_t dir = slash ? (size_t)(slash + 1 - m->path) : 0;
-    char *path = reserve(&m->sibling, dir + strlen(file->text) + 4, 1, file->offset);
-    memcpy(path, m->path, dir);
+    const char *root = standard ? library(file->offset) : m->path;
+    const char *slash = strrchr(root, '/');
+    size_t dir = standard ? strlen(root) : slash ? (size_t)(slash + 1 - root) : 0;
+    char *path = reserve(&m->sibling, dir + strlen(file->text) + 5, 1, file->offset);
+    memcpy(path, root, dir);
+    if (standard) path[dir++] = '/';
     sprintf(path + dir, "%s.bb", file->text);
-    Module *dep = load(path, file);
+    Module *dep = load(path, file, standard);
     select_module(m - files);
     // The program list is linked in dependency order. Stop at this file's tail.
     for (Node *fn = dep->first; fn; fn = fn->next) {
         if (fn->exported && !strcmp(fn->token->text, name->text)) {
             Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
             imports[m->count++] = fn;
-            return t + 4;
+            return name + 1;
         }
         if (fn == dep->last) break;
     }
     fail(name->offset, "module '%s' does not export '%s'", file->text, name->text);
 }
 
-static Module *load(const char *path, Token *via) {
+static Module *load(const char *path, Token *via, int standard) {
     struct stat info, out;
     if (stat(path, &info)) {
         if (via) fail(via->offset, "missing module '%s'", via->text);
@@ -113,6 +137,7 @@ static Module *load(const char *path, Token *via) {
         fail(via->offset, "output must be distinct from imported files");
 
     Module *m = &files[total++];
+    m->standard = standard;
     m->identity = info;
     // An importer's sibling buffer is reused for its next import.
     m->path = strcpy(reserve(&m->filename, strlen(path)+1, 1, -1), path);
@@ -135,6 +160,6 @@ static Module *load(const char *path, Token *via) {
 
 Node *load_program(const char *path, const char *output) {
     destination = output;
-    load(path, NULL);
+    load(path, NULL, 0);
     return program;
 }

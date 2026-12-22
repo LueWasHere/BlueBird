@@ -87,6 +87,12 @@ def invalid():
                                 tables={4: words(1, 0, ABSENT, 0, 2, NONE, 0, 0, 22, 0, 0, 0, 0)})
     yield "snapshot-type", image(b"\x77\x0c" + words(0, 42) + RET)
     yield "dynamic-add-mode", image(b"\x27\xfc" + words(0, 1, 2) + RET)
+    for code in (0xc1, 0xc2, 0xc3):
+        extra = words(0) if code != 0xc1 else b""
+        yield f"io-path-type-{code}", image(bytes([code, 12]) + words(0, 1) + extra + RET)
+        yield f"io-destination-{code}", image(bytes([code, 8]) + words(ABSENT, 0) + extra + RET)
+        if extra:
+            yield f"io-data-type-{code}", image(bytes([code, 56]) + words(0, 0, 1) + RET)
     golden = image()
     for length in range(len(golden)):
         yield f"cut-{length}", golden[:length]

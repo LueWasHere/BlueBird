@@ -103,6 +103,20 @@ static void resolve_expression(Node *n) {
     }
 
     if (n->form == CALL) {
+        if (standard_module(n->token->module) &&
+            (!strcmp(name, "__read_file") || !strcmp(name, "__write_file") ||
+             !strcmp(name, "__append_file"))) {
+            n->form = !strcmp(name, "__read_file") ? FILE_READ :
+                      !strcmp(name, "__write_file") ? FILE_WRITE : FILE_APPEND;
+            n->left = n->args;
+            n->right = n->left ? n->left->next : NULL;
+            if (n->discard || !n->left || (n->form == FILE_READ ? n->right != NULL :
+                                            !n->right || n->right->next))
+                fail(offset, "invalid file intrinsic call");
+            expression(n->left);
+            if (n->right) expression(n->right);
+            return;
+        }
         if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
             if (!n->args || n->args->next || n->discard)
                 fail(n->token->offset, "builtin requires one argument and a result");

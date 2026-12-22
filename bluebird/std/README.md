@@ -1,3 +1,50 @@
-# Standard library
+# BlueBird standard library
 
-Reserved for modules written in BlueBird. The VM currently implements print directly.
+Import one function per line at the start of a source file.
+
+```bluebird
+from std.string import split
+from std.string import trim
+from std.collections import reverse
+from std.string import join
+
+words = split(trim("  blue bird  "), " ")
+print(join(reverse(words), "-"))  # bird-blue
+```
+
+The Linux compiler finds `bluebird/std` relative to the compiler executable
+in `build/`. Set `BLUEBIRD_STDLIB` to an alternative trusted directory if
+you move the compiler. Local imports stay relative to the importing file.
+A local `math.bb` cannot override `std.math`. Compiled images include the
+functions they need, so standalone BBVM needs no library directory.
+
+| Module | Functions | Behavior |
+|---|---|---|
+| [std.math](math.bb) | `min`, `max`, `clamp`, `gcd` | Compare compatible numbers. Reversed clamp bounds throw `ValueError`. Signed 64-bit GCD returns zero for two zeros and throws on an unrepresentable result. |
+| [std.string](string.bb) | `starts_with`, `ends_with`, `find`, `trim`, `split`, `join` | Byte offsets. Find returns -1 on a miss. Trim removes spaces, tabs, LF and CR. Split preserves empty fields and throws `ValueError` for an empty separator. |
+| [std.collections](collections.bb) | `contains`, `count`, `reverse`, `sum` | List helpers use ordinary equality and addition. Reverse returns a new list. Empty sums yield zero. |
+| [std.path](path.bb) | `basename`, `dirname`, `join_path` | Linux slash-separated paths. An absolute child replaces the base. No filesystem access or normalization of dot segments. |
+| [std.io](io.bb) | `read_text`, `write_text`, `append_text` | Whole regular files. Read returns a byte-preserving string. Write replaces contents. Append adds bytes. Both create missing files and return no value. |
+
+## File access
+
+**Run only trusted programs.** Both launchers automatically use the current
+user's OS permissions. Relative paths use the process working directory.
+File operations follow symlinks. Writes are synchronous and can partially
+modify a file on failure. No encoding conversion or newline is added.
+
+```bluebird
+from std.io import read_text
+
+try
+    print(read_text("notes.txt"))
+catch err: IOError
+    print(err.message)
+```
+
+The modules throw `IOError` on filesystem failure, empty or NUL-containing
+paths, paths over 4095 bytes and reads over 16 MiB. VM resource exhaustion
+is still fatal. Checking, building, inspecting and verifying do not execute
+the program's file operations.
+
+Run `make test` to include the [library tests](../../tests/stdlib.py).

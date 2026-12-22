@@ -8,3 +8,4 @@ const char *module_path(int id);
 const char *module_source(int id);
 void select_module(int id);
 Node *imported_function(Token *name);
+int standard_module(int id);

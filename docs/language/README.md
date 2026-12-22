@@ -76,8 +76,9 @@ print(distance_squared(3, 4))
 
 Place imports before other statements, one per line. Each module name is
 an identifier. The compiler looks for a sibling file with that name and a
-`.bb` extension, independent of the working directory. There is no package
-search or network lookup.
+`.bb` extension, independent of the working directory. Use `from std.math import gcd`
+to select a [standard library](../../bluebird/std/) module instead. No
+package search or network lookup occurs.
 
 - Use `pub fn` to export a function. Plain `fn` and `priv fn` are file-local.
   Import each desired name explicitly. Imports are private to the importing

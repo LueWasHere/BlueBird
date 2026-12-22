@@ -10,7 +10,7 @@ make sanitize
 make clean
 ```
 
-The CLI reads one file. The lexer records physical lines and indentation.
+The CLI loads the entry file and its local and standard library dependencies. The lexer records physical lines and indentation.
 The parser builds a syntax tree and resolution maps names to bindings.
 
 ## Portable bytecode
@@ -27,6 +27,7 @@ Each frame has indexed slots for arguments, locals and temporaries.
 
 The slot engine handles scalar operations, calls, errors, references,
 strings, lists, dictionaries, class instances and checked scalar conversions.
+Both runners execute file instructions with the user's OS permissions.
 The runners do not sandbox programs or limit loop iterations.
 
 `bluebird build main.bb [-o main.bbc] [--strip]` reserves argument windows
