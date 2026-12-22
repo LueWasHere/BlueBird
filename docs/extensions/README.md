@@ -1,8 +1,9 @@
 # C extensions · Phase 4.3 design
 
-The [static runtime](runtime.md) exercises the C interface against the VM.
-The rest of this design describes the path to loading native modules from
-BlueBird programs. Neither CLI loads shared libraries yet.
+The compiler reads version 1 manifests and interfaces, validates mixed
+modules and emits portable BBVM 0.2 dependencies. The [static runtime](runtime.md)
+links registered providers before execution. Neither CLI loads shared libraries
+yet. The dynamic loader, callbacks and packaging sections describe planned work.
 
 **Each function in a module has exactly one implementation.** The author
 chooses C or BlueBird per function. A module can mix them. The platform

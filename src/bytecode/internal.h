@@ -25,11 +25,19 @@ typedef struct {
 typedef struct { Id tag, start, length; } Constant;
 typedef struct Block Block;
 
-typedef struct { Id fn, pc; } TraceSite;
+typedef struct { Id fn, pc, external_plus_one; } TraceSite;
 
+typedef struct { char *name; Id type, mode; } Parameter;
+typedef struct { Id arity, result, effect; Parameter *params; } Signature;
+typedef struct { char *name, *version; Id count; } Provider;
+typedef struct { char *name; Provider *module; Signature *signature; } External;
+
+void read_linkage(BBImage *b);
 struct BBImage {
+    Id externals;
+    External *external;
     unsigned char *bytes;
-    Reader sections[9];
+    Reader sections[12];
     Id minor;
     Id entry, constants, types, globals, functions, classes, handlers;
     Constant *pool;

@@ -66,7 +66,12 @@ static Node *arguments(int parameters) {
         do {
             if (parameters) {
                 *tail = node(ASSIGN, expect(NAME));
-                if (take(':')) (*tail)->type = expect(NAME);
+                if (take(':')) {
+                    if (word("ref")) { at++; (*tail)->through_ref = 1; }
+                    (*tail)->type = expect(NAME);
+                    if ((*tail)->through_ref && !type_name((*tail)->type->text))
+                        fail((*tail)->type->offset, "invalid reference parameter");
+                }
             } else *tail = expression();
             tail = &(*tail)->next;
         } while (take(','));
@@ -443,4 +448,53 @@ Node *parse(Token *tokens) {
     Node *root = block(0, 0);
     expect(END);
     return root;
+}
+
+Node *parse_interface(Token *tokens) {
+    at = tokens;
+    Node *head = NULL, **tail = &head;
+    while (at->kind) {
+        int line = at->line;
+        if (!word("pub")) fail(at->offset, "expected public interface declaration");
+        at++;
+        if (!word("fn")) fail(at->offset, "expected fn");
+        at++;
+        Node *f = node(FUNCTION, expect(NAME));
+        for (Node *p = head; p; p = p->next)
+            if (!strcmp(p->token->text, f->token->text))
+                fail(f->token->offset, "duplicate interface function '%s'", f->token->text);
+        f->exported = 1;
+        *tail = f;
+        tail = &f->next;
+        Node **param = &f->args;
+        expect('(');
+        if (!take(')')) {
+            do {
+                Node *a = node(ASSIGN, expect(NAME));
+                for (Node *p = f->args; p; p = p->next)
+                    if (!strcmp(p->token->text, a->token->text))
+                        fail(a->token->offset, "duplicate parameter");
+                expect(':');
+                if (word("ref")) { at++; a->through_ref = 1; }
+                a->type = expect(NAME);
+                if (!type_name(a->type->text)) fail(a->type->offset, "invalid interface parameter");
+                *param = a;
+                param = &a->next;
+            } while (take(','));
+            expect(')');
+        }
+        expect(ARROW);
+        f->type = expect(NAME);
+        if (!type_name(f->type->text) && strcmp(f->type->text, "none"))
+            fail(f->type->offset, "invalid interface result");
+        if (take('|')) {
+            expect('!');
+            f->effect = expect(NAME);
+            if (!error_name(f->effect->text)) fail(f->effect->offset, "expected error type");
+        }
+        if (at[-1].line != line || (at->kind && at->line == line))
+            fail(f->token->offset, "expected one declaration per line");
+    }
+    if (!head) fail(-1, "empty interface");
+    return head;
 }

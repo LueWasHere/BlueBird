@@ -15,16 +15,19 @@ never reuse retired opcode numbers and reject unsupported required features.
 This document specifies 0.1. The reader also accepts a limited 0.2 profile
 for [function values](../language/#named-functions-as-values). The version
 minor becomes 2 and required sections 9 (SIGNATURE), 10 (MODULE) and
-11 (EXTERNAL) each contain a single zero u32 count. Nonempty tables,
-external targets, native calls and reference parameter flags remain unsupported.
+11 (EXTERNAL) describe [native linkage](../extensions/bytecode.md).
+Programs with only BlueBird functions use empty vectors. Reference parameters
+use slot flag 2 and require a writable cell of the declared type.
 Descriptor 20 is a callable binding or result. No new constant tags are valid.
 
 | Hex | Instruction | Operands |
 |---|---|---|
 | b0 | LOAD_FUNCTION | D kind:u32 functionID:u32 |
 | b1 | CALL_INDIRECT | D? S args |
+| b2 | CALL_EXTERNAL | D? externalID args |
+| b3 | PREP_ARG | D S |
 
-Kind must be zero and the target a free function other than the image entry.
+Kind 0 selects a free function other than the entry. Kind 1 selects an external.
 The verifier tracks known targets through straight-line local moves. It
 rejects provable argument-count mismatches and captures of NONE. Dynamic
 dispatch checks the actual target again, including on paths that merge.

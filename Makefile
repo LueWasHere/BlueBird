@@ -2,7 +2,7 @@ CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
-engine := build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 runner := build/cli/bbvm.o build/cli/image.o $(engine)
 .PHONY: all test clean sanitize
 all: build/bluebird build/bbvm
@@ -29,7 +29,7 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test build/extensions-test
+test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test
 	build/heap-test
 	build/extensions-test
 	build/value-test
@@ -38,6 +38,7 @@ test: bytecode-conformance all build/value-test build/heap-test build/extensions
 	python3 tests/modules.py
 	python3 tests/stdlib.py
 	python3 tests/bytecode/callables.py
+	python3 tests/bytecode/linkage.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test

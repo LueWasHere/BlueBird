@@ -42,6 +42,10 @@ static void trace_name(const BBImage *b, Constant name) {
 void bb_print_trace(const BBImage *b) {
     for (Id i = b->trace_depth; i; i--) {
         TraceSite site = b->trace[i-1];
+        if (site.external_plus_one) {
+            External e = b->external[site.external_plus_one-1];
+            fprintf(stderr, "  at %s.%s (native)\n", e.module->name, e.name);
+        }
         Function *fn = &b->fn[site.fn];
         fputs("  at ", stderr);
         if (fn->owner != ABSENT) {
@@ -188,13 +192,8 @@ static void directory(BBImage *b, size_t length) {
         if (wide(b, &r) != pos) reject(b, "noncontiguous section");
         uint64_t size = wide(b, &r);
         if (size > length - pos) reject(b, "invalid section length");
-        if (id <= 8) b->sections[id] = (Reader){pos, pos + size};
-        if (extension) {
-            // No native dependencies are supported by this reader yet.
-            Reader table = {pos, pos + size};
-            if (id != required++ || size != 4 || word(b, &table))
-                reject(b, "invalid or unsupported extension table");
-        }
+        if (id <= 8 || extension) b->sections[id] = (Reader){pos, pos + size};
+        if (extension && id != required++) reject(b, "missing extension table");
         pos += size;
     }
     if (b->minor == 2 && required != 12) reject(b, "missing extension table");
@@ -367,7 +366,12 @@ static void functions(BBImage *b) {
         if (f->slots < f->arity + (flags & 1) || f->slots > MAX_SLOTS)
             reject(b, "invalid frame size");
         f->slot = allocate(b, f->slots, sizeof(Binding));
-        for (Id j = 0; j < f->slots; j++) f->slot[j] = binding(b, &r, 1);
+        for (Id j = 0; j < f->slots; j++) {
+            Binding a = binding(b, &r, b->minor == 2 && j < f->arity ? 3 : 1);
+            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20)))
+                reject(b, "invalid reference parameter");
+            f->slot[j] = a;
+        }
         if (flags & 1) {
             Id t = f->slot[f->arity].type;
             if (t < 256 || b->named[t - 256].owner != f->owner)
@@ -442,6 +446,7 @@ static bool parse_image(BBImage *b, size_t length) {
     declarations(b);
     functions(b);
     classes(b);
+    read_linkage(b);
     verify_code(b);
     return true;
 }

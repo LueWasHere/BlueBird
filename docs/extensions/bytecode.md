@@ -1,6 +1,6 @@
 # BBVM 0.2 · callable and extension profile
 
-Proposed delta to [BBVM 0.1](../bytecode/). All unchanged rules carry over.
+Experimental delta to [BBVM 0.1](../bytecode/). All unchanged rules carry over.
 A 0.2 reader accepts 0.1 with its original rules. Emit 0.1 for programs
 using only existing features. Never reinterpret a reserved 0.1 encoding.
 Use major 0, minor 2 and header features 0 for this profile.
@@ -34,7 +34,7 @@ signatures. Require parameter names to be unique, arity to fit the slot
 limit and all names to respect source identifier rules except version strings.
 
 Descriptor 20 means callable in 0.2 image records. This wire value is
-independent of internal VM tags. In particular, the current VM uses 20
+independent of internal VM tags. In particular, the original VM used 20
 for BOX. Keep internal boxes distinct from callable values during decoding. Callables are runtime values, never
 constants. Parameter mode 0 passes a value and 1 passes a writable reference.
 For externals permit descriptors 1–17 and 20, with NONE additionally allowed
@@ -55,6 +55,14 @@ remains reserved in 0.1.
 | b0 | LOAD_FUNCTION | D kind id | Construct a named callable. Kind 0 selects a free FUNC, kind 1 an EXTERNAL. |
 | b1 | CALL_INDIRECT | D? S args | Resolve a callable and dispatch by its actual signature. |
 | b2 | CALL_EXTERNAL | D? externalID args | Invoke a statically named C function through the resolved provider. |
+| b3 | PREP_ARG | D S | Snapshot a local or global argument binding into a fresh unconstrained local. |
+
+PREP_ARG preserves an explicit alias to its resolved target, including write
+restrictions. For an ordinary value it copies the value. Constant and immediate
+source modes are invalid. MOV continues to read through aliases. This distinction
+lets the compiler prepare a contiguous argument window before it knows the
+signature of an indirect call. The selected callee checks reference mode and
+reads through aliases for ordinary parameters.
 
 LOAD_FUNCTION rejects other kinds, entry points, class-owned functions and
 invalid indices. The callable keeps its runtime target alive. Moves, argument

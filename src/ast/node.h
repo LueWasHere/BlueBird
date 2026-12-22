@@ -10,6 +10,7 @@ struct Node {
     Token *token, *type, *effect;
     struct Class *klass;
     struct Method *method;
+    const char *provider, *version;
     int private_member, constructor, exported;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int slot_count;
@@ -21,3 +22,4 @@ struct Node {
 Node *parse(Token *tokens);
 int resolve(Node *root);
 int uses_function_values(void);
+Node *parse_interface(Token *tokens);
