@@ -152,7 +152,7 @@ class Listings(Cases):
             names.update(re.findall(rb"^    ([A-Z_]+)\b", listing, re.M))
         expected = b"""NOP RET_NONE RET RET_REF RESET MOV STORE_GLOBAL LINK_GLOBAL ADD SUB MUL DIV MOD
             NEG POS ADD_DYNAMIC EQ NE LT LE GT GE NOT JMP JT JF CALL INVOKE CLASS NEW
-            GET SET BASE SUPER BORROW_FIELD LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE REBIND_REF
+            GET SET BASE SUPER BORROW_FIELD BORROW_RECEIVER LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT PUT_REF APPEND_REF REF WRITE REBIND_REF
             ERROR THROW PANIC CAST FORMAT CONCAT SERVICE"""
         self.assertEqual(names, set(expected.split()))
 
@@ -380,6 +380,20 @@ class Portable(Cases):
             for flags in [(a, b), (b, a)]:
                 self.invoke(CLI, "build", src, *flags, failure=True)
                 self.assertEqual(out.read_bytes(), previous)
+
+    def test_escaped_catch_trace(self):
+        src = self.tmp / "escaped.bb"
+        code = (HERE.parent / "rejects/escaped_catch_trace.bb").read_bytes()
+        env = {**os.environ, "BBVM_GC_STRESS": "1"}
+        for flags in [(), ("--strip",)]:
+            src.write_bytes(code)
+            self.invoke(CLI, "build", src, *flags)
+            src.unlink()
+            for runner in (CLI, VM):
+                result = self.invoke(runner, src.with_suffix(".bbc"), failure=True, env=env)
+                self.assertIn(b"uncaught throw: first (ValueError)", result.stderr)
+                self.assertEqual(re.findall(rb"^  at (\S+) ", result.stderr, re.M),
+                                 [b"first", b"<entry>"])
 
     def test_saved_error(self):
         src = self.tmp / "saved.bb"

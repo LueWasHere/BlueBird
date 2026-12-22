@@ -66,6 +66,17 @@ def cases():
     yield "bounds", program(items + op(0x72, 0, 2, 2, mode=48) + RET), b"", b"index out of range"
     update = op(0x80, 3, 2) + op(0x74, 3, 9, mode=12)
     yield "alias-list", program(items + update + show(2) + RET), b"[1, 2, 9]\n", None
+    # Existing images still use PUT/APPEND on aliases. New explicit writes
+    # require an alias even for a value of the right collection type.
+    ref = op(0x80, 3, 2)
+    for code, args, mode, output in [(0x78, (0, 9), 60, b"[9, 2]\n"),
+                                      (0x79, (9,), 12, b"[1, 2, 9]\n")]:
+        yield f"strict-{code}", program(items + ref + op(code, 3, *args, mode=mode)
+                                        + show(2) + RET), output, None
+        yield f"non-alias-{code}", program(items + op(code, 2, *args, mode=mode)
+                                           + RET), b"", b"expected reference"
+    yield "legacy-put", program(items + ref + op(0x73, 3, 0, 9, mode=60)
+                                + show(2) + RET), b"[9, 2]\n", None
     pairs = op(0x11, 0, 2, mode=8) + number(1, 9)
     mapping = pairs + op(0x71, 2, 0, count=2) + op(0x73, 2, 5, 8, mode=56)
     keys = op(0x76, 3, 2) + op(0x75, 4, 2)
@@ -101,6 +112,9 @@ def instances():
     read = op(0x62, 4, 3, 5) + op(0x62, 5, 4, 2) + show(5)
     yield "borrow-field", program(wrap + step + read + RET, methods, wrapper_classes,
                                    wrapper_types), b"42\n", None
+    hold = op(0x67, 2, 1) + number(1, 0) + op(0x51, 3, 2, 4, 0, count=0)
+    yield "receiver-replaced", program(create + hold + show(3) + RET,
+                                       methods, classes, types), b"42\n", None
     yield "instance-copy", program(create + test, methods, classes, types), b"42 41\n", None
     yield "immutable-self", program(create + invoke + RET, methods, classes, types,
                                     [(0, 0), (0, 1), (0, 0), (0, 0)]), b"", b"immutable instance"

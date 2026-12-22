@@ -65,6 +65,12 @@ def valid():
 
 
 def invalid():
+    yield "receiver-uninitialized", image(b"\x67\x00" + words(0, 0) + RET)
+    yield "receiver-overwrite", image(MOVE + b"\x67\x00" + words(0, 0) + RET)
+    yield "receiver-typed", image(b"\x67\x04" + words(0, 0) + RET, tables={
+        3: words(1, 0, 0, 0), 4: words(1, 0, ABSENT, 0, 1, NONE, 0, 0, 12, 5, 0)})
+    yield "put-ref-mode", image(b"\x78\x3e" + words(0, 1, 2) + RET)
+    yield "append-ref-uninitialized", image(b"\x79\x0c" + words(0, 1) + RET)
     link = b"\x13\x00" + words(0, 0)
     glob = {3: words(1, 0, 0, 0)}
     yield "link-uninitialized", image(link + RET, tables=glob)
