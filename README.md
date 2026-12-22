@@ -148,6 +148,7 @@ Every construct should say what it means - no more, no less.
 ├── benchmarks/          # Source workloads
 ├── tools/               # Measurement scripts
 └── docs/
+    ├── bytecode/        # Experimental BBVM file and instruction specification
     ├── language/        # Supported syntax and planned semantics
     └── architecture/    # Build, execution and bootstrap plans
 ```
@@ -160,8 +161,8 @@ See the [build and test instructions](docs/architecture/) and [current language 
 
 BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
 emits instructions in memory and the VM executes them in the same process.
-The next goal is to make that path reliable and give the VM a portable
-bytecode format. The standard library is still ahead.
+Phase 3 targets the [BBVM 0.1 draft](docs/bytecode/). The current stack interpreter
+does not yet read or write portable files. The standard library is still ahead.
 
 Checked items describe behavior covered by the [test suite](tests/).
 See the [language notes](docs/language/) for current syntax and the
@@ -187,11 +188,16 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — planned
+### 3. Portable bytecode and C VM — specification drafted
 
-- [ ] Specify versioned opcodes, operand widths, byte order, constants and function and class metadata.
+The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. Implementation is pending.
+
+- [ ] Add golden images, malformed inputs and source parity tests.
+- [ ] Lower expressions to frame slots and implement global reads and explicit global writes.
+- [ ] Build and disassemble `.bbc` files with debug information enabled by default.
+- [ ] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
 - [ ] Emit bytecode without host pointers. Load and execute it in a fresh process without the source file.
-- [ ] Reject truncated files, invalid operands, bad jump targets and inconsistent stack depths before execution.
+- [ ] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.
 

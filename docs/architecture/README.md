@@ -69,6 +69,9 @@ update. Dictionary lookup currently scans alternating keys and values.
 
 ## Portable bytecode
 
+The [BBVM 0.1 draft](../bytecode/) specifies the Phase 3 transition from
+the current operand stack to indexed frame slots. File execution is pending.
+
 The in-memory instruction struct contains host pointers. Never serialize
 it directly. A portable format needs versioned opcodes, fixed-width
 operands, specified byte order, a constant pool and validation before
