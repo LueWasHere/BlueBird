@@ -182,6 +182,28 @@ program. Only run code you trust.
 
 ## Performance
 
+### Across 11 execution modes
+
+BlueBird launched quickly, then lost ground as the work grew. CPython finished
+all 30 compute cases faster. Precompiled BBVM stayed within 2% of BlueBird
+source in every compute case, so the VM is the first place to investigate.
+
+| Program | BlueBird source | BBVM | C | Lua 5.4 | CPython |
+|---|---:|---:|---:|---:|---:|
+| Startup | 0.478 | 0.447 | 0.371 | 0.667 | 8.207 |
+| Recursive Fibonacci (26) | 216.597 | 215.707 | 0.673 | 6.926 | 17.878 |
+| Prime sieve (5,000) | 183.702 | 183.032 | 0.431 | 0.956 | 9.251 |
+
+Median milliseconds from launch to exit over nine runs on one Linux
+i7-12700H core. Lower is better. BlueBird has no in-process timings in this run.
+
+[All 16 workloads and 11 modes](benchmarks/results/cross-language-expanded-linux-x86_64.md) ·
+[Heatmap](benchmarks/results/timings.svg) · [Method and data](benchmarks/)
+
+### BlueBird and CPython scripts
+
+This earlier run used different build flags and CPU affinity.
+
 **Four of eight programs finished in under a millisecond from BlueBird
 source.** CPython finished the four longer workloads faster. The difference
 matters when choosing between a short command and a computation that spends

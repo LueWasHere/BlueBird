@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "description": "Cross-language BlueBird benchmark workloads. Each workload directory contains equivalent implementations. Parameterized programs accept an optional integer argument in non-BlueBird languages; BlueBird sources use the named top-level constant which the harness substitutes for non-default sizes.",
+  "workloads": {
+    "startup": {
+      "description": "Print a fixed token to measure process/interpreter startup and teardown.",
+      "param": null,
+      "sizes": [null],
+      "unit": "process"
+    },
+    "int_arith": {
+      "description": "Park-Miller LCG integer arithmetic with modular accumulation.",
+      "param": "N",
+      "sizes": [250000, 500000],
+      "unit": "iterations"
+    },
+    "float_arith": {
+      "description": "Dependent double-precision arithmetic and reciprocal accumulation.",
+      "param": "N",
+      "sizes": [100000, 200000],
+      "unit": "iterations"
+    },
+    "iter_fib": {
+      "description": "Repeated iterative Fibonacci F(47) with modular checksum.",
+      "param": "REPS",
+      "sizes": [10000, 20000],
+      "unit": "repetitions"
+    },
+    "rec_fib": {
+      "description": "Naive recursive Fibonacci without memoization.",
+      "param": "N",
+      "sizes": [24, 26],
+      "unit": "fibonacci index"
+    },
+    "sieve": {
+      "description": "Sieve of Eratosthenes over an integer array, counting primes through N.",
+      "param": "N",
+      "sizes": [2000, 5000],
+      "unit": "upper bound"
+    },
+    "array_ops": {
+      "description": "Build an array, filter odds, reverse a copy, and repeatedly traverse both arrays.",
+      "param": "ROUNDS",
+      "sizes": [400, 800],
+      "unit": "traversal rounds"
+    },
+    "matmul": {
+      "description": "Flat-array dense square matrix multiplication with checksum.",
+      "param": "N",
+      "sizes": [32, 48],
+      "unit": "matrix dimension"
+    },
+    "call_overhead": {
+      "description": "Loop calling a trivial two-argument add function.",
+      "param": "N",
+      "sizes": [250000, 500000],
+      "unit": "calls"
+    },
+    "string_build": {
+      "description": "Append a two-digit string N times, then scan the resulting digits.",
+      "param": "N",
+      "sizes": [8000, 20000],
+      "unit": "appends"
+    },
+    "object_alloc": {
+      "description": "Allocate two-field Point objects/aggregates in a loop and consume their fields.",
+      "param": "N",
+      "sizes": [100000, 200000],
+      "unit": "objects"
+    },
+    "gc_pressure": {
+      "description": "Allocate and discard four-element lists/arrays in a loop; exercises GC in managed runtimes.",
+      "param": "N",
+      "sizes": [150000, 300000],
+      "unit": "allocations"
+    },
+    "insertion_sort": {
+      "description": "Insertion sort of a deterministic pseudo-random integer sequence with checksum.",
+      "param": "N",
+      "sizes": [512, 768],
+      "unit": "elements"
+    },
+    "collatz": {
+      "description": "Collatz sequence step search for starts 1 through N-1 (branch-heavy).",
+      "param": "N",
+      "sizes": [2000, 4000],
+      "unit": "starts"
+    },
+    "nested_loops": {
+      "description": "N x N nested arithmetic loop with modular accumulation.",
+      "param": "N",
+      "sizes": [400, 600],
+      "unit": "inner-outer dimension"
+    },
+    "slot_pressure": {
+      "description": "Eight chained temporaries updated per iteration in a function; stresses local slots/registers.",
+      "param": "N",
+      "sizes": [50000, 100000],
+      "unit": "iterations"
+    }
+  }
+}

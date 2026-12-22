@@ -1,0 +1,1903 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlueBird Cross-Language Benchmarks — Offline Interactive Dashboard</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --panel: #f6f8fa;
+  --panel-2: #eef2f6;
+  --text: #1b1f24;
+  --muted: #57606a;
+  --border: #d0d7de;
+  --accent: #1f6feb;
+  --accent-soft: #dbeafe;
+  --grid: #d8dee4;
+  --code: #f3f5f8;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --good: #009e73;
+  --warn: #d55e00;
+}
+html[data-theme="dark"] {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel-2: #21262d;
+  --text: #e6edf3;
+  --muted: #9da7b3;
+  --border: #30363d;
+  --accent: #58a6ff;
+  --accent-soft: #142f4f;
+  --grid: #30363d;
+  --code: #161b22;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --good: #3fb950;
+  --warn: #f0883e;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.45;
+  font-size: 14px;
+}
+a { color: var(--accent); }
+header.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 22px 10px;
+}
+.header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.brand h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+nav.section-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+nav.section-nav a {
+  text-decoration: none; color: var(--muted); font-size: 12px; font-weight: 600;
+  padding: 4px 9px; border-radius: 999px; border: 1px solid transparent;
+}
+nav.section-nav a:hover { color: var(--text); background: var(--panel-2); border-color: var(--border); }
+button, select, input[type="search"] {
+  font: inherit; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button.ghost { background: transparent; }
+input[type="search"] { min-width: 190px; }
+.control-shell {
+  position: sticky; top: 85px; z-index: 20;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  border-bottom: 1px solid var(--border);
+  padding: 9px 22px;
+}
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.control-group { display: flex; flex-direction: column; gap: 3px; min-width: 110px; }
+.control-group > label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--panel);
+  font-size: 12px; cursor: pointer; user-select: none; opacity: .55;
+}
+.chip.on { opacity: 1; border-color: color-mix(in srgb, var(--swatch, var(--accent)) 65%, var(--border)); background: color-mix(in srgb, var(--swatch, var(--accent)) 10%, var(--bg)); }
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--swatch, #777); display: inline-block; }
+.filter-summary { margin-top: 6px; color: var(--muted); font-size: 12px; }
+main { padding: 14px 22px 60px; max-width: 1800px; margin: 0 auto; }
+section { scroll-margin-top: 160px; margin: 18px 0 34px; }
+section > h2 { font-size: 19px; margin: 0 0 4px; letter-spacing: -0.01em; }
+.section-lead { color: var(--muted); margin: 0 0 12px; max-width: 1100px; font-size: 13px; }
+.card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; box-shadow: var(--shadow);
+}
+.card h3 { margin: 0 0 5px; font-size: 14px; }
+.card p { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .045em; font-weight: 700; }
+.kpi .value { font-size: 22px; font-weight: 750; margin-top: 3px; letter-spacing: -0.02em; }
+.kpi .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 8px; box-shadow: var(--shadow); }
+.chart-card h3 { margin: 0 0 2px; font-size: 14px; }
+.chart-card .note { color: var(--muted); font-size: 11.5px; margin: 0 0 5px; }
+.chart { width: 100%; height: 430px; }
+.chart.tall { height: 560px; }
+.chart.short { height: 350px; }
+.chart-card.full { grid-column: 1 / -1; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+.badge.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
+.badge.unsupported, .badge.skipped { color: var(--muted); }
+.badge.failed { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.chart-placeholder { padding: 18px; color: var(--muted); font-size: 12px; }
+ul.clean { margin: 6px 0 0 18px; padding: 0; }
+ul.clean li { margin: 4px 0; }
+pre.code {
+  background: var(--code); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; overflow: auto; max-height: 330px; font-size: 11.5px;
+  line-height: 1.45; margin: 8px 0 0;
+}
+.env-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.env-table th, .env-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.env-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.insight { border-left: 3px solid var(--accent); background: var(--panel); padding: 9px 12px; border-radius: 6px; font-size: 12.5px; }
+.table-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.table-toolbar label { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.table-wrap { overflow: auto; max-height: 650px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+table.data { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.data th {
+  position: sticky; top: 0; background: var(--panel-2); z-index: 2;
+  text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--border);
+  white-space: nowrap; cursor: pointer; user-select: none; font-size: 11px; letter-spacing: .02em;
+}
+table.data th:hover { color: var(--accent); }
+table.data td { padding: 6px 9px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); white-space: nowrap; }
+table.data tbody tr { cursor: pointer; }
+table.data tbody tr:hover { background: var(--accent-soft); }
+table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.data td.reason { max-width: 340px; white-space: normal; color: var(--muted); font-size: 11px; }
+.detail-panel { margin-top: 12px; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 14px; font-size: 12px; }
+.detail-grid b { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; }
+footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; padding: 16px 22px 30px; }
+.muted { color: var(--muted); }
+.small { font-size: 11.5px; }
+@media (max-width: 800px) {
+  .control-shell { position: static; }
+  header.topbar { position: static; }
+  main { padding: 12px; }
+  .chart { height: 360px; }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="header-row">
+    <div class="brand">
+      <h1>BlueBird Cross-Language Benchmarks</h1>
+      <p id="dataset-subtitle">Offline interactive dashboard — loading recorded dataset…</p>
+    </div>
+    <div class="header-actions">
+      <span id="dataset-badges" class="chips"></span>
+      <button id="theme-toggle" class="ghost" type="button" title="Toggle light/dark theme">Toggle theme</button>
+      <a class="badge" href="graphs/" target="_blank" rel="noopener">Static graphs</a>
+    </div>
+  </div>
+  <nav class="section-nav" aria-label="Dashboard sections">
+    <a href="#overview">Executive overview</a>
+    <a href="#execution">Execution</a>
+    <a href="#runtime">Runtime &amp; compilation</a>
+    <a href="#memory">Memory</a>
+    <a href="#statistics">Statistical explorer</a>
+    <a href="#explorer">Data explorer</a>
+    <a href="#methodology">Methodology &amp; environment</a>
+  </nav>
+</header>
+
+<div class="control-shell">
+  <div class="controls" aria-label="Global filters">
+    <div class="control-group">
+      <label for="metric-select">Timing metric</label>
+      <select id="metric-select">
+        <option value="wall">End-to-end (fresh process)</option>
+        <option value="steady">Steady-state (in process)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label for="workload-select">Workload</label>
+      <select id="workload-select"></select>
+    </div>
+    <div class="control-group">
+      <label for="size-select">Size</label>
+      <select id="size-select">
+        <option value="large">Larger size</option>
+        <option value="small">Smaller size</option>
+        <option value="all">All sizes</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label for="baseline-select">Baseline for ratios</label>
+      <select id="baseline-select"></select>
+    </div>
+    <div class="control-group" style="flex:1; min-width:300px;">
+      <label>Implementations</label>
+      <div id="language-chips" class="chips"></div>
+    </div>
+    <div class="control-group">
+      <label>&nbsp;</label>
+      <div class="chips">
+        <button id="lang-all" type="button" class="ghost">All</button>
+        <button id="lang-none" type="button" class="ghost">None</button>
+        <button id="reset-filters" type="button" class="primary">Reset filters</button>
+      </div>
+    </div>
+  </div>
+  <div id="filter-summary" class="filter-summary"></div>
+</div>
+
+<main>
+<section id="overview">
+  <h2>Executive overview</h2>
+  <p class="section-lead">All values below are computed in your browser from the embedded recorded dataset. Filters at the top apply to every chart and table. Missing, unsupported, skipped and failed cells remain visible in the explorer and are never treated as zero.</p>
+  <div id="kpi-cards" class="kpis"></div>
+  <div id="insights" class="insights" style="margin-bottom:14px;"></div>
+  <div class="grid-2">
+    <div class="chart-card">
+      <h3>Geometric mean speedup relative to baseline</h3>
+      <p class="note" id="overview-geomean-note">Ratios &gt; 1 mean faster than the selected baseline; computed over matching workload/size cells under current filters.</p>
+      <div id="chart-overview-geomean" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Fastest-implementation wins by workload</h3>
+      <p class="note">Count of filtered task/size cells where each implementation has the lowest median time (quickest task wins are attributed to the minimum median; read together with the full results table).</p>
+      <div id="chart-leaders" class="chart"></div>
+    </div>
+  </div>
+</section>
+
+<section id="execution">
+  <h2>Execution performance</h2>
+  <p class="section-lead">Compare end-to-end process time with direct in-process steady-state time. End-to-end includes runtime startup, interpretation/JIT warm-up and teardown; steady-state excludes process startup and warms up in the same process. BlueBird source and BBVM have no steady-state measurements in this dataset (see methodology).</p>
+  <div class="grid-2">
+    <div class="chart-card full">
+      <h3>Median execution time heatmap</h3>
+      <p class="note" id="exec-heatmap-note">Colour and cell text show median milliseconds (log-transformed colour scale). Grey cells are unavailable or filtered out.</p>
+      <div id="chart-exec-heatmap" class="chart tall"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Focus workload: sorted median times</h3>
+      <p class="note" id="focus-bars-note"></p>
+      <div id="chart-focus-bars" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Per-workload rankings</h3>
+      <p class="note">Rank 1 is fastest among selected implementations for each task/size cell. Ties are rare; ranks are based on the selected timing metric.</p>
+      <div id="chart-rankings" class="chart"></div>
+    </div>
+    <div class="chart-card full">
+      <h3>Workload throughput (parameter units per second)</h3>
+      <p class="note">Throughput is the parameter size divided by median time in seconds. This is a derived measure from recorded medians; startup has no parameter size and is omitted.</p>
+      <div id="chart-throughput" class="chart"></div>
+    </div>
+  </div>
+</section>
+
+<section id="runtime">
+  <h2>Runtime &amp; compilation</h2>
+  <p class="section-lead">Ahead-of-time compilation, process startup, cold-versus-steady boundaries and JIT warm-up are separated so that different costs are not silently mixed.</p>
+  <div class="grid-2">
+    <div class="chart-card">
+      <h3>Process / interpreter startup baseline</h3>
+      <p class="note">Startup workload median end-to-end ms with observed min/max whiskers (log scale). This is a dedicated trivial program, not the startup cost of every workload.</p>
+      <div id="chart-startup" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Ahead-of-time compilation time</h3>
+      <p class="note">Compile time measured outside timed workload runs (log-transformed heatmap; script/Lua runtimes have no separate compile step).</p>
+      <div id="chart-compile" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Cold-process vs direct steady-state time</h3>
+      <p class="note">Each point is a workload/size cell with both measurements; diagonal line is equal time. Points above the line have cold-process overhead relative to steady state.</p>
+      <div id="chart-cold-steady" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>In-process JIT warm-up curves</h3>
+      <p class="note" id="warmup-note">Timed warm-up iterations from the same process used for steady-state measurement (batch-normalized ms per call, log scale).</p>
+      <div id="chart-warmup" class="chart"></div>
+    </div>
+  </div>
+</section>
+
+<section id="memory">
+  <h2>Memory</h2>
+  <p class="section-lead">Peak resident set size was measured on separate validated end-to-end launches. It includes each runtime's baseline memory, so it is a footprint indicator rather than an allocation count.</p>
+  <div class="grid-2">
+    <div class="chart-card full">
+      <h3>Peak RSS heatmap</h3>
+      <p class="note" id="memory-heatmap-note">Peak resident set size in MiB (log-transformed colour scale). Grey cells have no memory measurement.</p>
+      <div id="chart-memory-heatmap" class="chart tall"></div>
+    </div>
+    <div class="chart-card full">
+      <h3>Memory vs performance trade-off</h3>
+      <p class="note" id="memory-perf-note">Peak RSS (MiB) against the selected median timing metric on log-log axes. Each point is a filtered workload/size cell.</p>
+      <div id="chart-memory-performance" class="chart"></div>
+    </div>
+  </div>
+</section>
+
+<section id="statistics">
+  <h2>Statistical explorer</h2>
+  <p class="section-lead">Raw launch and batch samples are retained in full. Outliers are flagged with Tukey's 1.5×IQR rule for visibility, but are never removed from medians, charts or tables. Confidence intervals shown are two-sided 95% t intervals for the mean.</p>
+  <div class="grid-2">
+    <div class="chart-card">
+      <h3>Focus workload: raw sample distributions</h3>
+      <p class="note" id="box-note"></p>
+      <div id="chart-box" class="chart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>Focus workload: mean ± 95% CI and median</h3>
+      <p class="note" id="ci-note"></p>
+      <div id="chart-ci" class="chart"></div>
+    </div>
+    <div class="chart-card full">
+      <h3>Measurement variability (coefficient of variation)</h3>
+      <p class="note" id="cv-note">CV = sample standard deviation / mean of raw per-launch or per-batch samples. Missing cells are grey.</p>
+      <div id="chart-cv" class="chart tall"></div>
+    </div>
+    <div class="chart-card full">
+      <h3>All raw samples normalized to their cell medians</h3>
+      <p class="note" id="raw-note">Every raw sample is shown (sample / cell median, log scale). Red diamonds are Tukey 1.5×IQR flags; they remain part of all statistics.</p>
+      <div id="chart-raw" class="chart tall"></div>
+    </div>
+  </div>
+</section>
+
+<section id="explorer">
+  <h2>Data explorer</h2>
+  <p class="section-lead">Search, filter, sort by any header, and click a row to inspect detailed statistics, sample counts and the exact recorded reason for unavailable phases. Global filters above also apply.</p>
+  <div class="card">
+    <div class="table-toolbar">
+      <label>Search <input id="table-search" type="search" placeholder="workload, implementation, reason…"></label>
+      <label>End-to-end status
+        <select id="table-status">
+          <option value="all">All</option>
+          <option value="ok">ok</option>
+          <option value="failed">failed</option>
+          <option value="skipped">skipped</option>
+          <option value="unsupported">unsupported</option>
+        </select>
+      </label>
+      <label>Steady status
+        <select id="table-steady">
+          <option value="all">All</option>
+          <option value="ok">ok</option>
+          <option value="failed">failed</option>
+          <option value="skipped">skipped</option>
+          <option value="unsupported">unsupported</option>
+          <option value="not_applicable">not_applicable</option>
+          <option value="not_recorded">not_recorded</option>
+        </select>
+      </label>
+      <span id="table-count" class="muted small"></span>
+      <button id="table-reset" type="button" class="ghost">Clear table filters</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data" id="data-table">
+        <thead>
+          <tr>
+            <th data-sort="workload">Workload</th>
+            <th data-sort="size">Size</th>
+            <th data-sort="implementation">Implementation</th>
+            <th data-sort="status">E2E status</th>
+            <th data-sort="wall_median_ms" class="num">E2E median ms</th>
+            <th data-sort="wall_cv" class="num">E2E CV %</th>
+            <th data-sort="steady_status">Steady status</th>
+            <th data-sort="steady_median_ms" class="num">Steady median ms</th>
+            <th data-sort="compile_ms" class="num">Compile ms</th>
+            <th data-sort="rss_peak_mb" class="num">Peak RSS MiB</th>
+            <th>Reason / note</th>
+          </tr>
+        </thead>
+        <tbody id="data-table-body"></tbody>
+      </table>
+    </div>
+    <div id="cell-detail" class="detail-panel muted small">Select a row to inspect its recorded samples and protocol fields.</div>
+  </div>
+</section>
+
+<section id="methodology">
+  <h2>Methodology &amp; environment</h2>
+  <p class="section-lead">This dashboard is self-contained and offline: Plotly.js and the recorded dataset are embedded inline and no network requests are made. Values are read from the dataset; methodology descriptions are rendered from its metadata.</p>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Environment and CPU affinity</h3>
+      <div id="environment-table"></div>
+    </div>
+    <div class="card">
+      <h3>Toolchains and build flags</h3>
+      <div id="toolchain-table"></div>
+    </div>
+    <div class="card">
+      <h3>Measurement protocol</h3>
+      <pre id="protocol-json" class="code"></pre>
+    </div>
+    <div class="card">
+      <h3>Dataset metadata</h3>
+      <pre id="metadata-json" class="code"></pre>
+    </div>
+    <div class="card full" style="grid-column:1/-1;">
+      <h3>Status coverage and recorded reasons</h3>
+      <div id="status-coverage"></div>
+    </div>
+    <div class="card full" style="grid-column:1/-1;">
+      <h3>Interpretation notes and limitations</h3>
+      <ul class="clean" id="limitations-list"></ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div>Offline dashboard generated from the embedded benchmark dataset. No external CDN, fonts, scripts or network requests are used.</div>
+  <div style="margin-top:4px;">Dataset: <span id="footer-dataset"></span> · Recorded raw samples are preserved in the adjacent JSON/CSV files.</div>
+</footer>
+
+<script>
+__PLOTLY_JS__
+</script>
+<script>
+const DATA = __DATA_JSON__;
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const hasPlotly = typeof window.Plotly !== "undefined";
+  const state = {
+    metric: "wall",
+    workload: "all",
+    size: "large",
+    baseline: "bluebird",
+    languages: new Set(DATA.languages)
+  };
+  const tableState = {
+    search: "",
+    status: "all",
+    steady: "all",
+    sortKey: "workload",
+    sortDir: 1,
+    selectedKey: null
+  };
+
+  const T_CRIT_95 = {
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
+    6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+    11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131,
+    16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086,
+    21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.060,
+    26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042
+  };
+
+  const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+  const langLabel = (lang) => (DATA.labels && DATA.labels[lang]) || lang;
+  const langShort = (lang) => (DATA.shortLabels && DATA.shortLabels[lang]) || lang;
+  const langColor = (lang) => (DATA.colors && DATA.colors[lang]) || "#777777";
+
+  function fmtNum(value, digits) {
+    if (!isNum(value)) return "—";
+    const d = digits == null ? 3 : digits;
+    const av = Math.abs(value);
+    if (av !== 0 && (av >= 1e5 || av < 1e-3)) return value.toExponential(2);
+    return value.toFixed(d);
+  }
+  function fmtMs(value) {
+    if (!isNum(value)) return "—";
+    const av = Math.abs(value);
+    if (av >= 1000) return value.toFixed(1) + " ms";
+    if (av >= 1) return value.toFixed(3) + " ms";
+    if (av >= 0.001) return value.toFixed(4) + " ms";
+    return value.toExponential(2) + " ms";
+  }
+  function fmtSpeed(value) {
+    if (!isNum(value)) return "—";
+    if (value >= 1000 || (value > 0 && value < 0.01)) return value.toExponential(2) + "×";
+    return value.toFixed(2) + "×";
+  }
+  function fmtPct(value) {
+    return isNum(value) ? value.toFixed(1) + "%" : "—";
+  }
+  function fmtMiB(kb) {
+    return isNum(kb) ? (kb / 1024).toFixed(2) + " MiB" : "—";
+  }
+  function fmtThroughput(value) {
+    if (!isNum(value)) return "—";
+    const av = Math.abs(value);
+    if (av >= 1e6) return value.toExponential(2) + "/s";
+    if (av >= 100) return value.toFixed(1) + "/s";
+    return value.toFixed(3) + "/s";
+  }
+  function fmtPlain(value, digits) {
+    if (!isNum(value)) return "—";
+    const av = Math.abs(value);
+    if (av !== 0 && (av >= 1e6 || av < 1e-3)) return value.toExponential(2);
+    return av >= 100 ? value.toFixed(0) : value.toFixed(digits == null ? 2 : digits);
+  }
+  function geomean(values) {
+    const vals = values.filter((v) => isNum(v) && v > 0);
+    if (!vals.length) return null;
+    return Math.exp(vals.reduce((s, v) => s + Math.log(v), 0) / vals.length);
+  }
+  function median(values) {
+    const vals = values.filter(isNum).slice().sort((a, b) => a - b);
+    if (!vals.length) return null;
+    const mid = Math.floor(vals.length / 2);
+    return vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  }
+  function mean(values) {
+    const vals = values.filter(isNum);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  }
+  function stdev(values) {
+    const vals = values.filter(isNum);
+    if (vals.length < 2) return 0;
+    const m = mean(vals);
+    return Math.sqrt(vals.reduce((s, v) => s + (v - m) * (v - m), 0) / (vals.length - 1));
+  }
+  function ci95(values) {
+    const vals = values.filter(isNum);
+    if (vals.length < 2) return null;
+    const m = mean(vals);
+    const sd = stdev(vals);
+    const df = vals.length - 1;
+    const t = T_CRIT_95[df] || 1.96;
+    const half = t * sd / Math.sqrt(vals.length);
+    return { mean: m, lo: m - half, hi: m + half, half, n: vals.length };
+  }
+  function percentile(sorted, p) {
+    if (!sorted.length) return null;
+    const pos = (sorted.length - 1) * p;
+    const base = Math.floor(pos);
+    const rest = pos - base;
+    if (sorted[base + 1] !== undefined) {
+      return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
+    }
+    return sorted[base];
+  }
+  function tukeyFlags(values) {
+    if (values.length < 4) return values.map(() => false);
+    const sorted = values.slice().sort((a, b) => a - b);
+    const q1 = percentile(sorted, 0.25);
+    const q3 = percentile(sorted, 0.75);
+    const iqr = q3 - q1;
+    if (!(iqr > 0)) return values.map(() => false);
+    const lo = q1 - 1.5 * iqr;
+    const hi = q3 + 1.5 * iqr;
+    return values.map((v) => v < lo || v > hi);
+  }
+
+  const cellIndex = new Map();
+  for (const c of DATA.cells) {
+    cellIndex.set(c.workload + "|" + (c.sizeKey || "") + "|" + c.implementation, c);
+  }
+  function cellFor(workload, size, lang) {
+    const sk = size == null ? "" : String(size);
+    return cellIndex.get(workload + "|" + sk + "|" + lang) || null;
+  }
+  function sizesFor(workload) {
+    const out = [];
+    for (const c of DATA.cells) {
+      if (c.workload !== workload) continue;
+      if (!out.some((s) => s === c.size)) out.push(c.size);
+    }
+    const nums = out.filter(isNum).sort((a, b) => a - b);
+    return nums.concat(out.filter((s) => !isNum(s)));
+  }
+  function preferredSize(workload, which) {
+    const sizes = sizesFor(workload).filter(isNum);
+    if (!sizes.length) return null;
+    return which === "small" ? sizes[0] : sizes[sizes.length - 1];
+  }
+  function paramName(workload) {
+    const entry = DATA.manifest && DATA.manifest[workload];
+    return entry && entry.param ? entry.param : (workload === "startup" ? null : "N");
+  }
+  function unitName(workload) {
+    const entry = DATA.manifest && DATA.manifest[workload];
+    return entry && entry.unit ? entry.unit : "units";
+  }
+  function taskLabel(workload, size) {
+    if (size == null) return workload;
+    const p = paramName(workload);
+    return workload + " (" + (p || "size") + "=" + size + ")";
+  }
+  function tasksForFilter() {
+    const ws = state.workload === "all" ? DATA.workloads : [state.workload];
+    const tasks = [];
+    for (const w of ws) {
+      if (w === "startup") {
+        tasks.push({ workload: w, size: null, label: taskLabel(w, null) });
+        continue;
+      }
+      const sizes = state.size === "all" ? sizesFor(w) : [preferredSize(w, state.size)];
+      for (const s of sizes) {
+        if (s == null) continue;
+        tasks.push({ workload: w, size: s, label: taskLabel(w, s) });
+      }
+    }
+    return tasks;
+  }
+  function selectedLangs() {
+    return DATA.languages.filter((l) => state.languages.has(l));
+  }
+  function metricValue(cell, metric) {
+    if (!cell) return null;
+    return metric === "steady" ? cell.steady_median_ms : cell.wall_median_ms;
+  }
+  function metricStatus(cell, metric) {
+    if (!cell) return null;
+    return metric === "steady" ? cell.steady_status : cell.status;
+  }
+  function cellAvailable(cell, metric) {
+    return !!cell && metricStatus(cell, metric) === "ok" && isNum(metricValue(cell, metric));
+  }
+  function samplesFor(cell, metric) {
+    if (!cell) return [];
+    return (metric === "steady" ? cell.steady_samples_ms : cell.wall_samples_ms) || [];
+  }
+  function metricLabel(metric) {
+    return metric === "steady" ? "steady-state" : "end-to-end";
+  }
+  function metricMsLabel(metric) {
+    return metric === "steady" ? "steady-state median ms" : "end-to-end median ms";
+  }
+
+  function computeTaskValues(task, metric, langs) {
+    const vals = {};
+    for (const lang of langs) {
+      const c = cellFor(task.workload, task.size, lang);
+      if (cellAvailable(c, metric)) vals[lang] = metricValue(c, metric);
+    }
+    return vals;
+  }
+  function computeGeomean(metric, baseline, langs, tasks) {
+    const rows = [];
+    for (const lang of langs) {
+      const ratios = [];
+      let missing = 0;
+      for (const t of tasks) {
+        const base = cellFor(t.workload, t.size, baseline);
+        const comp = cellFor(t.workload, t.size, lang);
+        if (!cellAvailable(base, metric) || !cellAvailable(comp, metric)) { missing += 1; continue; }
+        const bv = metricValue(base, metric);
+        const cv = metricValue(comp, metric);
+        if (bv > 0 && cv > 0) ratios.push(bv / cv); else missing += 1;
+      }
+      const gm = geomean(ratios);
+      if (gm != null) rows.push({ lang, gm, n: ratios.length, missing });
+    }
+    rows.sort((a, b) => a.gm - b.gm);
+    return rows;
+  }
+
+  function themeColors() {
+    const dark = root.getAttribute("data-theme") === "dark";
+    return {
+      dark,
+      text: dark ? "#e6edf3" : "#1b1f24",
+      muted: dark ? "#9da7b3" : "#57606a",
+      grid: dark ? "#30363d" : "#d8dee4",
+      paper: dark ? "#161b22" : "#f6f8fa",
+      plot: dark ? "#161b22" : "#f6f8fa",
+      hover: dark ? "#21262d" : "#ffffff",
+      hoverText: dark ? "#e6edf3" : "#1b1f24"
+    };
+  }
+  const PLOT_CONFIG = {
+    responsive: true,
+    displaylogo: false,
+    modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"],
+    toImageButtonOptions: { format: "png", filename: "bluebird-benchmark-dashboard" }
+  };
+  function baseLayout(extra) {
+    const c = themeColors();
+    const base = {
+      paper_bgcolor: c.paper,
+      plot_bgcolor: c.plot,
+      font: { color: c.text, family: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", size: 11 },
+      margin: { l: 78, r: 34, t: 26, b: 76 },
+      hoverlabel: { bgcolor: c.hover, bordercolor: c.grid, font: { color: c.hoverText, size: 11 } },
+      legend: { orientation: "h", y: 1.12, x: 0, font: { size: 10 } },
+      xaxis: { gridcolor: c.grid, zerolinecolor: c.grid, linecolor: c.grid, tickfont: { size: 10 } },
+      yaxis: { gridcolor: c.grid, zerolinecolor: c.grid, linecolor: c.grid, tickfont: { size: 10 } }
+    };
+    return Object.assign(base, extra || {});
+  }
+  function emptyLayout(message) {
+    const c = themeColors();
+    return {
+      paper_bgcolor: c.paper,
+      plot_bgcolor: c.paper,
+      font: { color: c.muted },
+      margin: { l: 20, r: 20, t: 20, b: 20 },
+      xaxis: { visible: false },
+      yaxis: { visible: false },
+      annotations: [{ text: message, showarrow: false, x: 0.5, y: 0.5, xref: "paper", yref: "paper", font: { size: 12, color: c.muted } }]
+    };
+  }
+  function renderPlot(id, traces, layout, message) {
+    const el = $(id);
+    if (!el) return;
+    if (!hasPlotly) {
+      el.innerHTML = '<div class="chart-placeholder">Plotly.js asset is missing from this dashboard.</div>';
+      return;
+    }
+    const hasData = traces && traces.some((tr) => {
+      if (!tr || !tr.type) return false;
+      if (tr.type === "heatmap") return Array.isArray(tr.z) && tr.z.some((row) => Array.isArray(row) ? row.some((v) => isNum(v)) : isNum(row));
+      if (tr.type === "box") return Array.isArray(tr.y) && tr.y.length > 0;
+      if (tr.type === "scatter" || tr.type === "bar") return Array.isArray(tr.x) ? tr.x.length > 0 : tr.y && tr.y.length > 0;
+      return true;
+    });
+    if (!hasData) {
+      if (window.Plotly) window.Plotly.purge(el);
+      el.dataset.empty = "1";
+      el.innerHTML = '<div class="chart-placeholder">' + esc(message || "No successful data under current filters.") + "</div>";
+      return;
+    }
+    if (el.dataset.empty === "1") { el.innerHTML = ""; delete el.dataset.empty; }
+    window.Plotly.react(el, traces, layout, PLOT_CONFIG);
+  }
+
+  function log10(v) { return isNum(v) && v > 0 ? Math.log10(v) : null; }
+  function logTicks(lo, hi, fmt) {
+    if (!(lo > 0 && hi > 0) || !(hi >= lo)) return { tickvals: [], ticktext: [] };
+    const vals = lo === hi ? [lo] : [lo, Math.sqrt(lo * hi), hi];
+    return {
+      tickvals: vals.map((v) => Math.log10(v)),
+      ticktext: vals.map((v) => fmt(v))
+    };
+  }
+  function renderHeatmap(id, tasks, langs, getValue, opts) {
+    const o = opts || {};
+    const z = [];
+    const text = [];
+    const raw = [];
+    const allVals = [];
+    for (const t of tasks) {
+      const zr = [], tr = [], rr = [];
+      for (const lang of langs) {
+        const v = getValue(t, lang);
+        if (isNum(v) && (o.allowZero ? v >= 0 : v > 0)) {
+          allVals.push(v);
+          zr.push(o.log === false ? v : Math.log10(v));
+          tr.push(o.fmt(v));
+          rr.push(v);
+        } else {
+          zr.push(null); tr.push(""); rr.push(null);
+        }
+      }
+      z.push(zr); text.push(tr); raw.push(rr);
+    }
+    if (!allVals.length) {
+      renderPlot(id, [], emptyLayout(o.empty || "No successful data under current filters."), o.empty || "No successful data under current filters.");
+      return;
+    }
+    const c = themeColors();
+    const lo = Math.min(...allVals), hi = Math.max(...allVals);
+    const zmin = o.zmin != null ? o.zmin : (o.log === false ? lo : Math.log10(lo));
+    const zmax = o.zmax != null ? o.zmax : (o.log === false ? Math.max(hi, lo * (o.log === false ? 1 : 1.0001)) : Math.log10(Math.max(hi, lo * 1.0001)));
+    const trace = {
+      type: "heatmap",
+      x: langs.map(langLabel),
+      y: tasks.map((t) => t.label),
+      z, text, customdata: raw.map((row, i) => row.map((v, j) => ({ raw: v, task: tasks[i].label, lang: langs[j] }))),
+      colorscale: o.colorscale || "Viridis",
+      reversescale: !!o.reversescale,
+      zmin, zmax,
+      xgap: 2, ygap: 2,
+      colorbar: {
+        title: { text: o.colorTitle || "", side: "right", font: { size: 10 } },
+        thickness: 13, len: 0.85, outlinewidth: 0,
+        tickfont: { size: 10, color: c.muted }
+      },
+      hovertemplate: o.hover || ("<b>%{customdata.task}</b><br>%{customdata.lang}<br>" + (o.colorTitle || "value") + ": %{text}<extra></extra>"),
+      texttemplate: "%{text}",
+      textfont: { size: o.textSize || 10, color: c.text },
+      hoverongaps: false,
+      connectgaps: false
+    };
+    if (o.log !== false) {
+      const ticks = logTicks(lo, Math.max(hi, lo * 1.0001), o.tickFmt || o.fmt || fmtNum);
+      trace.colorbar.tickvals = ticks.tickvals;
+      trace.colorbar.ticktext = ticks.ticktext;
+    }
+    const layout = baseLayout({
+      margin: { l: o.leftMargin || 170, r: 30, t: 16, b: o.bottomMargin || 88 },
+      xaxis: { tickangle: -32, automargin: true, gridcolor: c.grid, tickfont: { size: 10 } },
+      yaxis: { autorange: "reversed", automargin: true, gridcolor: c.grid, tickfont: { size: 10 } }
+    });
+    renderPlot(id, [trace], layout);
+  }
+
+  function updateFilterSummary() {
+    const langs = selectedLangs();
+    const metricText = state.metric === "steady" ? "steady-state in-process" : "end-to-end fresh process";
+    const workloadText = state.workload === "all" ? "all workloads" : state.workload;
+    const sizeText = state.size === "all" ? "all sizes" : state.size + " size";
+    $("filter-summary").textContent = "Viewing: " + metricText + " · " + workloadText + " · " + sizeText +
+      " · baseline " + langLabel(state.baseline) + " · " + langs.length + " of " + DATA.languages.length + " implementations selected" +
+      (state.metric === "steady" ? " · BlueBird source/BBVM have no steady-state rows (unsupported in recorded dataset)" : "");
+  }
+
+  function initControls() {
+    $("metric-select").value = state.metric;
+    $("size-select").value = state.size;
+    const wsel = $("workload-select");
+    wsel.innerHTML = '<option value="all">All workloads</option>' + DATA.workloads.map((w) =>
+      '<option value="' + esc(w) + '">' + esc(w) + "</option>").join("");
+    wsel.value = state.workload;
+    const bsel = $("baseline-select");
+    bsel.innerHTML = DATA.languages.map((l) =>
+      '<option value="' + esc(l) + '">' + esc(langLabel(l)) + "</option>").join("");
+    bsel.value = state.baseline;
+    renderLanguageChips();
+    $("metric-select").addEventListener("change", (e) => {
+      state.metric = e.target.value;
+      ensureBaselineValid();
+      $("baseline-select").value = state.baseline;
+      updateFilterSummary();
+      renderAll();
+    });
+    wsel.addEventListener("change", (e) => { state.workload = e.target.value; updateFilterSummary(); renderAll(); });
+    $("size-select").addEventListener("change", (e) => { state.size = e.target.value; updateFilterSummary(); renderAll(); });
+    bsel.addEventListener("change", (e) => { state.baseline = e.target.value; updateFilterSummary(); renderAll(); });
+    $("lang-all").addEventListener("click", () => { state.languages = new Set(DATA.languages); renderLanguageChips(); updateFilterSummary(); renderAll(); });
+    $("lang-none").addEventListener("click", () => { state.languages = new Set(); renderLanguageChips(); updateFilterSummary(); renderAll(); });
+    $("reset-filters").addEventListener("click", () => {
+      state.metric = "wall"; state.workload = "all"; state.size = "large"; state.baseline = "bluebird";
+      state.languages = new Set(DATA.languages);
+      $("metric-select").value = state.metric; $("workload-select").value = state.workload;
+      $("size-select").value = state.size; $("baseline-select").value = state.baseline;
+      renderLanguageChips(); updateFilterSummary(); renderAll();
+    });
+    $("theme-toggle").addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("bluebird-dashboard-theme", next); } catch (err) { /* file:// may restrict storage */ }
+      renderAll();
+    });
+    try {
+      const saved = localStorage.getItem("bluebird-dashboard-theme");
+      if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
+    } catch (err) { /* ignore */ }
+  }
+  function ensureBaselineValid() {
+    const baseline = state.baseline;
+    const any = DATA.cells.some((c) => c.implementation === baseline && cellAvailable(c, state.metric));
+    if (!any) {
+      const fallback = state.metric === "steady" ? "python" : "bluebird";
+      if (DATA.languages.includes(fallback)) state.baseline = fallback;
+      else if (DATA.languages.length) state.baseline = DATA.languages[0];
+    }
+  }
+  function renderLanguageChips() {
+    const wrap = $("language-chips");
+    wrap.innerHTML = DATA.languages.map((lang) =>
+      '<button type="button" class="chip' + (state.languages.has(lang) ? " on" : "") +
+      '" data-lang="' + esc(lang) + '" style="--swatch:' + esc(langColor(lang)) +
+      '" title="Toggle ' + esc(langLabel(lang)) + '"><span class="dot"></span>' + esc(langShort(lang)) + "</button>"
+    ).join("");
+    wrap.querySelectorAll(".chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lang = btn.dataset.lang;
+        if (state.languages.has(lang)) state.languages.delete(lang); else state.languages.add(lang);
+        renderLanguageChips(); updateFilterSummary(); renderAll();
+      });
+    });
+  }
+
+  // -- header, overview and execution ---------------------------------------
+  function initHeader() {
+    const meta = DATA.metadata || {};
+    const counts = (meta.status_counts || {});
+    const e2e = counts.end_to_end || {};
+    const steady = counts.steady || {};
+    const ts = meta.completed_timestamp_utc || meta.timestamp_utc || "timestamp not recorded";
+    $("dataset-subtitle").textContent = (meta.dataset_id || "benchmark dataset") + " · " + ts +
+      " · schema " + (meta.schema == null ? "—" : meta.schema) +
+      " · methodology " + (meta.methodology_version || "—");
+    $("dataset-badges").innerHTML = [
+      '<span class="badge ok">E2E ok: ' + (e2e.ok || 0) + "</span>",
+      '<span class="badge ok">Steady ok: ' + (steady.ok || 0) + "</span>",
+      DATA.raw_available ? '<span class="badge">Raw samples embedded</span>' : '<span class="badge">CSV summary only</span>',
+      '<span class="badge">Offline</span>'
+    ].join("");
+    $("footer-dataset").textContent = meta.dataset_id || "—";
+    document.title = "BlueBird Cross-Language Benchmarks — " + (meta.dataset_id || "Dashboard");
+  }
+
+  function renderKpis() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    const allCells = tasks.flatMap((t) => langs.map((l) => cellFor(t.workload, t.size, l))).filter(Boolean);
+    const okCells = allCells.filter((c) => cellAvailable(c, state.metric));
+    const steadyOk = allCells.filter((c) => c.steady_status === "ok").length;
+    const geomeans = computeGeomean(state.metric, state.baseline, langs, tasks);
+    const top = geomeans.length ? geomeans[geomeans.length - 1] : null;
+    const rssVals = okCells.map((c) => c.rss_peak_kb).filter(isNum);
+    const kpis = [];
+    kpis.push({
+      label: "Selected cells measured",
+      value: okCells.length + " / " + allCells.length,
+      sub: metricLabel(state.metric) + " successful cells under filters",
+      title: "Cells with status ok and a finite median for the selected metric."
+    });
+    kpis.push({
+      label: "Implementations",
+      value: langs.length + " / " + DATA.languages.length,
+      sub: tasks.length + " task/size row" + (tasks.length === 1 ? "" : "s") + " under filters",
+      title: "Implementations selected with the implementation chips."
+    });
+    kpis.push({
+      label: "Top geometric mean speedup",
+      value: top ? fmtSpeed(top.gm) : "—",
+      sub: top ? langLabel(top.lang) + " vs " + langLabel(state.baseline) + " (n=" + top.n + ")" : "no comparable baseline cells",
+      title: "Geometric mean of baseline median / implementation median over matching tasks; higher is faster."
+    });
+    const wins = countWins(tasks, langs);
+    const winEntries = Object.entries(wins).sort((a, b) => b[1] - a[1]);
+    kpis.push({
+      label: "Most task wins",
+      value: winEntries.length ? langShort(winEntries[0][0]) : "—",
+      sub: winEntries.length ? winEntries[0][1] + " fastest median cell" + (winEntries[0][1] === 1 ? "" : "s") : "no measured cells",
+      title: "Number of filtered task/size cells where the implementation has the lowest median time among selected implementations."
+    });
+    kpis.push({
+      label: "Median peak RSS",
+      value: rssVals.length ? (median(rssVals) / 1024).toFixed(1) + " MiB" : "—",
+      sub: rssVals.length + " successful cell" + (rssVals.length === 1 ? "" : "s") + " with memory data",
+      title: "Median across filtered successful cells of peak resident set size (MiB)."
+    });
+    kpis.push({
+      label: "Steady-state coverage",
+      value: steadyOk + " / " + allCells.length,
+      sub: "cells with recorded steady-state ok status",
+      title: "Count of filtered cells with steady_status = ok; startup is not applicable and BlueBird/BBVM are unsupported."
+    });
+    $("kpi-cards").innerHTML = kpis.map((k) =>
+      '<div class="kpi" title="' + esc(k.title) + '"><div class="label">' + esc(k.label) +
+      '</div><div class="value">' + esc(k.value) + '</div><div class="sub">' + esc(k.sub) + "</div></div>"
+    ).join("");
+    renderInsights(tasks, langs, okCells, geomeans, winEntries);
+  }
+
+  function countWins(tasks, langs) {
+    const wins = {};
+    for (const t of tasks) {
+      const vals = computeTaskValues(t, state.metric, langs);
+      const entries = Object.entries(vals).filter(([, v]) => isNum(v) && v > 0);
+      if (!entries.length) continue;
+      const min = Math.min(...entries.map(([, v]) => v));
+      for (const [lang, v] of entries) {
+        if (Math.abs(v - min) <= Math.max(1e-12, Math.abs(min) * 1e-12)) {
+          wins[lang] = (wins[lang] || 0) + 1;
+        }
+      }
+    }
+    return wins;
+  }
+
+  function renderInsights(tasks, langs, okCells, geomeans, winEntries) {
+    const items = [];
+    if (geomeans.length) {
+      const best = geomeans[geomeans.length - 1];
+      const worst = geomeans[0];
+      items.push("Under current filters, <b>" + esc(langLabel(best.lang)) + "</b> has the highest geometric-mean speedup versus " +
+        esc(langLabel(state.baseline)) + " (" + fmtSpeed(best.gm) + ", n=" + best.n + " matching tasks). The lowest selected ratio is " +
+        esc(langLabel(worst.lang)) + " at " + fmtSpeed(worst.gm) + ".");
+    }
+    if (winEntries.length) {
+      const topWins = winEntries.slice(0, 3).map(([l, n]) => esc(langShort(l)) + " (" + n + ")").join(", ");
+      items.push("Fastest-median task wins: " + topWins + ". A task win is one workload/size cell at the selected size setting; aggregate geometric means above weight each matching cell equally.");
+    }
+    if (okCells.length) {
+      const cvs = okCells.map((c) => {
+        const m = c.wall_mean_ms;
+        return isNum(m) && m > 0 && isNum(c.wall_stdev_ms) ? 100 * c.wall_stdev_ms / m : null;
+      }).filter(isNum);
+      const missingSteady = okCells.filter((c) => c.steady_status !== "ok").length;
+      items.push("The selected metric has " + okCells.length + " successful cell(s); " + missingSteady +
+        " of those have no usable steady-state value in the recorded dataset. Median end-to-end CV across these cells is " +
+        (cvs.length ? fmtPct(median(cvs)) + "." : "not available."));
+    }
+    items.push("Boundary reminder: " + (state.metric === "steady"
+      ? "steady-state timings exclude process startup and run warm-up + measurement in one process; raw batch totals are divided by batch size."
+      : "end-to-end timings include fresh-process startup, runtime/JIT warm-up, work and teardown; compare with steady-state plots deliberately, not as the same boundary."));
+    $("insights").innerHTML = items.map((s) => '<div class="insight">' + s + "</div>").join("");
+  }
+
+  function renderOverviewGeomean() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    const rows = computeGeomean(state.metric, state.baseline, langs, tasks);
+    $("overview-geomean-note").textContent = "Baseline: " + langLabel(state.baseline) +
+      " · metric: " + metricLabel(state.metric) + " · ratios > 1 mean faster than baseline (geometric mean over matching filtered cells).";
+    if (!rows.length) {
+      renderPlot("chart-overview-geomean", [], emptyLayout("No matching cells for the selected baseline and metric."), "No matching cells for the selected baseline and metric.");
+      return;
+    }
+    const c = themeColors();
+    const trace = {
+      type: "bar", orientation: "h",
+      x: rows.map((r) => r.gm), y: rows.map((r) => langLabel(r.lang)),
+      marker: { color: rows.map((r) => langColor(r.lang)), line: { color: c.text, width: 0.4 } },
+      text: rows.map((r) => fmtSpeed(r.gm)),
+      textposition: "outside",
+      customdata: rows.map((r) => ({ n: r.n, missing: r.missing, lang: langLabel(r.lang) })),
+      hovertemplate: "<b>%{y}</b><br>geomean speedup: %{x:.3f}×<br>matching cells: %{customdata.n}<br>unavailable/skipped: %{customdata.missing}<extra></extra>"
+    };
+    const values = rows.map((r) => r.gm);
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const layout = baseLayout({
+      margin: { l: 130, r: 45, t: 12, b: 58 },
+      xaxis: { type: "log", title: { text: "geometric mean speedup vs " + langLabel(state.baseline) + " (log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      yaxis: { automargin: true, gridcolor: c.grid },
+      shapes: [{ type: "line", x0: 1, x1: 1, y0: -0.5, y1: rows.length - 0.5, line: { color: c.muted, width: 1, dash: "dot" } }]
+    });
+    renderPlot("chart-overview-geomean", [trace], layout);
+  }
+
+  function renderLeaders() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    const wins = countWins(tasks, langs);
+    const entries = langs.map((l) => ({ lang: l, wins: wins[l] || 0 }))
+      .filter((e) => e.wins > 0).sort((a, b) => a.wins - b.wins);
+    if (!entries.length) {
+      renderPlot("chart-leaders", [], emptyLayout("No successful task cells to attribute wins."), "No successful task cells to attribute wins.");
+      return;
+    }
+    const c = themeColors();
+    const trace = {
+      type: "bar", orientation: "h",
+      x: entries.map((e) => e.wins), y: entries.map((e) => langLabel(e.lang)),
+      marker: { color: entries.map((e) => langColor(e.lang)), line: { color: c.text, width: 0.4 } },
+      text: entries.map((e) => String(e.wins)), textposition: "outside",
+      hovertemplate: "<b>%{y}</b><br>fastest median task cells: %{x}<extra></extra>"
+    };
+    const layout = baseLayout({
+      margin: { l: 130, r: 40, t: 12, b: 54 },
+      xaxis: { title: { text: "filtered task/size cells won (lowest median)", font: { size: 11 } }, dtick: 1, rangemode: "tozero", gridcolor: c.grid },
+      yaxis: { automargin: true, gridcolor: c.grid }
+    });
+    renderPlot("chart-leaders", [trace], layout);
+  }
+
+  function renderExecutionHeatmap() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => cellAvailable(cellFor(t.workload, t.size, l), state.metric)));
+    $("exec-heatmap-note").textContent = "Metric: " + metricLabel(state.metric) + ". Colour scale is log10 of median milliseconds; " +
+      "cell labels show the actual median ms. Grey cells are unavailable, unsupported or filtered out.";
+    renderHeatmap("chart-exec-heatmap", tasks, langs, (t, lang) => {
+      const cell = cellFor(t.workload, t.size, lang);
+      return cellAvailable(cell, state.metric) ? metricValue(cell, state.metric) : null;
+    }, {
+      log: true, fmt: fmtMs, tickFmt: fmtMs,
+      colorTitle: "log10 " + metricLabel(state.metric) + " ms",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>" + metricLabel(state.metric) + " median: %{text}<extra></extra>",
+      empty: "No successful " + metricLabel(state.metric) + " cells under current filters.",
+      bottomMargin: 84, leftMargin: 190, textSize: 10
+    });
+  }
+
+  function focusTask() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => cellAvailable(cellFor(t.workload, t.size, l), state.metric)));
+    if (!tasks.length) return null;
+    return tasks.find((t) => t.workload !== "startup") || tasks[0];
+  }
+
+  function renderFocusBars() {
+    const langs = selectedLangs();
+    const task = focusTask();
+    const note = $("focus-bars-note");
+    if (!task) {
+      note.textContent = "No successful cells under the current filters.";
+      renderPlot("chart-focus-bars", [], emptyLayout("No successful cells under current filters."), "No successful cells under current filters.");
+      return;
+    }
+    const vals = computeTaskValues(task, state.metric, langs);
+    const entries = Object.entries(vals).sort((a, b) => a[1] - b[1]);
+    note.textContent = "Task: " + task.label + " · " + metricLabel(state.metric) +
+      " median ms (log x-axis; faster implementations are at the top)." +
+      (state.workload === "all" ? " Uses the first non-startup task with data; select a workload to focus another." : "");
+    if (!entries.length) {
+      renderPlot("chart-focus-bars", [], emptyLayout("No successful data for this focus workload/metric."), "No successful data for this focus workload/metric.");
+      return;
+    }
+    const c = themeColors();
+    const trace = {
+      type: "bar", orientation: "h",
+      x: entries.map(([, v]) => v), y: entries.map(([l]) => langLabel(l)),
+      marker: { color: entries.map(([l]) => langColor(l)), line: { color: c.text, width: 0.4 } },
+      text: entries.map(([, v]) => fmtMs(v)), textposition: "outside",
+      customdata: entries.map(([l, v]) => {
+        const cell = cellFor(task.workload, task.size, l);
+        return { n: (state.metric === "steady" ? cell.steady_n : cell.wall_n) || 0, lang: langLabel(l) };
+      }),
+      hovertemplate: "<b>%{y}</b><br>" + metricLabel(state.metric) + " median: %{text}<br>samples: %{customdata.n}<extra></extra>"
+    };
+    const values = entries.map(([, v]) => v);
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const layout = baseLayout({
+      margin: { l: 130, r: 62, t: 12, b: 56 },
+      xaxis: { type: "log", title: { text: metricLabel(state.metric) + " median (ms, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      yaxis: { autorange: "reversed", gridcolor: c.grid, automargin: true }
+    });
+    renderPlot("chart-focus-bars", [trace], layout);
+  }
+
+  function renderRankings() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => cellAvailable(cellFor(t.workload, t.size, l), state.metric)));
+    if (!tasks.length || !langs.length) {
+      renderPlot("chart-rankings", [], emptyLayout("No successful cells to rank."), "No successful cells to rank.");
+      return;
+    }
+    renderHeatmap("chart-rankings", tasks, langs, (t, lang) => {
+      const vals = computeTaskValues(t, state.metric, langs);
+      const entries = Object.entries(vals).sort((a, b) => a[1] - b[1]);
+      const idx = entries.findIndex(([l]) => l === lang);
+      return idx >= 0 ? idx + 1 : null;
+    }, {
+      log: false, fmt: (v) => String(Math.round(v)), tickFmt: (v) => String(Math.round(v)),
+      zmin: 1, zmax: Math.max(2, langs.length), reversescale: true,
+      colorTitle: "rank (1 = fastest)",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>rank: %{text} (1 = fastest median)<extra></extra>",
+      empty: "No successful cells to rank.", bottomMargin: 84, leftMargin: 190, textSize: 10
+    });
+  }
+
+  function renderThroughput() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) => isNum(t.size) && t.size > 0).filter((t) =>
+      langs.some((l) => cellAvailable(cellFor(t.workload, t.size, l), state.metric)));
+    renderHeatmap("chart-throughput", tasks, langs, (t, lang) => {
+      const cell = cellFor(t.workload, t.size, lang);
+      if (!cellAvailable(cell, state.metric)) return null;
+      const ms = metricValue(cell, state.metric);
+      return ms > 0 ? t.size / (ms / 1000) : null;
+    }, {
+      log: true, fmt: fmtThroughput, tickFmt: fmtThroughput,
+      colorTitle: "log10 " + metricLabel(state.metric) + " units/s",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>throughput: %{text}<br>(parameter units per second)<extra></extra>",
+      empty: "No parameterized successful cells under current filters.", bottomMargin: 84, leftMargin: 190, textSize: 10
+    });
+  }
+
+  // -- runtime and compilation ------------------------------------------------
+  function renderStartup() {
+    const langs = selectedLangs();
+    const entries = [];
+    for (const lang of langs) {
+      const cell = cellFor("startup", null, lang);
+      if (cell && cell.status === "ok" && isNum(cell.wall_median_ms)) {
+        const lo = isNum(cell.wall_min_ms) ? cell.wall_min_ms : cell.wall_median_ms;
+        const hi = isNum(cell.wall_max_ms) ? cell.wall_max_ms : cell.wall_median_ms;
+        entries.push({
+          lang, median: cell.wall_median_ms, min: lo, max: hi,
+          plus: Math.max(0, hi - cell.wall_median_ms),
+          minus: Math.max(0, cell.wall_median_ms - lo),
+          n: cell.wall_n || (cell.wall_samples_ms || []).length
+        });
+      }
+    }
+    entries.sort((a, b) => a.median - b.median);
+    if (!entries.length) {
+      renderPlot("chart-startup", [], emptyLayout("No successful startup cells for selected implementations."), "No successful startup cells for selected implementations.");
+      return;
+    }
+    const c = themeColors();
+    const traces = entries.map((e) => ({
+      type: "scatter", mode: "markers+text",
+      x: [e.median], y: [langLabel(e.lang)],
+      text: [fmtMs(e.median)], textposition: "middle right",
+      textfont: { size: 10, color: c.text },
+      marker: { size: 11, color: langColor(e.lang), line: { color: c.text, width: 0.7 } },
+      error_x: {
+        type: "data", array: [e.plus], arrayminus: [e.minus],
+        color: c.muted, thickness: 1, width: 3
+      },
+      customdata: [{ min: fmtMs(e.min), max: fmtMs(e.max), n: e.n }],
+      hovertemplate: "<b>" + esc(langLabel(e.lang)) + "</b><br>median: " + fmtMs(e.median) +
+        "<br>observed min: %{customdata.min}<br>observed max: %{customdata.max}<br>launches: %{customdata.n}<extra></extra>",
+      showlegend: false
+    }));
+    const vals = entries.map((e) => e.median);
+    const layout = baseLayout({
+      margin: { l: 130, r: 90, t: 12, b: 58 },
+      xaxis: { type: "log", title: { text: "startup median end-to-end wall time (ms, log scale); whiskers = observed min/max", font: { size: 11 } }, gridcolor: c.grid },
+      yaxis: { autorange: "reversed", automargin: true, gridcolor: c.grid }
+    });
+    renderPlot("chart-startup", traces, layout);
+  }
+
+  function renderCompile() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => {
+        const cell = cellFor(t.workload, t.size, l);
+        return cell && isNum(cell.compile_ms) && cell.compile_ms > 0;
+      }));
+    renderHeatmap("chart-compile", tasks, langs, (t, lang) => {
+      const cell = cellFor(t.workload, t.size, lang);
+      return cell && isNum(cell.compile_ms) && cell.compile_ms > 0 ? cell.compile_ms : null;
+    }, {
+      log: true, fmt: fmtMs, tickFmt: fmtMs, colorTitle: "log10 compile time ms",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>compile time: %{text}<extra></extra>",
+      empty: "No compile-time measurements for selected implementations/tasks. Script/Lua runtimes have no separate compile step.",
+      bottomMargin: 84, leftMargin: 190, textSize: 10
+    });
+  }
+
+  function renderColdSteady() {
+    const langs = selectedLangs();
+    const traces = [];
+    const points = [];
+    for (const lang of langs) {
+      const xs = [], ys = [], labels = [];
+      for (const t of tasksForFilter()) {
+        const cell = cellFor(t.workload, t.size, lang);
+        if (!cell) continue;
+        if (cell.status === "ok" && cell.steady_status === "ok" &&
+            isNum(cell.wall_median_ms) && isNum(cell.steady_median_ms) &&
+            cell.wall_median_ms > 0 && cell.steady_median_ms > 0) {
+          xs.push(cell.steady_median_ms); ys.push(cell.wall_median_ms); labels.push(t.label);
+          points.push([cell.steady_median_ms, cell.wall_median_ms]);
+        }
+      }
+      if (!xs.length) continue;
+      traces.push({
+        type: "scatter", mode: "markers", name: langLabel(lang),
+        x: xs, y: ys, text: labels,
+        marker: { size: 9, color: langColor(lang), opacity: 0.85, line: { color: themeColors().text, width: 0.5 } },
+        hovertemplate: "<b>%{text}</b><br>" + esc(langLabel(lang)) +
+          "<br>steady median: %{x:.4g} ms<br>end-to-end median: %{y:.4g} ms<br>cold/steady: %{customdata:.2f}×<extra></extra>",
+        customdata: ys.map((y, i) => y / xs[i])
+      });
+    }
+    if (!points.length) {
+      renderPlot("chart-cold-steady", [], emptyLayout("No cells have both end-to-end and steady-state medians under current filters."), "No cells have both end-to-end and steady-state medians under current filters.");
+      return;
+    }
+    const all = points.flat();
+    const lo = Math.min(...all) / 1.5;
+    const hi = Math.max(...all) * 1.5;
+    const c = themeColors();
+    const layout = baseLayout({
+      xaxis: { type: "log", title: { text: "direct steady-state median (ms, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      yaxis: { type: "log", title: { text: "fresh-process end-to-end median (ms, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      shapes: [{ type: "line", x0: lo, x1: hi, y0: lo, y1: hi, line: { color: c.muted, width: 1, dash: "dash" } }],
+      annotations: [{ x: Math.log10(hi), y: Math.log10(hi), xref: "x", yref: "y", text: "equal time", showarrow: false,
+        font: { size: 10, color: c.muted }, xanchor: "right", yanchor: "bottom" }]
+    });
+    renderPlot("chart-cold-steady", traces, layout);
+  }
+
+  function renderWarmup() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    let chosen = null;
+    const ft = focusTask();
+    const hasWarmup = (t, l) => {
+      const cell = cellFor(t.workload, t.size, l);
+      return !!cell && cell.steady_status === "ok" && Array.isArray(cell.warmup_samples_ms) &&
+        cell.warmup_samples_ms.some(isNum);
+    };
+    if (ft && langs.some((l) => hasWarmup(ft, l))) chosen = ft;
+    if (!chosen) {
+      for (const t of tasks) {
+        if (langs.some((l) => hasWarmup(t, l))) { chosen = t; break; }
+      }
+    }
+    if (!chosen) {
+      $("warmup-note").textContent = "JIT warm-up curves are recorded for steady-state capable runtimes; none are available under the current filters.";
+      renderPlot("chart-warmup", [], emptyLayout("No in-process warm-up samples under current filters."), "No in-process warm-up samples under current filters.");
+      return;
+    }
+    const traces = [];
+    const names = [];
+    for (const lang of langs) {
+      const cell = cellFor(chosen.workload, chosen.size, lang);
+      if (!cell || cell.steady_status !== "ok" || !Array.isArray(cell.warmup_samples_ms) || !cell.warmup_samples_ms.length) continue;
+      names.push(langLabel(lang));
+      traces.push({
+        type: "scatter", mode: "lines+markers", name: langLabel(lang),
+        x: cell.warmup_samples_ms.map((_, i) => i + 1),
+        y: cell.warmup_samples_ms,
+        line: { color: langColor(lang), width: 1.8 },
+        marker: { size: 5, color: langColor(lang), line: { color: themeColors().text, width: 0.4 } },
+        hovertemplate: "<b>" + esc(langLabel(lang)) + "</b><br>warm-up iteration %{x}<br>normalized time: %{y:.4g} ms<extra></extra>"
+      });
+    }
+    $("warmup-note").textContent = "Task: " + chosen.label + " · timed warm-up iterations from the same process as steady-state measurement (batch-normalized ms per call, log scale). " +
+      (state.workload === "all" ? "Showing the focus task; select a workload to inspect another." : "");
+    const c = themeColors();
+    const layout = baseLayout({
+      xaxis: { title: { text: "timed warm-up iteration", font: { size: 11 } }, dtick: 1, gridcolor: c.grid },
+      yaxis: { type: "log", title: { text: "batch-normalized time (ms, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      legend: { orientation: "h", y: 1.14, font: { size: 10 } }
+    });
+    renderPlot("chart-warmup", traces, layout);
+  }
+
+  // -- memory ------------------------------------------------------------------
+  function renderMemoryHeatmap() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => {
+        const cell = cellFor(t.workload, t.size, l);
+        return cell && isNum(cell.rss_peak_kb) && cell.rss_peak_kb > 0;
+      }));
+    $("memory-heatmap-note").textContent = "Peak resident set size in MiB (log-transformed colour scale), measured on separate validated end-to-end launches. Grey cells have no memory measurement.";
+    renderHeatmap("chart-memory-heatmap", tasks, langs, (t, lang) => {
+      const cell = cellFor(t.workload, t.size, lang);
+      return cell && isNum(cell.rss_peak_kb) && cell.rss_peak_kb > 0 ? cell.rss_peak_kb / 1024 : null;
+    }, {
+      log: true, fmt: (v) => v.toFixed(2), tickFmt: (v) => v.toFixed(2) + " MiB",
+      colorTitle: "log10 peak RSS MiB",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>peak RSS: %{text} MiB<extra></extra>",
+      empty: "No memory measurements under current filters.", bottomMargin: 84, leftMargin: 190, textSize: 10
+    });
+  }
+
+  function renderMemoryPerformance() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    const traces = [];
+    let any = false;
+    for (const lang of langs) {
+      const xs = [], ys = [], labels = [];
+      for (const t of tasks) {
+        const cell = cellFor(t.workload, t.size, lang);
+        if (cellAvailable(cell, state.metric) && isNum(cell.rss_peak_kb) && cell.rss_peak_kb > 0) {
+          xs.push(metricValue(cell, state.metric));
+          ys.push(cell.rss_peak_kb / 1024);
+          labels.push(t.label);
+          any = true;
+        }
+      }
+      if (!xs.length) continue;
+      traces.push({
+        type: "scatter", mode: "markers", name: langLabel(lang),
+        x: xs, y: ys, text: labels,
+        marker: { size: 9, color: langColor(lang), opacity: 0.85, line: { color: themeColors().text, width: 0.5 } },
+        hovertemplate: "<b>%{text}</b><br>" + esc(langLabel(lang)) +
+          "<br>" + metricLabel(state.metric) + " median: %{x:.4g} ms<br>peak RSS: %{y:.2f} MiB<extra></extra>"
+      });
+    }
+    $("memory-perf-note").textContent = "Peak RSS (MiB) against " + metricLabel(state.metric) +
+      " median time (ms) on log-log axes. Each point is a filtered workload/size cell; points missing either measurement are omitted.";
+    if (!any) {
+      renderPlot("chart-memory-performance", [], emptyLayout("No cells have both memory and selected timeline data."), "No cells have both memory and selected timeline data.");
+      return;
+    }
+    const c = themeColors();
+    const layout = baseLayout({
+      margin: { l: 78, r: 36, t: 16, b: 62 },
+      xaxis: { type: "log", title: { text: metricLabel(state.metric) + " median (ms, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      yaxis: { type: "log", title: { text: "peak RSS (MiB, log scale)", font: { size: 11 } }, gridcolor: c.grid },
+      legend: { orientation: "h", y: 1.08, font: { size: 10 } }
+    });
+    renderPlot("chart-memory-performance", traces, layout);
+  }
+
+  // -- statistics --------------------------------------------------------------
+  function hexToRgba(hex, alpha) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "rgba(120,120,120," + alpha + ")";
+    const n = parseInt(m[1], 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
+  }
+
+  function renderBox() {
+    const langs = selectedLangs();
+    const task = focusTask();
+    const note = $("box-note");
+    if (!task) {
+      note.textContent = "No successful cells under current filters.";
+      renderPlot("chart-box", [], emptyLayout("No successful samples under current filters."), "No successful samples under current filters.");
+      return;
+    }
+    const traces = [];
+    let allPos = true;
+    let totalSamples = 0;
+    for (const lang of langs) {
+      const cell = cellFor(task.workload, task.size, lang);
+      if (!cellAvailable(cell, state.metric)) continue;
+      const samples = samplesFor(cell, state.metric).filter(isNum);
+      if (!samples.length) continue;
+      totalSamples += samples.length;
+      if (samples.some((v) => !(v > 0))) allPos = false;
+      const color = langColor(lang);
+      traces.push({
+        type: "box", name: langLabel(lang), y: samples,
+        boxmean: "sd", boxpoints: "all",
+        jitter: 0.32, pointpos: 0,
+        line: { color, width: 1.4 },
+        fillcolor: hexToRgba(color, 0.28),
+        marker: { size: 4.5, color, opacity: 0.55, line: { color: themeColors().text, width: 0.25 } },
+        hovertemplate: "<b>%{x}</b><br>raw sample: %{y:.6g} ms<extra></extra>"
+      });
+    }
+    note.textContent = "Task: " + task.label + " · raw " + metricLabel(state.metric) +
+      " samples (n=" + totalSamples + " across shown implementations). Box shows quartiles with mean ± SD marker; all points shown, none removed.";
+    if (!traces.length) {
+      renderPlot("chart-box", [], emptyLayout("No raw samples for the focus task under current filters."), "No raw samples for the focus task under current filters.");
+      return;
+    }
+    const c = themeColors();
+    const layout = baseLayout({
+      margin: { l: 78, r: 30, t: 20, b: 95 },
+      xaxis: { tickangle: -35, automargin: true, gridcolor: c.grid },
+      yaxis: { type: allPos ? "log" : "linear", title: { text: metricLabel(state.metric) + " raw samples (ms, " + (allPos ? "log scale" : "linear scale") + ")", font: { size: 11 } }, gridcolor: c.grid },
+      showlegend: false
+    });
+    renderPlot("chart-box", traces, layout);
+  }
+
+  function renderCI() {
+    const langs = selectedLangs();
+    const task = focusTask();
+    const note = $("ci-note");
+    if (!task) {
+      note.textContent = "No successful cells under current filters.";
+      renderPlot("chart-ci", [], emptyLayout("No samples for confidence intervals under current filters."), "No samples for confidence intervals under current filters.");
+      return;
+    }
+    const rows = [];
+    for (const lang of langs) {
+      const cell = cellFor(task.workload, task.size, lang);
+      if (!cellAvailable(cell, state.metric)) continue;
+      const samples = samplesFor(cell, state.metric).filter(isNum);
+      if (!samples.length) continue;
+      const ci = ci95(samples);
+      rows.push({
+        lang, n: samples.length,
+        mean: ci ? ci.mean : mean(samples),
+        half: ci ? ci.half : 0,
+        median: median(samples)
+      });
+    }
+    note.textContent = "Task: " + task.label + " · mean with two-sided 95% t confidence interval (no error bar when n<2) and median square for raw " +
+      metricLabel(state.metric) + " samples. Log y-axis where all means are positive.";
+    if (!rows.length) {
+      renderPlot("chart-ci", [], emptyLayout("No samples for confidence intervals under current filters."), "No samples for confidence intervals under current filters.");
+      return;
+    }
+    const c = themeColors();
+    const allPos = rows.every((r) => r.mean > 0);
+    const meanTrace = {
+      type: "scatter", mode: "markers", name: "mean ± 95% CI",
+      x: rows.map((r) => langLabel(r.lang)), y: rows.map((r) => r.mean),
+      error_y: { type: "data", array: rows.map((r) => r.half), visible: true, color: c.muted, thickness: 1.2, width: 4 },
+      marker: { size: 10, color: rows.map((r) => langColor(r.lang)), line: { color: c.text, width: 0.6 } },
+      customdata: rows.map((r) => ({ half: r.half, n: r.n })),
+      hovertemplate: "<b>%{x}</b><br>mean: %{y:.6g} ms<br>95% CI half-width: %{customdata.half:.4g} ms<br>n: %{customdata.n}<extra></extra>"
+    };
+    const medTrace = {
+      type: "scatter", mode: "markers", name: "median",
+      x: rows.map((r) => langLabel(r.lang)), y: rows.map((r) => r.median),
+      marker: { size: 8, symbol: "square", color: c.text, opacity: 0.85 },
+      hovertemplate: "<b>%{x}</b><br>median: %{y:.6g} ms<extra></extra>"
+    };
+    const layout = baseLayout({
+      margin: { l: 78, r: 30, t: 20, b: 95 },
+      xaxis: { tickangle: -35, automargin: true, gridcolor: c.grid },
+      yaxis: { type: allPos ? "log" : "linear", title: { text: metricLabel(state.metric) + " time (ms)", font: { size: 11 } }, gridcolor: c.grid },
+      legend: { orientation: "h", y: 1.12, font: { size: 10 } }
+    });
+    renderPlot("chart-ci", [meanTrace, medTrace], layout);
+  }
+
+  function renderCV() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter().filter((t) =>
+      langs.some((l) => {
+        const cell = cellFor(t.workload, t.size, l);
+        const samples = samplesFor(cell, state.metric);
+        return cellAvailable(cell, state.metric) && samples.length >= 2 && mean(samples) > 0;
+      }));
+    $("cv-note").textContent = "CV = 100 × sample standard deviation / mean of raw " + metricLabel(state.metric) +
+      " samples. Missing cells are grey; no samples are discarded before computing the CV.";
+    renderHeatmap("chart-cv", tasks, langs, (t, lang) => {
+      const cell = cellFor(t.workload, t.size, lang);
+      if (!cellAvailable(cell, state.metric)) return null;
+      const samples = samplesFor(cell, state.metric).filter(isNum);
+      if (samples.length < 2) return null;
+      const m = mean(samples);
+      return m > 0 ? 100 * stdev(samples) / m : null;
+    }, {
+      log: false, fmt: fmtPct, tickFmt: (v) => v.toFixed(1) + "%",
+      colorTitle: metricLabel(state.metric) + " CV %",
+      hover: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>CV: %{text}<extra></extra>",
+      empty: "No cells with at least two samples for CV computation.", bottomMargin: 84, leftMargin: 190, textSize: 10,
+      allowZero: true
+    });
+  }
+
+  function renderRawNorm() {
+    const langs = selectedLangs();
+    const tasks = tasksForFilter();
+    const byLang = new Map();
+    let flaggedTotal = 0, total = 0;
+    for (const t of tasks) {
+      for (const lang of langs) {
+        const cell = cellFor(t.workload, t.size, lang);
+        if (!cellAvailable(cell, state.metric)) continue;
+        const samples = samplesFor(cell, state.metric).filter(isNum);
+        if (!samples.length) continue;
+        const med = metricValue(cell, state.metric);
+        if (!(med > 0)) continue;
+        const flags = tukeyFlags(samples);
+        if (!byLang.has(lang)) byLang.set(lang, []);
+        for (let i = 0; i < samples.length; i++) {
+          const ratio = samples[i] / med;
+          byLang.get(lang).push({ ratio, raw: samples[i], flag: flags[i], task: t.label });
+          if (flags[i]) flaggedTotal += 1;
+          total += 1;
+        }
+      }
+    }
+    $("raw-note").textContent = "All raw " + metricLabel(state.metric) + " samples normalized to their cell median (sample / median, log scale). " +
+      flaggedTotal + " of " + total + " displayed samples are Tukey 1.5×IQR flags (red diamonds) and remain in every statistic.";
+    const traces = [];
+    let allPos = true;
+    let idx = 0;
+    for (const lang of langs) {
+      const entries = byLang.get(lang);
+      if (!entries || !entries.length) continue;
+      const normal = [], flagged = [];
+      entries.forEach((e, i) => {
+        if (!(e.ratio > 0)) allPos = false;
+        const x = idx + 0.26 * Math.sin(i * 1.7);
+        (e.flag ? flagged : normal).push(Object.assign({ x }, e));
+      });
+      if (normal.length) {
+        traces.push({
+          type: "scatter", mode: "markers", name: langLabel(lang),
+          x: normal.map((e) => e.x), y: normal.map((e) => e.ratio),
+          customdata: normal.map((e) => ({ raw: e.raw, task: e.task })),
+          marker: { size: 6, color: langColor(lang), opacity: 0.45, line: { width: 0 } },
+          hovertemplate: "<b>%{customdata.task}</b><br>" + esc(langLabel(lang)) +
+            "<br>sample / median: %{y:.4g}<br>raw sample: %{customdata.raw:.6g} ms<br>outlier flag: no<extra></extra>"
+        });
+      }
+      if (flagged.length) {
+        traces.push({
+          type: "scatter", mode: "markers", name: "Tukey 1.5×IQR flag (retained)",
+          x: flagged.map((e) => e.x), y: flagged.map((e) => e.ratio),
+          customdata: flagged.map((e) => ({ raw: e.raw, task: e.task, lang: langLabel(lang) })),
+          marker: { size: 8, color: "#D55E00", symbol: "diamond", opacity: 0.9, line: { color: "#7f1d1d", width: 0.6 } },
+          hovertemplate: "<b>%{customdata.task}</b><br>%{customdata.lang}<br>sample / median: %{y:.4g}<br>raw sample: %{customdata.raw:.6g} ms<br>flagged outlier: yes (retained)<extra></extra>",
+          showlegend: true
+        });
+      }
+      idx += 1;
+    }
+    if (!traces.length) {
+      renderPlot("chart-raw", [], emptyLayout("No raw samples to display under current filters."), "No raw samples to display under current filters.");
+      return;
+    }
+    const shape = { type: "line", x0: -0.5, x1: idx - 0.5, y0: 1, y1: 1, line: { color: themeColors().muted, width: 1, dash: "dot" } };
+    const layout = baseLayout({
+      margin: { l: 78, r: 30, t: 16, b: 95 },
+      xaxis: { tickmode: "array", tickvals: langs.filter((l) => byLang.has(l)).map((l) => langs.filter((x) => byLang.has(x)).indexOf(l)), ticktext: langs.filter((l) => byLang.has(l)).map(langLabel), tickangle: -30, gridcolor: themeColors().grid },
+      yaxis: { type: allPos ? "log" : "linear", title: { text: "sample / cell median (" + (allPos ? "log scale" : "linear scale") + ")", font: { size: 11 } }, gridcolor: themeColors().grid },
+      shapes: [shape],
+      legend: { orientation: "h", y: 1.12, font: { size: 10 } }
+    });
+    renderPlot("chart-raw", traces, layout);
+  }
+
+  // -- data explorer -----------------------------------------------------------
+  function sizeMatchesGlobal(cell) {
+    if (cell.size == null) return true;
+    if (state.size === "all") return true;
+    return cell.size === preferredSize(cell.workload, state.size);
+  }
+  function tableBaseCells() {
+    const langs = state.languages;
+    return DATA.cells.filter((c) => {
+      if (state.workload !== "all" && c.workload !== state.workload) return false;
+      if (!sizeMatchesGlobal(c)) return false;
+      if (!langs.has(c.implementation)) return false;
+      return true;
+    });
+  }
+  function cellReason(cell) {
+    const parts = [];
+    if (cell.status !== "ok" && cell.reason) parts.push("E2E: " + cell.reason);
+    if (cell.steady_status !== "ok" && cell.steady_status !== "not_recorded" && cell.steady_reason) {
+      parts.push("Steady: " + cell.steady_reason);
+    }
+    if (!parts.length) return "";
+    return parts.join(" | ");
+  }
+  function tableRowData(cell) {
+    const wMean = cell.wall_mean_ms;
+    const cv = isNum(wMean) && wMean > 0 && isNum(cell.wall_stdev_ms) ? 100 * cell.wall_stdev_ms / wMean : null;
+    const rssMb = isNum(cell.rss_peak_kb) ? cell.rss_peak_kb / 1024 : null;
+    return {
+      key: cell.workload + "|" + (cell.sizeKey || "") + "|" + cell.implementation,
+      cell,
+      workload: cell.workload,
+      size: cell.size,
+      implementation: cell.implementation,
+      implLabel: langLabel(cell.implementation),
+      status: cell.status,
+      wall_median_ms: cell.wall_median_ms,
+      wall_cv: cv,
+      steady_status: cell.steady_status,
+      steady_median_ms: cell.steady_median_ms,
+      compile_ms: cell.compile_ms,
+      rss_peak_mb: rssMb,
+      reason: cellReason(cell),
+      searchText: [cell.workload, cell.size == null ? "" : cell.size, cell.implementation, langLabel(cell.implementation),
+        cell.status, cell.steady_status, cellReason(cell)].join(" ").toLowerCase()
+    };
+  }
+  function sortTableRows(rows) {
+    const key = tableState.sortKey;
+    const dir = tableState.sortDir;
+    return rows.slice().sort((a, b) => {
+      let av = a[key], bv = b[key];
+      const aNull = av == null || av === "";
+      const bNull = bv == null || bv === "";
+      if (aNull && bNull) return 0;
+      if (aNull) return 1;
+      if (bNull) return -1;
+      if (typeof av === "number" && typeof bv === "number") return (av - bv) * dir;
+      return String(av).localeCompare(String(bv)) * dir;
+    });
+  }
+  function filteredTableRows() {
+    const q = tableState.search.trim().toLowerCase();
+    let rows = tableBaseCells().map(tableRowData);
+    if (q) rows = rows.filter((r) => r.searchText.includes(q));
+    if (tableState.status !== "all") rows = rows.filter((r) => r.status === tableState.status);
+    if (tableState.steady !== "all") rows = rows.filter((r) => r.steady_status === tableState.steady);
+    return sortTableRows(rows);
+  }
+  function renderTable() {
+    const rows = filteredTableRows();
+    $("table-count").textContent = rows.length + " cell" + (rows.length === 1 ? "" : "s") + " shown (click a header to sort)";
+    document.querySelectorAll("#data-table thead th").forEach((th) => {
+      const base = th.dataset.base || th.textContent.replace(/\s*[▲▼]$/, "");
+      th.dataset.base = base;
+      th.textContent = base + (th.dataset.sort === tableState.sortKey ? (tableState.sortDir > 0 ? " ▲" : " ▼") : "");
+    });
+    const tbody = $("data-table-body");
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="muted">No cells match the current filters.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map((r) => {
+      const c = r.cell;
+      const reasonText = r.reason || (r.status === "ok" && r.steady_status === "ok" ? "" : "—");
+      const reasonShort = reasonText.length > 110 ? reasonText.slice(0, 107) + "…" : reasonText;
+      return '<tr data-key="' + esc(r.key) + '" title="' + esc(taskLabel(c.workload, c.size) + " · " + r.implLabel) +
+        (r.reason ? " · " + r.reason : "") + '">' +
+        "<td>" + esc(r.workload) + "</td>" +
+        "<td>" + (r.size == null ? "—" : esc(String(r.size))) + "</td>" +
+        "<td>" + esc(r.implLabel) + "</td>" +
+        '<td><span class="badge ' + esc(r.status) + '">' + esc(r.status) + "</span></td>" +
+        '<td class="num">' + (isNum(r.wall_median_ms) ? fmtNum(r.wall_median_ms, 4) : "—") + "</td>" +
+        '<td class="num">' + (isNum(r.wall_cv) ? fmtPct(r.wall_cv) : "—") + "</td>" +
+        '<td><span class="badge ' + esc(r.steady_status) + '">' + esc(r.steady_status) + "</span></td>" +
+        '<td class="num">' + (isNum(r.steady_median_ms) ? fmtNum(r.steady_median_ms, 5) : "—") + "</td>" +
+        '<td class="num">' + (isNum(r.compile_ms) ? fmtNum(r.compile_ms, 4) : "—") + "</td>" +
+        '<td class="num">' + (isNum(r.rss_peak_mb) ? r.rss_peak_mb.toFixed(2) : "—") + "</td>" +
+        '<td class="reason">' + esc(reasonShort) + "</td></tr>";
+    }).join("");
+  }
+  function renderDetail(key) {
+    const cell = cellIndex.get(key);
+    const el = $("cell-detail");
+    if (!cell) {
+      el.textContent = "Select a row to inspect its recorded samples and protocol fields.";
+      return;
+    }
+    const item = (label, value) => "<div><b>" + esc(label) + "</b>" + esc(value) + "</div>";
+    const sampleList = (arr) => Array.isArray(arr) && arr.length ? arr.map((v) => fmtNum(v, 6)).join(", ") : "—";
+    const parts = [
+      ["Workload / size", taskLabel(cell.workload, cell.size)],
+      ["Implementation", langLabel(cell.implementation)],
+      ["End-to-end status", cell.status + (cell.reason ? " — " + cell.reason : "")],
+      ["E2E samples / stats", (cell.wall_n || (cell.wall_samples_ms || []).length) + " samples; median " +
+        fmtMs(cell.wall_median_ms) + "; mean " + fmtNum(cell.wall_mean_ms, 6) + "; min " + fmtNum(cell.wall_min_ms, 6) +
+        "; max " + fmtNum(cell.wall_max_ms, 6) + "; stdev " + fmtNum(cell.wall_stdev_ms, 6)],
+      ["E2E raw samples (ms)", sampleList(cell.wall_samples_ms)],
+      ["Steady-state status", cell.steady_status + (cell.steady_reason ? " — " + cell.steady_reason : "")],
+      ["Steady-state stats", "median " + fmtNum(cell.steady_median_ms, 8) + " ms; mean " + fmtNum(cell.steady_mean_ms, 8) +
+        "; min " + fmtNum(cell.steady_min_ms, 8) + "; max " + fmtNum(cell.steady_max_ms, 8) + "; stdev " + fmtNum(cell.steady_stdev_ms, 8)],
+      ["Steady protocol", "batch=" + (cell.steady_batch == null ? "—" : cell.steady_batch) +
+        ", warm-ups=" + (cell.steady_warmup_iterations == null ? "—" : cell.steady_warmup_iterations) +
+        ", measured reps=" + (cell.steady_reps == null ? "—" : cell.steady_reps) +
+        " (reported values are batch-normalized per call)"],
+      ["Steady raw batch-normalized samples (ms)", sampleList(cell.steady_samples_ms)],
+      ["Warm-up normalized samples (ms)", sampleList(cell.warmup_samples_ms)],
+      ["Compile time", isNum(cell.compile_ms) ? fmtNum(cell.compile_ms, 6) + " ms" : "—"],
+      ["Peak / median RSS", fmtMiB(cell.rss_peak_kb) + " / " + fmtMiB(cell.rss_median_kb)],
+      ["RSS samples (KiB)", sampleList(cell.rss_samples_kb)]
+    ];
+    el.innerHTML = '<div class="detail-grid">' + parts.map(([a, b]) => item(a, b)).join("") + "</div>";
+  }
+  function initTableControls() {
+    document.querySelectorAll("#data-table thead th").forEach((th) => {
+      th.dataset.base = th.textContent;
+      if (th.dataset.sort) {
+        th.title = "Click to sort by " + th.dataset.base;
+        th.addEventListener("click", () => {
+          if (tableState.sortKey === th.dataset.sort) tableState.sortDir *= -1;
+          else { tableState.sortKey = th.dataset.sort; tableState.sortDir = 1; }
+          renderTable();
+        });
+      }
+    });
+    $("table-search").addEventListener("input", (e) => { tableState.search = e.target.value; renderTable(); });
+    $("table-status").addEventListener("change", (e) => { tableState.status = e.target.value; renderTable(); });
+    $("table-steady").addEventListener("change", (e) => { tableState.steady = e.target.value; renderTable(); });
+    $("table-reset").addEventListener("click", () => {
+      tableState.search = ""; tableState.status = "all"; tableState.steady = "all";
+      tableState.sortKey = "workload"; tableState.sortDir = 1;
+      $("table-search").value = ""; $("table-status").value = "all"; $("table-steady").value = "all";
+      renderTable();
+    });
+    $("data-table-body").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-key]");
+      if (!tr) return;
+      tableState.selectedKey = tr.dataset.key;
+      renderDetail(tr.dataset.key);
+    });
+  }
+
+  // -- methodology and environment --------------------------------------------
+  function tableHtml(headers, rows) {
+    return '<table class="env-table"><thead><tr>' + headers.map((h) => "<th>" + esc(h) + "</th>").join("") +
+      "</tr></thead><tbody>" + rows.map((row) => "<tr>" + row.map((v) => "<td>" + v + "</td>").join("") + "</tr>").join("") +
+      "</tbody></table>";
+  }
+  function renderMethodology() {
+    const meta = DATA.metadata || {};
+    const env = meta.environment || {};
+    const versions = meta.versions || {};
+    const toolchains = meta.toolchains || {};
+    const build = meta.build || {};
+    const topology = env.cpu_topology || {};
+    const topoVals = Object.values(topology);
+    const perfCount = topoVals.filter((v) => v && v.class === "performance").length;
+    const effCount = topoVals.filter((v) => v && v.class === "efficiency").length;
+    const affinity = Array.isArray(env.affinity) ? env.affinity.join(", ") : "—";
+    const affinityDetails = env.affinity_details || {};
+    const affinityText = Object.keys(affinityDetails).map((k) => {
+      const d = affinityDetails[k] || {};
+      return "CPU " + k + ": core " + d.core_id + ", class " + d.class + ", max " + d.max_khz + " kHz";
+    }).join("; ") || "—";
+    const envRows = [
+      ["Processor", esc(env.cpu || "—")],
+      ["CPU class / max MHz", esc((env.cpu_class || "—") + " / " + (env.cpu_max_mhz == null ? "—" : env.cpu_max_mhz))],
+      ["Topology summary", esc(topoVals.length + " logical CPUs recorded" + (perfCount || effCount ? " (" + perfCount + " performance, " + effCount + " efficiency)" : ""))],
+      ["Affinity", esc(affinity)],
+      ["Affinity details", esc(affinityText)],
+      ["OS / kernel", esc((env.os || "—") + " / " + (env.kernel || "—"))],
+      ["Architecture", esc(env.machine || "—")],
+      ["RAM total (KiB)", esc(env.ram_total_kb == null ? "—" : env.ram_total_kb)]
+    ];
+    $("environment-table").innerHTML = tableHtml(["Field", "Recorded value"], envRows);
+
+    const langOrder = DATA.languages;
+    const toolRows = langOrder.map((lang) => {
+      const tc = toolchains[lang] || {};
+      const ver = versions[lang] || versions[lang === "node" ? "node" : lang] || "";
+      const extra = lang === "python" ? (versions.python_runtime || "") : "";
+      return [esc(langLabel(lang)), esc(tc.available === false ? "unavailable" : (tc.path || "available")),
+        esc((ver + (extra ? " · " + extra : "")) || "version not recorded")];
+    });
+    const buildSummary = [
+      ["BlueBird build", "CC=" + (build.bluebird_cc || "—") + " CFLAGS=" + (build.bluebird_cflags || "—")],
+      ["C flags", (build.c_flags || []).join(" ") || "—"],
+      ["C++ flags", (build.cpp_flags || []).join(" ") || "—"],
+      ["Rust flags", (build.rust_flags || []).join(" ") || "—"],
+      ["Go build", build.go_build || "—"],
+      ["Java build", build.java_build || "—"],
+      ["BBVM image build", build.bluebird_bbvm_build || "—"]
+    ].map(([a, b]) => "<tr><th>" + esc(a) + "</th></tr><tr><td><code>" + esc(b) + "</code></td></tr>").join("");
+    $("toolchain-table").innerHTML = tableHtml(["Implementation", "Executable / path", "Version"], toolRows) +
+      '<table class="env-table" style="margin-top:10px;"><tbody>' + buildSummary + "</tbody></table>";
+
+    $("protocol-json").textContent = JSON.stringify(meta.methodology || {}, null, 2);
+    const metaSubset = {
+      schema: meta.schema, dataset_id: meta.dataset_id, methodology_version: meta.methodology_version,
+      timestamp_utc: meta.timestamp_utc, completed_timestamp_utc: meta.completed_timestamp_utc,
+      counts: meta.status_counts || meta.counts, raw_samples_embedded: DATA.raw_available,
+      legacy_phase1_preserved: meta.legacy_phase1_preserved || null
+    };
+    $("metadata-json").textContent = JSON.stringify(metaSubset, null, 2);
+
+    const coverage = {};
+    for (const c of DATA.cells) {
+      if (!coverage[c.implementation]) coverage[c.implementation] = { e2e: {}, steady: {} };
+      coverage[c.implementation].e2e[c.status] = (coverage[c.implementation].e2e[c.status] || 0) + 1;
+      coverage[c.implementation].steady[c.steady_status] = (coverage[c.implementation].steady[c.steady_status] || 0) + 1;
+    }
+    const coverageRows = langOrder.map((lang) => {
+      const cov = coverage[lang] || { e2e: {}, steady: {} };
+      const formatCounts = (obj) => Object.entries(obj).sort().map(([k, v]) => k + ": " + v).join(", ") || "—";
+      return [esc(langLabel(lang)), esc(formatCounts(cov.e2e)), esc(formatCounts(cov.steady))];
+    });
+    const reasons = new Map();
+    for (const c of DATA.cells) {
+      if (c.status !== "ok" && c.reason) {
+        const k = "End-to-end (" + c.status + "): " + c.reason;
+        reasons.set(k, (reasons.get(k) || 0) + 1);
+      }
+      if (c.steady_status !== "ok" && c.steady_status !== "not_recorded" && c.steady_reason) {
+        const k = "Steady-state (" + c.steady_status + "): " + c.steady_reason;
+        reasons.set(k, (reasons.get(k) || 0) + 1);
+      }
+    }
+    const reasonList = reasons.size ? '<ul class="clean">' + Array.from(reasons.entries()).map(([r, n]) =>
+      "<li>" + esc(r) + " <b>(×" + n + " cells)</b></li>").join("") + "</ul>" : '<p class="muted">No non-ok reasons recorded.</p>';
+    $("status-coverage").innerHTML = tableHtml(["Implementation", "End-to-end status counts", "Steady-state status counts"], coverageRows) +
+      '<div style="margin-top:10px;"><b>Recorded reasons for non-ok statuses</b>' + reasonList + "</div>";
+
+    const steadyMeta = (meta.methodology && meta.methodology.steady_state) || {};
+    const limitations = [
+      "Timing boundaries differ: end-to-end runs include fresh-process startup, runtime initialization, JIT warm-up and teardown, while steady-state runs warm up and measure inside one process. The two metrics must not be treated as interchangeable.",
+      "BlueBird source and BBVM steady-state cells are recorded as unsupported because BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding such a feature would change language/VM semantics and is out of scope. Startup steady-state is not applicable because it has no compute phase.",
+      "Clock sources differ for steady-state measurements: Lua and LuaJIT use os.clock() (process CPU time), while native, JVM, Node.js and CPython wrappers use monotonic/wall clocks as recorded in the protocol metadata.",
+      "Steady-state values are batch-normalized per call (raw batch duration divided by batch size); raw batch totals are preserved in the JSON/CSV files. Measured reps=" + (steadyMeta.measured_reps == null ? "—" : steadyMeta.measured_reps) + ", warm-up iterations=" + (steadyMeta.warmup_iterations == null ? "—" : steadyMeta.warmup_iterations) + ", target batch ~" + (steadyMeta.target_batch_ms == null ? "—" : steadyMeta.target_batch_ms) + " ms.",
+      "Optimizing compilers and JITs can partially constant-fold or reduce intended fixed work (for example fixed-count recurrences and object/GC allocations in optimizing runtimes). Equivalent source algorithms are used across languages and faster competitors are not handicapped; observed residual optimization effects are documented rather than hidden.",
+      "Some native steady-state measurements are microseconds-scale, where timer resolution, scheduling and frequency effects can be a large fraction of measured time. Raw samples, dispersion, confidence intervals and outlier flags are retained; no outlier is silently removed.",
+      "Peak RSS is measured with separate validated launches and includes runtime baseline memory. It is a footprint indicator, not an allocation count or peak live heap measurement.",
+      "Ahead-of-time compilation is timed outside workload execution, and script/Lua runtimes have no separate compile step. Compilation, startup and steady-state time are intentionally reported separately.",
+      "Phase I benchmark results are preserved separately and are methodologically distinct from this expanded Phase II dataset."
+    ];
+    $("limitations-list").innerHTML = limitations.map((s) => "<li>" + esc(s) + "</li>").join("");
+  }
+
+  // -- orchestration -----------------------------------------------------------
+  function renderAll() {
+    updateFilterSummary();
+    renderKpis();
+    renderOverviewGeomean();
+    renderLeaders();
+    renderExecutionHeatmap();
+    renderFocusBars();
+    renderRankings();
+    renderThroughput();
+    renderStartup();
+    renderCompile();
+    renderColdSteady();
+    renderWarmup();
+    renderMemoryHeatmap();
+    renderMemoryPerformance();
+    renderBox();
+    renderCI();
+    renderCV();
+    renderRawNorm();
+    renderTable();
+  }
+
+  initHeader();
+  initControls();
+  ensureBaselineValid();
+  $("baseline-select").value = state.baseline;
+  initTableControls();
+  renderMethodology();
+  renderAll();
+})();
+</script>
+</body>
+</html>

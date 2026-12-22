@@ -1,0 +1,42 @@
+BlueBird cross-language benchmark suite: 16 workload(s), 9 rounds + 2 warmups, seed=47
+  go: skipped (toolchain not found: go)
+  java: skipped (toolchain not found: javac/java)
+  lua: skipped (toolchain not found: lua)
+  luajit: skipped (toolchain not found: luajit)
+  environment: 12th Gen Intel(R) Core(TM) i7-12700H | affinity [2] | Ubuntu 26.04.1 LTS
+[startup size=None] bluebird=0.486ms bbvm=0.412ms c=0.379ms cpp=0.719ms rust=0.524ms node=61.776ms python=8.080ms
+[int_arith size=250000] bluebird=258.329ms bbvm=254.884ms c=1.324ms cpp=1.753ms rust=1.404ms node=68.360ms python=44.602ms
+[int_arith size=500000] bluebird=520.436ms bbvm=515.266ms c=2.071ms cpp=2.563ms rust=2.138ms node=72.237ms python=79.380ms
+[float_arith size=100000] bluebird=133.968ms bbvm=133.355ms c=1.022ms cpp=1.414ms rust=1.137ms node=65.513ms python=21.400ms
+[float_arith size=200000] bluebird=267.357ms bbvm=265.677ms c=1.495ms cpp=1.982ms rust=1.491ms node=65.842ms python=34.751ms
+[iter_fib size=10000] bluebird=267.435ms bbvm=267.028ms c=0.738ms cpp=1.093ms rust=0.680ms node=66.105ms python=36.771ms
+[iter_fib size=20000] bluebird=537.664ms bbvm=536.711ms c=0.918ms cpp=1.202ms rust=0.708ms node=66.532ms python=63.648ms
+[rec_fib size=24] bluebird=83.821ms bbvm=82.926ms c=0.619ms cpp=0.896ms rust=0.751ms node=66.076ms python=12.173ms
+[rec_fib size=26] bluebird=218.929ms bbvm=215.771ms c=0.760ms cpp=1.149ms rust=0.944ms node=66.054ms python=17.870ms
+[sieve size=2000] bluebird=14.862ms bbvm=14.959ms c=0.447ms cpp=0.828ms rust=0.490ms node=64.589ms python=8.774ms
+[sieve size=5000] bluebird=178.882ms bbvm=185.176ms c=0.528ms cpp=0.947ms rust=0.545ms node=64.981ms python=9.564ms
+[array_ops size=400] bluebird=154.136ms bbvm=153.131ms c=0.546ms cpp=0.889ms rust=0.680ms node=67.819ms python=21.864ms
+[array_ops size=800] bluebird=306.815ms bbvm=309.677ms c=0.616ms cpp=1.038ms rust=0.736ms node=70.200ms python=35.098ms
+[matmul size=32] bluebird=47.353ms bbvm=47.306ms c=0.550ms cpp=1.006ms rust=0.635ms node=69.689ms python=13.146ms
+[matmul size=48] bluebird=161.124ms bbvm=161.631ms c=0.576ms cpp=1.028ms rust=0.740ms node=67.549ms python=22.859ms
+[call_overhead size=250000] bluebird=183.803ms bbvm=182.629ms c=0.580ms cpp=1.100ms rust=0.784ms node=66.673ms python=26.350ms
+[call_overhead size=500000] bluebird=368.345ms bbvm=365.779ms c=0.845ms cpp=1.249ms rust=0.876ms node=67.394ms python=43.386ms
+[string_build size=8000] bluebird=16.879ms bbvm=16.474ms c=0.452ms cpp=0.824ms rust=0.529ms node=66.453ms python=11.031ms
+[string_build size=20000] bluebird=47.134ms bbvm=47.219ms c=0.540ms cpp=1.022ms rust=0.672ms node=66.463ms python=18.616ms
+[object_alloc size=100000] bluebird=166.057ms bbvm=165.989ms c=1.326ms cpp=1.881ms rust=1.412ms node=66.562ms python=23.758ms
+[object_alloc size=200000] bluebird=332.283ms bbvm=331.759ms c=2.042ms cpp=2.851ms rust=2.182ms node=66.890ms python=40.227ms
+[gc_pressure size=150000] bluebird=222.162ms bbvm=218.799ms c=1.361ms cpp=1.716ms rust=1.793ms node=68.787ms python=31.291ms
+[gc_pressure size=300000] bluebird=443.889ms bbvm=438.193ms c=2.134ms cpp=2.534ms rust=2.850ms node=68.357ms python=52.464ms
+[insertion_sort size=512] bluebird=118.095ms bbvm=116.424ms c=0.425ms cpp=0.802ms rust=0.614ms node=67.358ms python=15.254ms
+[insertion_sort size=768] bluebird=300.786ms bbvm=301.422ms c=0.582ms cpp=1.025ms rust=0.706ms node=69.783ms python=25.195ms
+[collatz size=2000] bluebird=134.339ms bbvm=132.358ms c=0.663ms cpp=1.106ms rust=0.766ms node=66.517ms python=20.005ms
+[collatz size=4000] bluebird=302.714ms bbvm=297.090ms c=0.879ms cpp=1.321ms rust=0.859ms node=67.463ms python=34.360ms
+[nested_loops size=400] bluebird=112.829ms bbvm=111.886ms c=0.635ms cpp=1.083ms rust=0.695ms node=67.530ms python=18.889ms
+[nested_loops size=600] bluebird=251.025ms bbvm=249.533ms c=0.791ms cpp=1.168ms rust=0.842ms node=66.537ms python=32.240ms
+[slot_pressure size=50000] bluebird=192.071ms bbvm=188.531ms c=0.801ms cpp=1.226ms rust=0.843ms node=66.693ms python=20.812ms
+[slot_pressure size=100000] bluebird=383.956ms bbvm=376.865ms c=1.079ms cpp=1.596ms rust=1.065ms node=67.825ms python=33.276ms
+Wrote benchmarks/results/cross-language-linux-x86_64.json
+Wrote benchmarks/results/cross-language-linux-x86_64_summary.csv
+Wrote benchmarks/results/cross-language-linux-x86_64_samples.csv
+Wrote benchmarks/results/cross-language-linux-x86_64_memory.csv
+Wrote benchmarks/results/cross-language-linux-x86_64.md

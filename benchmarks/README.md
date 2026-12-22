@@ -1,4 +1,51 @@
-# BlueBird and CPython on Linux
+# BlueBird benchmarks
+
+## Cross-language comparison
+
+[Full results](results/cross-language-expanded-linux-x86_64.md) ·
+[Raw samples](results/cross-language-expanded-linux-x86_64.json) ·
+[Summary CSV](results/cross-language-expanded-linux-x86_64_summary.csv) ·
+[Protocol and limitations](METHODOLOGY.md) · [Run the suite](cross-language/)
+
+The December 22 run tested [7d82234](https://github.com/LueWasHere/BlueBird/commit/7d822343820699daddc8cd8a394d64b163e23980).
+Each row includes process startup and output. Compare across a row. The two
+sizes of each compute workload help show how costs grow. For the separate
+in-process measurements, only nine modes have data. Some compilers can also
+simplify repeated work, so matching output alone cannot guarantee equal work.
+
+![Median launch-to-exit times for all 341 cases](results/timings.svg)
+
+The [pilot run](results/cross-language-linux-x86_64.md) used different settings.
+Both datasets retain their raw timings. Local checkout paths in JSON are shown
+as `<repo>`. Generate the other figures and offline dashboard with the
+[visualization instructions](METHODOLOGY.md#statistics-visualizations-and-offline-dashboard).
+
+### Where to profile next
+
+Across 30 compute cases, the median absolute difference between BBVM and
+source was 0.67% of source time. Both paths share the VM. These are hypotheses
+for controlled experiments, and the timings alone cannot assign costs.
+
+1. **Collection writes.** The sieve took 183.032 ms on BBVM versus 9.251 ms
+   on CPython. [Collection writes](../src/vm/objects.c) allocate and copy
+   the existing items even for a single index update. Count bytes copied and
+   allocations in the sieve and insertion sort. Try in-place updates only
+   where ownership is proven, then test spare capacity for repeated appends.
+   Check ordinary value copies and explicit aliases separately.
+2. **Calls.** Profile frame allocation and argument copying in
+   [push and pop](../src/vm/slots.c) with recursive Fibonacci and the trivial
+   add loop. If frame churn dominates, test reusable frame storage. Escaping
+   references must survive return, and unwinding must still release roots.
+3. **Instruction decoding.** The [dispatch loop](../src/vm/slots.c) walks
+   operand layouts on every execution. Measure decode time on integer arithmetic
+   and slot pressure before trying a decoded cache after verification. Compare
+   startup, peak RSS and error locations alongside throughput.
+
+Use the same CPU, compiler flags and inputs for each paired run. Keep the
+recorded baseline intact by writing new results under `build/`. Check output
+and run the VM conformance suite with each isolated change.
+
+## BlueBird and CPython on Linux
 
 These programs measure **wall time from process launch through exit**, including
 loading, verification or compilation, execution, and captured output. The
