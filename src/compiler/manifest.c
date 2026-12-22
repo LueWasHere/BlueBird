@@ -90,13 +90,18 @@ void read_manifest(Manifest *m, const char *path, Token *via) {
         else if (table == 1 && !strcmp(p,"version") && !m->version) m->version = quoted(v);
         else if (table == 1 && !strcmp(p,"interface") && !m->interface) m->interface = path_value(v,".bbi");
         else if (table == 1 && !strcmp(p,"source") && !m->source) m->source = path_value(v,".bb");
-        else if (table == 2 && !strcmp(p,"abi") && !abi && !strcmp(quoted(v),"0.1")) abi = 1;
+        else if (table == 2 && !strcmp(p,"abi") && !abi) {
+            char *actual = quoted(v);
+            if (strcmp(actual, "0.1")) fail(-1, "%s: expected ABI 0.1, found %s", via->text, actual);
+            abi = 1;
+        }
         else if (table == 2 && !strcmp(p,"functions") && !m->count) functions(m,v);
         else if (table == 4) {
             int bit = !strcmp(p,"linux-arm64") ? 1 : !strcmp(p,"linux-x86_64") ? 2 : 0;
             if (!bit || (targets & bit)) fail(-1, "invalid native target");
             targets |= bit;
-            path_value(v,".so");
+            char **target = bit == 1 ? &m->linux_arm64 : &m->linux_x86_64;
+            *target = path_value(v,".so");
         } else fail(-1, "invalid or repeated manifest field '%s'", p);
     }
     if (!format || !m->name || strcmp(via->text,m->name) || !m->version ||

@@ -311,7 +311,7 @@ BBStatus bb_native_call(BBImage *b, const char *module, const char *name,
                         const Scalar *args, size_t count, Scalar *out,
                         Frame *frame, Scalar *globals) {
     NativeRuntime *r = b->native;
-    if (!r || active || r->owner != native_thread() || r->initializing) return BB_PANIC;
+    if (b->native_disabled || !r || active || r->owner != native_thread() || r->initializing) return BB_PANIC;
     r->error[0] = 0;
     if (!module || !name || !out || (count && !args)) return native_fail(r, "invalid call");
     BBModule *m = r->modules;

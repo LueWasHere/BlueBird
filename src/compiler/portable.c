@@ -80,15 +80,13 @@ static Id class_id(Class *owner) {
 }
 
 static Id descriptor(const char *name) {
-    static const Id tags[] = {[INT]=5,[BOOL]=1,[STR]=15,[LIST]=16,[I8]=2,[I16]=3,[I32]=4,
-        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17,[CALLABLE]=20};
     static const char *named[LIMIT];
     if (!name) return 0;
     if (!strcmp(name, "none")) return NONE;
     if (!strcmp(name, "Error")) return 18;
     Type t = type_name(name);
     if (t == CALLABLE) callables = true;
-    if (t) return tags[t];
+    if (t) return wire_type(t);
     Class *owner = find_class(name);
     if (!owner && !error_name(name)) fail(-1, "unknown type '%s'", name);
     for (Id i = 0; i < types.count; i++) if (!strcmp(name, named[i])) return 256+i;
@@ -824,7 +822,9 @@ static int write_image(const char *path, const char *output) {
         if (!image) fail(0, "%s", error);
         if (options.check) { bb_free(image); return 0; }
         BBSource context = {0};
-        bool ok = bb_execute_source(image, &context, error, sizeof error);
+        bool ok = load_providers(image, options.launch, source_manifest, error, sizeof error);
+        select_module(0);
+        if (ok) ok = bb_execute_source(image, &context, error, sizeof error);
         int where = 0;
         if (!ok && context.line) {
             select_module(context.file);

@@ -27,6 +27,14 @@ static int total;
 static Node *program, **tail = &program;
 static const char *destination;
 
+const char *source_manifest(const char *name) {
+    for (int i = 0; i < total; i++) {
+        Manifest *m = &files[i].manifest;
+        if (m->count && !strcmp(name, m->name)) return files[i].manifest_path.data;
+    }
+    return NULL;
+}
+
 int module_count(void) { return total; }
 const char *module_path(int id) { return files[id].path; }
 const char *module_source(int id) { return files[id].input.data ? files[id].input.data : files[id].interface_input.data; }

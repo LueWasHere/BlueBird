@@ -1,5 +1,6 @@
 #include "extensions/private.h"
 #include <stdatomic.h>
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +60,7 @@ static void dispose(BBModule *m) {
     free(m->functions);
     free((void *)m->version);
     free(m->name);
+    if (m->library) dlclose(m->library);
     free(m);
 }
 
@@ -118,7 +120,7 @@ BBStatus native_define(BBModule *m, const char *name, const char *version,
 BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
                             const BBSignature *expected, size_t count, BBInit init) {
     uint64_t owner = native_thread();
-    if (!owner || builder || !b || !init || !name || !version || !*version ||
+    if (!owner || builder || !b || b->native_disabled || !init || !name || !version || !*version ||
         !expected || !count || count > MAX_SLOTS) return BB_PANIC;
     if (!b->native) {
         b->native = calloc(1, sizeof *b->native);
@@ -165,10 +167,10 @@ void bb_native_shutdown(BBImage *b) {
     NativeRuntime *r = b->native;
     if (!r) return;
     r->initializing = true;
-    while (r->modules) {
-        BBModule *m = r->modules;
-        r->modules = m->next;
-        dispose(m);
+    // Keep every library mapped while shutdown hooks still own native state.
+    for (BBModule *m = r->modules; m; m = m->next) {
+        if (m->shutdown) m->shutdown(m->state);
+        m->shutdown = NULL;
     }
     if (r->count && b->trace_gc)
         fprintf(stderr, "gc native retained at shutdown=%zu\n", r->count);
@@ -177,14 +179,22 @@ void bb_native_shutdown(BBImage *b) {
         r->retained = root->next;
         free(root);
     }
+    while (r->modules) {
+        BBModule *m = r->modules;
+        r->modules = m->next;
+        dispose(m);
+    }
     b->native = NULL;
     free(r);
     bb_collect(b, NULL, NULL);
 }
 
+void bb_disable_native(BBImage *b) { b->native_disabled = true; }
+
 // Resolve every export before running any user code, including unused ones.
 void bb_link_native(BBImage *b) {
     if (!b->externals) return;
+    if (b->native_disabled) reject(b, "native dependencies disabled");
     NativeRuntime *r = b->native;
     if (r && r->owner != native_thread()) reject(b, "wrong native thread");
     for (Id i = 0; i < b->externals; i++) {
