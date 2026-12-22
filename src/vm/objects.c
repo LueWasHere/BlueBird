@@ -58,17 +58,28 @@ void bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
 }
 
 Scalar bb_read(Scalar v) {
+    while (v.type == BOX || v.type == ALIAS) v = v.object->items[0];
+    return v;
+}
+
+/* Preserve the intermediate binding when taking ref of an alias.
+   Follow the chain at use time so a later ordinary rebinding is visible. */
+Scalar bb_target(Scalar v) {
     if (v.type == BOX) v = v.object->items[0];
-    if (v.type == ALIAS) v = v.object->items[0];
+    if (v.type == ALIAS) {
+        bool locked = false;
+        for (;;) {
+            locked |= v.readonly || (v.object->binding.flags & 1);
+            Scalar next = v.object->items[0];
+            if (next.type != ALIAS) break;
+            v = next;
+        }
+        v.readonly = locked;
+    }
     return v;
 }
 
 Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding) {
-    Scalar raw = slot->type == BOX ? slot->object->items[0] : *slot;
-    if (raw.type == ALIAS) {
-        raw.readonly |= binding.flags & 1;
-        return raw;
-    }
     if (slot->type != BOX) {
         HeapObject *o = bb_object(b, 1, 0);
         o->binding = binding;
@@ -78,11 +89,14 @@ Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding) {
     return (Scalar){.type=ALIAS, .object=slot->object};
 }
 
-/* Ordinary stores replace aliases. An escaped cell survives rebinding
-   to an alias, just as it survives RESET and frame destruction. */
+/* A boxed destination can already be reachable from the incoming alias. */
 void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
     if (slot->type && (binding.flags & 1)) reject(b, "immutable binding");
-    if (slot->type == BOX && value.type != ALIAS) slot = slot->object->items;
+    if (slot->type == BOX) {
+        for (Scalar v = value; v.type == ALIAS; v = v.object->items[0])
+            if (v.object == slot->object) reject(b, "reference cycle");
+        slot = slot->object->items;
+    }
     if (value.type == ALIAS && binding.type) reject(b, "typed reference");
     *slot = bb_copy(b, bb_constrain(b, binding.type, value));
 }

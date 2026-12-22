@@ -5,6 +5,30 @@
 
 struct Block { Block *previous; size_t bytes; max_align_t alignment; };
 
+static Id debug_word(const unsigned char *p) {
+    return p[0] | (Id)p[1]<<8 | (Id)p[2]<<16 | (Id)p[3]<<24;
+}
+
+/* Only consult a fully verified DEBUG table. Locations are sorted by
+   function and relative PC, so the last matching entry owns the fault. */
+static void describe_location(BBImage *b) {
+    if (!b->verified || !b->sections[8].pos || b->current == ABSENT || !b->capacity) return;
+    const unsigned char *files = b->bytes + b->sections[8].pos;
+    const unsigned char *locations = files + 4 + 8*debug_word(files);
+    size_t pc = b->offset - b->sections[6].pos - b->fn[b->current].start;
+    const unsigned char *best = NULL;
+    for (Id i = 0; i < debug_word(locations); i++) {
+        const unsigned char *row = locations + 4 + i*20;
+        if (debug_word(row) == b->current && debug_word(row+4) <= pc) best = row;
+    }
+    if (!best) return;
+    Constant path = b->pool[debug_word(files + 4 + 8*debug_word(best+8))];
+    size_t used = strlen(b->error);
+    snprintf(b->error+used, b->capacity-used, " [%.*s:%u:%u]", (int)path.length,
+             (const char *)b->bytes+path.start, (unsigned)debug_word(best+12),
+             (unsigned)debug_word(best+16));
+}
+
 _Noreturn void reject(BBImage *b, const char *message) {
     if (b->current == ABSENT)
         snprintf(b->error, b->capacity, "byte %zu: %s", b->offset, message);
@@ -12,6 +36,7 @@ _Noreturn void reject(BBImage *b, const char *message) {
         snprintf(b->error, b->capacity, "byte %zu, function %u, pc %zu: %s",
                  b->offset, (unsigned)b->current,
                  b->offset - b->sections[6].pos - b->fn[b->current].start, message);
+    describe_location(b);
     longjmp(b->failure, 1);
 }
 

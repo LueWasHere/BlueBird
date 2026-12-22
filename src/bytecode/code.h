@@ -7,7 +7,7 @@ typedef enum { FRAME, PUSH, CONVERT, LOAD, STORE, ADDRESS, READ_RESULT, LINK, IN
 typedef struct {
     Op op;
     int offset, slot, other, jump, declare, immutable;
-    int discard, has_value, through_ref;
+    int discard, has_value, through_ref, global;
     Type constraint;
     const char *name;
     const char *annotation;

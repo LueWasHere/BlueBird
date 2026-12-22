@@ -98,6 +98,20 @@ The example prints `ok`. To run your own program, replace the example
 path with the path to your `.bb` file. If you already have a checkout,
 start with `make` in the project root.
 
+### Compile a portable program
+
+```sh
+./build/bluebird build bluebird/examples/10_fib.bb -o build/fib.bbc
+./build/bluebird verify build/fib.bbc
+./build/bbvm build/fib.bbc
+```
+
+The standalone runner needs only the compiled file. You can also run
+`./build/bluebird build/fib.bbc`. Without `-o`, the compiler writes a
+sibling `.bbc` file. Debug locations and local names are included by
+default. Add `--strip` to omit them. The compiler verifies the image
+before replacing the destination.
+
 ### Tests
 
 ```bash
@@ -184,8 +198,10 @@ build/bluebird tests/bytecode/print.bbc
 build/bbvm tests/bytecode/print.bbc
 ```
 
-The compiler still uses its in-memory instruction format for source code.
-Portable emission is pending. The standard library is still ahead.
+Direct source execution still uses the in-memory stack interpreter.
+The portable compiler lowers the same resolved syntax tree to frame slots.
+See the [architecture notes](docs/architecture/#portable-bytecode) for
+current limits. The standard library is still ahead.
 
 Checked items describe behavior covered by the [test suite](tests/).
 See the [language notes](docs/language/) for current syntax and the
@@ -211,20 +227,21 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — heap and object execution
+### 3. Portable bytecode and C VM — portable compilation
 
 The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
 
 - [x] Add [golden images, malformed inputs and source parity tests](tests/bytecode/).
-- [ ] Pass `make bytecode-conformance` with the portable compiler and both runners.
-- [ ] Lower expressions to frame slots and implement global reads and explicit global writes.
-- [ ] Build and disassemble `.bbc` files with debug information enabled by default.
+- [x] Pass `make bytecode-conformance` with the portable compiler and both runners.
+- [x] Lower expressions to frame slots and implement global reads and explicit global writes.
+- [x] Build `.bbc` files with debug information enabled by default.
+- [ ] Disassemble `.bbc` files into readable `.bba` listings.
 - [x] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
 - [x] Execute scalar images with calls, branches, globals and error handlers in a fresh process.
 - [x] Trace escaped references, collections, strings and instances with nonmoving mark-and-sweep GC.
 - [x] Execute field initialization, constructors, inheritance and method dispatch in both runners.
-- [ ] Implement checked scalar casts in the slot VM.
-- [ ] Emit portable bytecode from source and test source-free round trips.
+- [x] Implement checked scalar casts in the slot VM.
+- [x] Emit portable bytecode from source and test source-free round trips.
 - [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.

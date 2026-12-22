@@ -348,7 +348,9 @@ the destination a global, which must fail verification before any output.
 
 ## Tooling and conformance plan
 
-The following commands are targets for implementation.
+The C toolchain supports direct execution, build, verification and both
+image runners. The explicit run, check, inspect and disasm subcommands
+remain planned.
 
 - `bluebird main.bb` and `bluebird run main.bb` compile and run in memory.
   `bluebird check main.bb` checks source without executing it.

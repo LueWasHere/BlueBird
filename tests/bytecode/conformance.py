@@ -22,7 +22,9 @@ SOURCES = {
     "../integration/functions": b"55\n8\n7\ntrue\nfalse\ntrue\ntrue\n",
     "../integration/classes": b"animal\nMax: woof\n1 0 dog\nMax: woof\n2 Max\nMax: woof\n2\n",
     "../integration/typed_errors": b"InputError bad input\nValueError value\nError text\ngone\nlocal\n",
-    "panic": None,
+    "panic": None, "entry": b"2\n3\n", "global": b"11\n21 21\n[2, 3]\n",
+    "conversions": (b"-128 255 32767 65535\n-2 4294967295 1 18446744073709551615\n"
+                    b"false true A [1, 2]\n1.5 2 3 4\n"),
 }
 
 
@@ -137,8 +139,53 @@ class Runners(Cases):
 
 
 class Portable(Cases):
+    def test_corpus(self):
+        root = HERE.parents[1]
+        for directory in ("tests/programs", "tests/integration", "tests/regression",
+                          "tests/readme", "bluebird/examples"):
+            for fixture in sorted((root / directory).glob("*.bb")):
+                if fixture.name in {"06_mutVimut.bb", "07_class_staticVinstance.bb", "typed_alias.bb"}:
+                    continue  # Deliberately invalid examples.
+                with self.subTest(source=fixture):
+                    source = self.tmp / "example.bb"
+                    data = fixture.read_bytes()
+                    if directory == "tests/readme":
+                        data += f"\nprint({fixture.stem}(93))\n".encode()
+                    source.write_bytes(data)
+                    expected = self.invoke(CLI, source, stdout=None).stdout
+                    self.invoke(CLI, "build", source)
+                    source.unlink()
+                    for runner in (CLI, VM):
+                        self.invoke(runner, source.with_suffix(".bbc"), stdout=expected)
+
+    def test_atomic_build(self):
+        src = self.tmp / "bad.bb"
+        out = self.tmp / "existing.bbc"
+        src.write_text("print(missing)\n")
+        out.write_bytes(b"original")
+        self.invoke(CLI, "build", src, "-o", out, failure=True)
+        self.assertEqual(out.read_bytes(), b"original")
+        src.write_text("print(1)\n")
+        self.invoke(CLI, "build", src, "-o", src, failure=True)
+        self.assertEqual(src.read_text(), "print(1)\n")
+
+    def test_fault_locations(self):
+        for expr in ('int8(128)', 'Uint64("-1")', 'int64("4x")', 'int64(1.0e40)',
+                     'char("xx")', 'Ufloat32(-1.0)'):
+            for flags in [(), ("--strip",)]:
+                with self.subTest(expr=expr, flags=flags):
+                    src = self.tmp / "fault.bb"
+                    src.write_text(f"# invalid cast\nprint({expr})\n")
+                    self.invoke(CLI, src, failure=True)
+                    self.invoke(CLI, "build", src, *flags)
+                    src.unlink()
+                    for runner in (CLI, VM):
+                        p = self.invoke(runner, src.with_suffix(".bbc"), failure=True)
+                        self.assertEqual(b"fault.bb:2:1" in p.stderr, not flags)
+                        self.assertIn(b"function 0, pc", p.stderr)
+
     def test_roundtrip(self):
-        for name, output in {**SOURCES, "global": b"11\n"}.items():
+        for name, output in SOURCES.items():
             for flags in [(), ("--strip",)]:
                 with self.subTest(name=name, flags=flags):
                     source = self.tmp / "main.bb"

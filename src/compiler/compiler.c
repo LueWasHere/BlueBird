@@ -11,7 +11,7 @@ static int pc;
 static Instruction *emit(Op op, Node *n) {
     code = reserve(&instructions, (size_t)pc + 1, sizeof *code, n ? n->token->offset : -1);
     Instruction *i = &code[pc++];
-    *i = (Instruction){.op=op, .offset=n ? n->token->offset : 0, .slot=n ? n->slot : 0};
+    *i = (Instruction){.op=op, .offset=n ? n->token->offset : 0, .global=n ? n->global : 0, .slot=n ? n->slot : 0};
     return i;
 }
 
@@ -302,6 +302,13 @@ Instruction *compile(Node *root, int slots) {
     pc = 0;
     emit(FRAME, NULL)->other = slots;
     statements(root);
+    for (Node *n = root; n; n = n->next) {
+        if (n->form != FUNCTION || strcmp(n->token->text, "main")) continue;
+        if (n->args) fail(n->token->offset, "automatic main takes no arguments");
+        Instruction *call = emit(INVOKE, n);
+        call->jump = n->entry;
+        call->discard = 1;
+    }
     emit(STOP, NULL);
     return code;
 }

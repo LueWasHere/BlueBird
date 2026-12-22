@@ -11,11 +11,10 @@ make clean
 ```
 
 The CLI reads one file. The lexer records physical lines and indentation.
-The parser builds a syntax tree. Resolution maps names to slots before the
-compiler emits instructions. The VM executes those instructions with a
-value stack and a table of binding cells. Diagnostics terminate this
-single-file process. The implementation is single-use and has no external
-bytecode loader.
+The parser builds a syntax tree and resolution maps names to bindings.
+Direct source execution uses the stack interpreter described below.
+The [portable compiler](#portable-bytecode) shares the front end and
+emits a separate slot-based instruction set.
 
 ## Memory and portability
 
@@ -76,9 +75,23 @@ binary links the loader, verifier, portable heap and slot engine.
 The source compiler and existing stack interpreter remain in `bluebird`.
 
 The slot engine handles scalar operations, calls, errors, references,
-strings, lists, dictionaries and class instances. CAST remains pending.
-The verifier accepts its encoding, but both runners reject images containing
-it before execution. The runners do not sandbox programs or limit loop iterations.
+strings, lists, dictionaries, class instances and checked scalar conversions.
+The runners do not sandbox programs or limit loop iterations.
+
+`bluebird build main.bb [-o main.bbc] [--strip]` reserves argument windows
+before evaluating expressions left to right. The compiler assigns function
+IDs before emission, patches function-relative byte offsets and writes
+little-endian sections. It verifies a temporary file in the output directory
+before renaming it over the destination. Default debug data contains the
+source basename, statement locations and local symbols. The source text
+is never embedded. Stripped images retain the names required by dispatch.
+
+This is the first portable backend. The compiler selects dictionary-key
+iteration and string concatenation using syntax and available annotations.
+An unannotated parameter or a variable that changes type can leave too
+little information to select these operations. Use `dict` or `string`
+annotations for those inputs. The slot limit applies to locals and
+temporaries together.
 
 Each invocation creates fresh globals and an explicit chain capped at
 4,096 active frames. Calls copy arguments into constrained slots. Throws

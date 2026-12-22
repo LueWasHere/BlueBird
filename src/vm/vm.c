@@ -154,7 +154,7 @@ void run(const Instruction *code) {
                      i->op == PUSH || i->op == LOAD ||
                      ((i->op == LIST_NEW || i->op == MAP_NEW) && !i->other);
         if (pushes && sp == MAX_VALUES) fail(i->offset, "operand stack overflow");
-        Cell *c = &slots[i->slot];
+        Cell *c = i->global ? &frames[0].slots[i->slot] : &slots[i->slot];
         int offset = i->offset;
         if (i->declare) *c = (Cell){.type=i->constraint, .annotation=i->annotation};
         if (i->op != ITERATE && i->op != MATCH_ERROR) c = binding(c);
@@ -209,7 +209,7 @@ void run(const Instruction *code) {
             break;
         case LOAD: {
             Cell *src = target(c, offset);
-            Value value = src->value;
+            Value value = i->global ? copy_instance(src->value, offset) : src->value;
             value.readonly |= src->immutable;
             stack[sp++] = value;
             break;

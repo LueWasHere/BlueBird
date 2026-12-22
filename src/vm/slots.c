@@ -5,9 +5,6 @@
 
 enum { MAX_DEPTH = 4096 };
 
-bool bb_supported(Id op) {
-    return bb_layout[op] && op != 0xa0;
-}
 
 static void location(BBImage *b, Id fn, Id pc) {
     b->current = fn;
@@ -54,6 +51,11 @@ static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x) {
 static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
     char msg[192];
     snprintf(msg, sizeof msg, "%s: %.*s", kind, (int)value.length, (const char *)value.text);
+    if (value.type >= 256) {
+        Scalar name = bb_constant(b, b->named[value.type-256].name);
+        size_t used = strlen(msg);
+        snprintf(msg+used, sizeof msg-used, " (%.*s)", (int)name.length, (const char *)name.text);
+    }
     reject(b, msg);
 }
 
@@ -125,10 +127,6 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
 }
 
 static void run_frames(BBImage *b) {
-    if (b->unsupported_fn != ABSENT) {
-        location(b, b->unsupported_fn, b->unsupported_pc);
-        reject(b, "opcode not implemented by this runner");
-    }
     b->threshold = 65536;
     b->stress = getenv("BBVM_GC_STRESS") != NULL;
     Scalar *globals = allocate(b, b->globals, sizeof(Scalar));
@@ -163,11 +161,11 @@ static void run_frames(BBImage *b) {
         location(b, frame->fn, frame->site);
         Id d = fields[0];
         Scalar x = operands[0], y = operands[1];
-        Scalar target = slot ? bb_read(*slot) : (Scalar){0};
+        Scalar link = slot ? bb_target(*slot) : (Scalar){0};
+        Scalar target = bb_read(link);
         if (slot) {
             target.readonly |= binding.flags & 1;
-            if (slot->type == ALIAS)
-                target.readonly |= slot->readonly || (slot->object->binding.flags & 1);
+            if (link.type == ALIAS) target.readonly |= link.readonly;
         }
         switch (op) {
         case 0: break;
@@ -221,16 +219,17 @@ static void run_frames(BBImage *b) {
         case 0x73: case 0x74: {
             if (target.readonly) reject(b, "immutable collection");
             Scalar value = bb_collection(b, op, NULL, 0, target, x, y);
-            if (slot->type == ALIAS) bb_store(b, slot->object->items, slot->object->binding, value);
+            if (link.type == ALIAS) bb_store(b, link.object->items, link.object->binding, value);
             else bb_store(b, slot, binding, value);
             break;
         }
         case 0x80: assign(b, frame, d, bb_ref(b, slot, binding)); break;
         case 0x81:
-            if (slot->type != ALIAS) reject(b, "write requires reference");
+            if (link.type != ALIAS) reject(b, "write requires reference");
             if (target.readonly) reject(b, "immutable reference");
-            bb_store(b, slot->object->items, slot->object->binding, x);
+            bb_store(b, link.object->items, link.object->binding, x);
             break;
+        case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
         case 0xa1: assign(b, frame, d, bb_format(b, x)); break;
         case 0xa2: assign(b, frame, d, bb_concat(b, x, y)); break;
         case 0x90:

@@ -22,7 +22,7 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-fixtures all build/value-test build/heap-test
+test: bytecode-conformance all build/value-test build/heap-test
 	build/heap-test
 	build/value-test
 	python3 tests/run.py --strict

@@ -254,7 +254,6 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
 
 void verify_code(BBImage *b) {
     Block *scratch = b->blocks;
-    b->unsupported_fn = ABSENT;
     unsigned char *starts = allocate(b, b->sections[6].end - b->sections[6].pos, 1);
     for (Id id = 0; id < b->functions; id++) {
         Block *mark = b->blocks;
@@ -273,10 +272,6 @@ void verify_code(BBImage *b) {
             Instruction *in = flow.ins + flow.n++;
             in->pc = pc;
             decode(b, f, &r, in);
-            if (b->unsupported_fn == ABSENT && !bb_supported(in->op)) {
-                b->unsupported_fn = id;
-                b->unsupported_pc = pc;
-            }
         }
         for (Id i = 0; i < flow.n; i++) {
             Instruction *in = flow.ins + i;
@@ -305,4 +300,5 @@ void verify_code(BBImage *b) {
     b->current = ABSENT;
     debug_info(b, starts);
     release_until(b, scratch);
+    b->verified = true;
 }

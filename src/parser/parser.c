@@ -351,6 +351,14 @@ static Node *statement_body(void) {
         call->discard = 1;
         return call;
     }
+    if (word("global") && at[1].kind == NAME) {
+        at++;
+        Node *n = node(ASSIGN, expect(NAME));
+        n->global = 1;
+        expect('=');
+        n->left = expression();
+        return n;
+    }
     int immutable = word("imut");
     int declaration = immutable || word("mut");
     if (declaration) at++;

@@ -12,6 +12,7 @@ typedef struct {
 } Scalar;
 
 Scalar bb_constant(BBImage *b, Id id);
+Scalar bb_cast(BBImage *b, Id type, Scalar value);
 Scalar bb_constrain(BBImage *b, Id type, Scalar value);
 Scalar bb_operation(BBImage *b, Id op, Scalar left, Scalar right);
 void bb_print(BBImage *b, Scalar value);
@@ -37,6 +38,7 @@ typedef struct Frame {
 HeapObject *bb_object(BBImage *b, Id count, size_t bytes);
 void bb_collect(BBImage *b, Frame *frame, Scalar *globals);
 Scalar bb_read(Scalar v);
+Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);
 Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding);
 void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value);

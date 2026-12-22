@@ -30,6 +30,17 @@ static Node *lookup(Token *t) {
     return NULL;
 }
 
+static Node *global_binding(Node *n) {
+    if (!current) return NULL;
+    for (int i = base-1; i >= 0; i--) {
+        if (strcmp(names[i]->token->text, n->token->text)) continue;
+        n->global = 1;
+        names[i]->shared = 1;
+        return names[i];
+    }
+    return NULL;
+}
+
 static void resolve_expression(Node *n);
 
 static void expression(Node *n) {
@@ -111,6 +122,8 @@ static void resolve_expression(Node *n) {
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
     } else if (n->form == READ || n->form == ADDRESS_OF) {
         Node *binding = lookup(n->token);
+        if (!binding && n->form == READ) binding = global_binding(n);
+        n->binding = binding;
         if (!binding && n->form == READ && find_class(name)) {
             n->form = CLASS_NAME;
             n->klass = find_class(name);
@@ -129,7 +142,9 @@ static void resolve_expression(Node *n) {
 }
 
 static void bind(Node *n, int local) {
-    Node *old = lookup(n->token);
+    Node *old = n->global ? global_binding(n) : lookup(n->token);
+    if (n->global && !old) fail(n->token->offset, "expected an existing global in a function");
+    n->binding = !local && old ? old : n;
     int offset = n->token->offset;
     if (!local && old) {
         if (n->declaration) fail(offset, "duplicate declaration");
@@ -203,6 +218,7 @@ int resolve(Node *root) {
         if (n->form == UPDATE || n->form == APPEND) {
             Node *binding = lookup(n->token);
             if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
+            n->binding = binding;
             n->slot = binding->slot;
             expression(n->left);
             if (n->right) expression(n->right);
@@ -215,6 +231,9 @@ int resolve(Node *root) {
         if (n->form == FIELD_SET) {
             expression(n->left);
             expression(n->right);
+            Node *object = n->left;
+            while (object->form == MEMBER) object = object->left;
+            if (object->global) fail(offset, "write a local copy back with global");
             if (n->left->form == THIS && current->constructor) {
                 Field *f = declare_field(current->klass, n->token->text, offset, 0);
                 if (n->private_member) f->private_member = 1;
@@ -261,6 +280,8 @@ int resolve(Node *root) {
             continue;
         }
         expression(n->left);
+        if (n->form == REF && n->left->global)
+            fail(offset, "cannot reference a global from a function");
         if (n->form == THROW || n->form == PANIC) continue;
         if (n->form == IF || n->form == WHILE) {
             resolve(n->body);

@@ -37,8 +37,14 @@ All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06
 
 - Top-level functions use fn with optional parameter lists and optional
   parameter and result types. Calls require parentheses. Declare functions
-  before use. Direct recursion works. Function locals are isolated from
-  top-level variables. Arguments and results normally pass by value.
+  before use. Direct recursion works. Functions can read previously
+  declared top-level variables. A bare assignment inside a function
+  creates or updates a local. Use `global x = expression` to update an
+  existing mutable top-level binding. To update global collection or
+  instance state, modify a copy and write it back explicitly.
+  Arguments and results normally pass by value.
+- A zero-argument free function named `main` runs after top-level code.
+  An explicit call also runs at its written location.
 - A bare return or fallthrough produces no value. A function declared
   -> none cannot return a value. A typed result must be present on the
   executed path. A statement call discards any result.

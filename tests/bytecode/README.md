@@ -4,15 +4,14 @@ Run `make bytecode-fixtures` or `make test` from the repository root.
 These check fixture integrity, current C source behavior and acceptance
 or rejection of every image by `build/bluebird verify`. To try one failure,
 run `build/bluebird verify tests/bytecode/join.bbc` and look for the
-uninitialized slot read at PC 30. The explicit global assignment in `global.bb`
-is reserved for Phase 3.
+uninitialized slot read at PC 30. See `global.bb` for explicit global writes and alias visibility.
 
 The default suite also exercises both runners without a source file.
 It runs each image through verification and both runners as independent
 processes. A malformed image must produce a diagnostic and a nonzero
 exit with no stdout. A timeout, signal or sanitizer failure fails the test.
 Additional images cover checked arithmetic, recursive calls, globals,
-typed slots, error propagation and unsupported instructions.
+typed slots, checked conversions and error propagation.
 
 [`heap.py`](heap.py) builds source-free tests for reference lifetimes,
 immutable bindings, strings, collection copies and instance dispatch.
@@ -20,9 +19,13 @@ Setting `BBVM_GC_STRESS=1` forces collection before every instruction.
 A separate test uses normal collection thresholds and allocates 160 MiB
 of short-lived strings while retaining an escaped cell.
 
-`make bytecode-conformance` adds compiler round trips. This target is
-expected to fail until portable emission is implemented. The source cases compare output and status, including panic details,
-after two identical builds in each mode and deletion of the source copy.
+`make bytecode-conformance` adds compiler round trips and runs as part of
+`make test`. Focused fixtures check reproducibility, output, status and
+panic details in both debug and stripped modes. The larger corpus compares
+the source interpreter with both file runners after deleting the source
+copy. It includes the README Fibonacci functions at input 93. Tests also
+check failed builds preserve existing output and debug locations survive
+without access to the original source.
 
 ## Binary review
 

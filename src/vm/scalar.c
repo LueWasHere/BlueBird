@@ -1,4 +1,6 @@
 #include "vm/slots.h"
+#include <errno.h>
+#include <stdlib.h>
 #include <float.h>
 #include <inttypes.h>
 #include <math.h>
@@ -83,6 +85,8 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         if (x.type != SIGNED && x.type != UNSIGNED && x.type != FLOATING)
             reject(b, "expected numeric operand");
         if (op == 0x26) return x;
+        if (x.type == UNSIGNED && x.u == (UINT64_C(1) << 63))
+            return (Scalar){.type=SIGNED, .i=INT64_MIN};
         if (x.type == FLOATING) return (Scalar){.type=FLOATING, .real=-x.real};
         y = x;
         x = (Scalar){.type=SIGNED, .i=0};
@@ -179,4 +183,51 @@ Scalar bb_format(BBImage *b, Scalar v) {
 void bb_print(BBImage *b, Scalar v) {
     Scalar s = bb_format(b, v);
     fwrite(s.text, 1, s.length, stdout);
+}
+
+static Scalar parse_number(BBImage *b, Scalar value) {
+    Block *mark = b->blocks;
+    char *text = allocate(b, (size_t)value.length + 1, 1);
+    memcpy(text, value.text, value.length);
+    char *end;
+    errno = 0;
+    Scalar result;
+    if (strpbrk(text, ".eE")) {
+        double x = strtod(text, &end);
+        if (!isfinite(x)) reject(b, "invalid float");
+        result = (Scalar){.type=FLOATING, .real=x};
+    } else if (*text == '-') {
+        result = (Scalar){.type=SIGNED, .i=strtoll(text, &end, 10)};
+    } else {
+        uint64_t x = strtoull(text, &end, 10);
+        result = x > INT64_MAX ? (Scalar){.type=UNSIGNED, .u=x} :
+                                 (Scalar){.type=SIGNED, .i=(int64_t)x};
+    }
+    if (errno || end == text || end != text + value.length) reject(b, "invalid numeric conversion");
+    release_until(b, mark);
+    return result;
+}
+
+Scalar bb_cast(BBImage *b, Id t, Scalar v) {
+    if (t == STRING) return bb_format(b, v);
+    if (t == BOOLEAN && (v.type == SIGNED || v.type == UNSIGNED || v.type == FLOATING))
+        return (Scalar){.type=BOOLEAN, .i=v.type == FLOATING ? v.real != 0 :
+                        v.type == UNSIGNED ? v.u != 0 : v.i != 0};
+    if (v.type == STRING && t >= 2 && t <= 13) v = parse_number(b, v);
+    if (t >= 2 && t <= 9) {
+        if (v.type == BOOLEAN) v.type = SIGNED;
+        if (v.type == FLOATING) {
+            if (t >= 6 && v.real >= 0 && v.real < 0x1p64)
+                v = (Scalar){.type=UNSIGNED, .u=(uint64_t)v.real};
+            else {
+                if (v.real < -0x1p63 || v.real >= 0x1p63) reject(b, "out of range");
+                v = (Scalar){.type=SIGNED, .i=(int64_t)v.real};
+            }
+        }
+        if (t <= 5 && v.type == UNSIGNED && v.u <= INT64_MAX)
+            v = (Scalar){.type=SIGNED, .i=(int64_t)v.u};
+    }
+    if (t >= 10 && t <= 13 && (v.type == SIGNED || v.type == UNSIGNED))
+        v = (Scalar){.type=FLOATING, .real=v.type == SIGNED ? (double)v.i : (double)v.u};
+    return bb_constrain(b, t, v);
 }

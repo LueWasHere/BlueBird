@@ -189,7 +189,8 @@ def execution():
         if tag == 9:
             yield "overflow", frame(load + b"\x20\x30" + words(0, 0, 1) + RET,
                                     tables={1: constants}), b"", b"overflow"
-    yield "unsupported", frame(MOVE + PRINT + b"\xa0\x00" + words(0, 5, 0) + RET), b"", b"not implemented"
+    yield "cast", frame(MOVE + b"\xa0\x00" + words(0, 15, 0) + PRINT + RET), b"42\n", None
+    yield "narrow-cast", frame(binary(0x20, 127, 1) + b"\xa0\x00" + words(0, 2, 0) + RET), b"", b"out of range"
     yield "negate", frame(MOVE + b"\x25\x00" + words(0, 0) + PRINT + RET), b"-42\n", None
     yield "positive", frame(MOVE + b"\x26\x00" + words(0, 0) + PRINT + RET), b"42\n", None
     yield "not", frame(binary(0x30, 1, 2) + b"\x36\x00" + words(0, 0) + PRINT + RET), b"true\n", None
