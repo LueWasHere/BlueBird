@@ -2,11 +2,11 @@
 
 ## Executable subset
 
-Run examples 00 through 08 with the CLI. Examples 06 and 07 intentionally fail on their final statements.
-The other numbered examples are design sketches.
+All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06 and 07 intentionally fail on their final statements.
 
 - Use one statement per line or separate statements with semicolons.
-  A single # starts a line comment. Tabs count as four spaces.
+  A single # starts a line comment. Paired `###` delimit block comments.
+  Tabs count as four spaces.
 - Assignments create mutable bindings. Use mut for clarity or imut to
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
@@ -24,9 +24,14 @@ The other numbered examples are design sketches.
 - Assignment copies the current value. Use r = ref x to alias a binding,
   print(r) to read it and @r = 3 to write through it. Plain r = 3
   replaces the alias. Typed bindings cannot hold references yet.
+- At the start of a single-target assignment, integers may group digits
+  in threes, as in `x = 2,147,483,647`. Commas still separate arguments,
+  list elements and values in parallel assignments.
 - Two-target assignment evaluates both expressions before storing.
   print accepts comma-separated expressions and separates results with spaces.
 - for i in start..end evaluates both bounds once and excludes end.
+  Parentheses and iterator annotations are optional. For example,
+  `for (i: Uint64 in 1..n)` checks each iteration value against the annotation.
   Each loop chooses braces or indentation independently. A brace must
   close with a brace. See tests/integration/mixed.bb.
 
@@ -40,7 +45,8 @@ The other numbered examples are design sketches.
 - if, elif and else accept the same blocks as loops. Conditions require
   bool. Equality (== and !=) compares scalar values of the same type. Ordering
   (<, <=, >, >=) compares numbers. Addition and subtraction bind more
-  tightly than comparison. Parentheses group expressions.
+  tightly than comparison. Parentheses group expressions. The conditional
+  expression `a if condition else b` evaluates only the selected branch.
 
 See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
 

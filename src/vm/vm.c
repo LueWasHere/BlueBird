@@ -266,7 +266,8 @@ void run(const Instruction *code) {
             if (v.type != LIST && v.type != DICT) fail(line, "expected collection");
             if (iterator->cursor == v.object->length) pc = i->jump;
             else {
-                *c = (Cell){.value=copy_instance(v.object->items[iterator->cursor], line)};
+                *c = (Cell){.type=i->constraint, .annotation=i->annotation};
+                assign(c, v.object->items[iterator->cursor], line);
                 iterator->cursor += v.type == DICT ? 2 : 1;
             }
             break;
@@ -333,14 +334,26 @@ void run(const Instruction *code) {
             }
             putchar('\n');
             break;
-        case TEST:
-            if (integer(target(c,line)->value,line) >= integer(slots[i->other].value,line))
+        case TEST: {
+            Value index = target(c, line)->value, end = slots[i->other].value;
+            if ((index.type != INT && index.type != U64) ||
+                (end.type != INT && end.type != U64))
+                fail(line, "range bounds must be integers");
+            if (binary(index, end, GE, line).number) pc = i->jump;
+            break;
+        }
+        case NEXT: {
+            Value one = {.type=INT, .number=1};
+            Value next = binary(target(c, line)->value, one, '+', line);
+            // The exclusive endpoint need not fit the iterator's annotation.
+            const Instruction *test = &code[i->jump];
+            if (binary(next, slots[test->other].value, GE, line).number) pc = test->jump;
+            else {
+                assign(c, next, line);
                 pc = i->jump;
+            }
             break;
-        case NEXT:
-            assign(c, add(integer(target(c,line)->value,line), 1, 0, line), line);
-            pc = i->jump;
-            break;
+        }
         case JUMP: pc = i->jump; break;
         case BRANCH_FALSE:
             check(BOOL, stack[--sp], line);

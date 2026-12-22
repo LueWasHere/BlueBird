@@ -138,6 +138,15 @@ static Node *parse_expr(int minimum) {
         binary->right = parse_expr(level + 1);
         value = binary;
     }
+    if (minimum == 1 && word("if") && at->line == at[-1].line) {
+        Node *choice = node(CONDITIONAL, at++);
+        choice->right = value;
+        choice->left = parse_expr(1);
+        if (!word("else")) fail(at->line, "expected else in conditional expression");
+        at++;
+        choice->otherwise = parse_expr(1);
+        value = choice;
+    }
     nesting--;
     return value;
 }
@@ -151,6 +160,27 @@ static Node *suite(Token *start) {
     if (!at->kind || at->kind == '}' || at->line == at[-1].line || at->indent <= start->indent)
         fail(at->line, "expected indented body");
     return block(at->indent, 0);
+}
+
+// Only a single-target assignment has an unambiguous comma here.
+// Keep commas as separators in calls, collections and parallel assignments.
+static void grouped_integer(void) {
+    if (at->kind != NUMBER || at[1].kind != ',') return;
+    Token *first = at;
+    size_t length = strlen(first->text);
+    if (length > 3 || strspn(first->text, "0123456789") != length)
+        fail(first->line, "invalid digit group");
+    while (at[1].kind == ',') {
+        Token *group = at + 2;
+        if (group->kind != NUMBER || group->line != first->line ||
+            strlen(group->text) != 3 || strspn(group->text, "0123456789") != 3)
+            fail(first->line, "invalid digit group");
+        if (length + 3 >= sizeof first->text) fail(first->line, "integer too long");
+        memcpy(first->text + length, group->text, 4);
+        length += 3;
+        at = group;
+    }
+    *at = *first;
 }
 
 static Node *statement_body(void) {
@@ -272,12 +302,15 @@ static Node *statement_body(void) {
     }
     if (word("for")) {
         at++;
+        int wrapped = take('(');
         Node *n = node(LOOP, expect(NAME));
+        if (take(':')) n->type = expect(NAME);
         if (!word("in")) fail(at->line, "expected in");
         at++;
         n->left = expression();
         if (take(RANGE)) n->right = expression();
         else n->form = EACH;
+        if (wrapped) expect(')');
         n->body = suite(start);
         return n;
     }
@@ -312,6 +345,7 @@ static Node *statement_body(void) {
     if (!write && !n->declaration && take(','))
         n->body = node(ASSIGN, expect(NAME));
     expect('=');
+    if (!n->body) grouped_integer();
     if (!write && !n->body && word("ref")) {
         at++;
         n->form = REF;

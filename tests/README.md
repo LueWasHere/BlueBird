@@ -33,6 +33,12 @@ Example 06 intentionally writes to an immutable binding. Examples 07, 08
 and 99 use the retired constructor spelling, and 10 uses the old error
 name. Tests check those historical diagnostics separately from current syntax.
 
+The runner also executes every current example directly. Example 09 gets
+a second run that prints the declared values. Example 10 checks both loops
+from 0 through 93 against Python integer arithmetic and the recursive
+version from 0 through 12. Example 99 exercises the scope demonstration
+and runs its invalid calls and immutable assignment in separate processes.
+
 ## README conformance
 
 [fib_naive.bb](readme/fib_naive.bb) and
@@ -48,16 +54,10 @@ a call in a temporary file for each input. The original files are unchanged.
 | 93 | 12200160415121876738 |
 | 94 | Panic for an out-of-range input |
 
-Two known issues affect nine invocations. All eight clean-form invocations
-hit the same parser error at the typed loop header. The idiomatic loop
-computes F(94) while returning F(93), overflowing Uint64. Compare
-[the boundary-safe version](programs/fibonacci_boundary.bb).
-
-The default run reports these exact failures separately. A different
-diagnostic or an unexpected pass fails the suite so the expectation gets
-reviewed. Strict mode also fails while any known failure remains.
-When fixing a bug, remove its known diagnostic from `check_readme` and
-keep the corresponding inputs and result checks.
+Both loops return the second accumulator after starting at index 1.
+This avoids computing F(94) while returning F(93). The explicit zero
+case handles the empty prefix. All 16 invocations must pass, including
+the two expected panics. Strict mode also rejects any known failure.
 
 ## Standalone file index
 
@@ -72,6 +72,7 @@ keep the corresponding inputs and result checks.
 - [division_signs.bb](programs/division_signs.bb)
 - [escaped_list.bb](programs/escaped_list.bb)
 - [euclid.bb](programs/euclid.bb)
+- [example_syntax.bb](programs/example_syntax.bb)
 - [exception_translation.bb](programs/exception_translation.bb)
 - [fibonacci_boundary.bb](programs/fibonacci_boundary.bb)
 - [fizzbuzz.bb](programs/fizzbuzz.bb)
@@ -113,6 +114,8 @@ keep the corresponding inputs and result checks.
 - [catch_scope.bb](rejects/catch_scope.bb)
 - [class_mismatch.bb](rejects/class_mismatch.bb)
 - [collection_index_type.bb](rejects/collection_index_type.bb)
+- [comment_unterminated.bb](rejects/comment_unterminated.bb)
+- [conditional_type.bb](rejects/conditional_type.bb)
 - [constructor_arity.bb](rejects/constructor_arity.bb)
 - [continue_outside_loop.bb](rejects/continue_outside_loop.bb)
 - [dict_key_type.bb](rejects/dict_key_type.bb)
@@ -131,6 +134,7 @@ keep the corresponding inputs and result checks.
 - [float_to_int_overflow.bb](rejects/float_to_int_overflow.bb)
 - [fn_init.bb](rejects/fn_init.bb)
 - [forward_call.bb](rejects/forward_call.bb)
+- [grouped_integer.bb](rejects/grouped_integer.bb)
 - [immutable_alias.bb](rejects/immutable_alias.bb)
 - [immutable_field.bb](rejects/immutable_field.bb)
 - [immutable_list.bb](rejects/immutable_list.bb)
@@ -146,6 +150,7 @@ keep the corresponding inputs and result checks.
 - [iterator_scope.bb](rejects/iterator_scope.bb)
 - [legacy_constructor.bb](rejects/legacy_constructor.bb)
 - [len_integer.bb](rejects/len_integer.bb)
+- [loop_element_type.bb](rejects/loop_element_type.bb)
 - [method_arity.bb](rejects/method_arity.bb)
 - [missing_argument.bb](rejects/missing_argument.bb)
 - [missing_brace.bb](rejects/missing_brace.bb)
@@ -183,7 +188,9 @@ keep the corresponding inputs and result checks.
 - [self_inheritance.bb](rejects/self_inheritance.bb)
 - [this_outside_class.bb](rejects/this_outside_class.bb)
 - [top_level_return.bb](rejects/top_level_return.bb)
+- [typed_header.bb](rejects/typed_header.bb)
 - [typed_panic.bb](rejects/typed_panic.bb)
+- [typed_range.bb](rejects/typed_range.bb)
 - [typed_rebind.bb](rejects/typed_rebind.bb)
 - [uint64_overflow.bb](rejects/uint64_overflow.bb)
 - [uint64_underflow.bb](rejects/uint64_underflow.bb)

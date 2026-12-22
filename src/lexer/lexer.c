@@ -73,6 +73,20 @@ static char *scan(char *p, int line, int indent, int depth) {
             p++;
             continue;
         }
+        if (!depth && !strncmp(p, "###", 3)) {
+            int opening = line;
+            p += 3;
+            while (*p && strncmp(p, "###", 3)) {
+                if (*p++ == '\n') {
+                    line++;
+                    indent = 0;
+                    start = 1;
+                }
+            }
+            if (!*p) fail(opening, "unterminated block comment");
+            p += 3;
+            continue;
+        }
         if (*p == '#') {
             while (*p && *p != '\n') p++;
             continue;

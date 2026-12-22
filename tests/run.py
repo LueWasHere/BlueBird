@@ -42,7 +42,7 @@ def check_originals():
     check(root / "04_scoping.bb", "inner 10\nouter 0\n")
     check(root / "05_refVcopy.bb", "A\nB\nY\nZ\n")
     check(root / "06_mutVimut.bb", error="immutable binding")
-    check(root / "09_datatypes.bb", known="line 4: expected newline or semicolon")
+    check(root / "09_datatypes.bb")
     # These spellings were deliberately retired. Pin the first diagnostic.
     for name, message in {
         "07_class_staticVinstance.bb": "line 2: unexpected character",
@@ -53,13 +53,60 @@ def check_originals():
         check(root / name, error=message)
 
 
+def check_examples():
+    root = Path("bluebird/examples")
+    cases = {
+        "00_minimal.bb": ("ok\n",),
+        "01_indentsVbraces.bb": ("indent\nbraces\n",),
+        "02_autoSemicolons.bb": ("one\ntwo\nthree\n",),
+        "03_none_reinforcement.bb": ("pong\n",),
+        "04_scoping.bb": ("inner 10\nouter 0\n",),
+        "05_refVcopy.bb": ("A\nB\nY\nZ\n",),
+        "06_mutVimut.bb": ("", "immutable binding"),
+        "07_class_staticVinstance.bb": ("static-like\nn=5\n", "instance required"),
+        "08_inheritance_override.bb": ("base\nbase\n…and sub\n",),
+        "09_datatypes.bb": ("",),
+        "10_fib.bb": ("55\n7540113804746346429\n7540113804746346429\n",),
+        "99_testAll.bb": ("...\nFoo\nBar!\nBar!\nz\ny\nz\ntrue! What does mine say?\n",),
+    }
+    if set(cases) != {p.name for p in root.glob("*.bb")}:
+        raise AssertionError("Update the current example expectations")
+    for name, expected in cases.items():
+        check(root / name, *expected)
+
+    # Probe values without requiring the original declarations to print them.
+    with TemporaryDirectory() as directory:
+        program = Path(directory) / "probe.bb"
+        program.write_text((root / "09_datatypes.bb").read_text() +
+                           "\nprint(Uint32, Ufloat32, some_char, t_string, some_bool, bool)\n")
+        check(program, "2147483647 1.00002 A asdasdasd false true\n")
+        program.write_text((root / "10_fib.bb").read_text() +
+                           "\nfor n in 0..94 { print(fib_naive(n), fib_idiomatic(n)) }\n"
+                           "for n in 0..13 { print(fib_rec(n)) }\n")
+        fib = [0, 1]
+        while len(fib) < 94:
+            fib.append(fib[-1] + fib[-2])
+        check(program, cases["10_fib.bb"][0] + "".join(f"{x} {x}\n" for x in fib)
+              + "".join(f"{x}\n" for x in fib[:13]))
+        all_source = (root / "99_testAll.bb").read_text()
+        program.write_text(all_source + '\ndoggy.speak()\ndoggy.speak_name()\n'
+                           'print(PrivatesAndPublics().pubValue)\n')
+        check(program, cases["99_testAll.bb"][0] + "Woof!\nDog\nsome value\n")
+        # Run each deliberately invalid usage in isolation so one cannot hide the rest.
+        for statement, diagnostic in [
+            ("Dog.speak_name()", "instance required"),
+            ("Dog()", "wrong argument count"),
+            ("whine(true)", "type mismatch"),
+            ('cantTouchMe = ""', "immutable binding"),
+        ]:
+            program.write_text(all_source + "\n" + statement + "\n")
+            check(program, "" if "immutable" in diagnostic else cases["99_testAll.bb"][0],
+                  error=diagnostic, label=statement)
+
+
+
 check_originals()
-check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
-check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
-check("bluebird/examples/03_none_reinforcement.bb", "pong\n")
-check("bluebird/examples/04_scoping.bb", "inner 10\nouter 0\n")
-check("bluebird/examples/07_class_staticVinstance.bb", "static-like\nn=5\n", "instance required")
-check("bluebird/examples/08_inheritance_override.bb", "base\nbase\n…and sub\n")
+check_examples()
 check("tests/integration/classes.bb", "animal\nMax: woof\n1 0 dog\nMax: woof\n2 Max\nMax: woof\n2\n")
 check("tests/integration/typed_errors.bb", "InputError bad input\nValueError value\nError text\ngone\nlocal\n")
 check("tests/regression/object_roots.bb", "alive!\n")
@@ -76,9 +123,6 @@ check("tests/integration/errors.bb", "5 1\ninner: expected positive\nresumed\n")
 check("tests/regression/heap_roots.bb", "live! 2 operand! 3 frame\ncaught\n")
 check("tests/integration/functions.bb", "55\n8\n7\ntrue\nfalse\ntrue\ntrue\n")
 check("benchmarks/fib.bb", "2971215073\n")
-check("bluebird/examples/00_minimal.bb", "ok\n")
-check("bluebird/examples/05_refVcopy.bb", "A\nB\nY\nZ\n")
-check("bluebird/examples/06_mutVimut.bb", error="immutable")
 check("tests/integration/mixed.bb", "1\n4\n9\n1\n2\n9\n")
 check("tests/regression/typed_alias.bb", error="out of range")
 
@@ -112,15 +156,10 @@ def check_readme():
                 label = f"{name}({n})"
                 path = Path(directory) / f"{name}_{n}.bb"
                 path.write_bytes(source + f"\nprint({label})\n".encode())
-                known = None
-                if name == "fib_naive":
-                    known = "line 9: unexpected token or end of file"
-                elif n == 93:
-                    known = "line 9: integer overflow"
                 if expected is None:
-                    check(path, error="panic:", known=known, label=label)
+                    check(path, error="panic:", label=label)
                 else:
-                    check(path, f"{expected}\n", known=known, label=label)
+                    check(path, f"{expected}\n", label=label)
 
 
 check_readme()

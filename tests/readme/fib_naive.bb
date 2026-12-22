@@ -6,9 +6,9 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
     mut a: Uint64 = 0;
     mut b: Uint64 = 1;
 
-    for ( i: int64 in 0..nth ) {
+    for ( i: int64 in 1..nth ) {
         a, b = b, a + b;
     }
 
-    return a;
+    return b;
 }

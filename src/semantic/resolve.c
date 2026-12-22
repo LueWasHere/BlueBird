@@ -105,6 +105,10 @@ static void expression(Node *n) {
         }
         if (!binding) fail(n->token->line, "undefined variable");
         n->slot = binding->slot;
+    } else if (n->form == CONDITIONAL) {
+        expression(n->left);
+        expression(n->right);
+        expression(n->otherwise);
     } else if (n->form != LITERAL) {
         expression(n->left);
         if (n->right) expression(n->right);

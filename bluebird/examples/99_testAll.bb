@@ -52,9 +52,14 @@ _ = bar() # Though "_" acts as a throw away marker
 
 # f() # Error, f not yet defined
 
-fn f
+fn y { print("y") }
+fn z { print("z") }
+fn f(x)
     if x { y() } # All code inside brackets brought into if's space
     z() # z() will execute outside of if but inside f's space
+
+f(false)
+f(true)
 
 some_num: int32 = 0; # Type may be explicitly defined
 some_other_num = -1; # But is not explicitly required

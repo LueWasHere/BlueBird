@@ -32,11 +32,11 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
     mut a: Uint64 = 0;
     mut b: Uint64 = 1;
 
-    for ( i: int64 in 0..nth ) {
+    for ( i: int64 in 1..nth ) {
         a, b = b, a + b;
     }
 
-    return a;
+    return b;
 }
 ```
 
@@ -46,13 +46,15 @@ fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
     guard nth <= 93 else
         panic ValueError("nth > 93 overflows Uint64")
 
+    if nth == 0 { return 0 }
+
     mut a: Uint64 = 0
     mut b: Uint64 = 1
 
-    for _ in 0..nth
+    for _ in 1..nth
         a, b = b, a + b
 
-    return a
+    return b
 ```
 
 ---
@@ -155,9 +157,10 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Parse brace and indentation blocks, optional semicolons, expressions and interpolated strings.
 - [x] Resolve local bindings and compile functions, loops, classes and exception handlers.
 - [x] Use the dedicated `init` keyword for constructors and `fn` for ordinary methods.
-- [ ] Reconcile the syntax sketches in examples 09, 10 and 99 with the grammar. Split deliberate errors into negative tests.
+- [x] Run all 12 current examples, including 09, 10 and 99, and check deliberate errors separately.
 - [ ] Align the Build & Run section with the C17 Makefile and verify the instructions from a fresh checkout.
-- [ ] Run both README Fibonacci examples in CI. Cover the typed loop header and verify results at 0, 1, 92 and 93, plus the expected error at 94.
+- [x] Test both README Fibonacci examples through term 93 and check the expected error at 94.
+- [ ] Run the example suite in CI.
 - [ ] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
 
 ### 2. C runtime and interpreter — in progress

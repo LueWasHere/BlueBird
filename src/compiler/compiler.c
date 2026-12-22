@@ -21,7 +21,15 @@ static void annotate(Instruction *i, Token *t) {
 
 static void expr(Node *n) {
     Token *t = n->token;
-    if (n->form == THIS) emit(SELF, n);
+    if (n->form == CONDITIONAL) {
+        expr(n->left);
+        Instruction *branch = emit(BRANCH_FALSE, n);
+        expr(n->right);
+        Instruction *end = emit(JUMP, n);
+        branch->jump = pc;
+        expr(n->otherwise);
+        end->jump = pc;
+    } else if (n->form == THIS) emit(SELF, n);
     else if (n->form == SUPER) emit(BASE_VIEW, n);
     else if (n->form == CLASS_NAME) {
         emit(PUSH, n)->value = (Value){.type=CLASS_VALUE, .klass=n->klass};
@@ -249,6 +257,7 @@ static void statements(Node *root) {
                 begin = pc;
                 test = emit(n->form == LOOP ? TEST : ITERATE, n);
                 test->other = n->limit;
+                if (n->form == EACH) annotate(test, n->type);
             }
             statements(n->body);
             patch(current.continues, pc);
