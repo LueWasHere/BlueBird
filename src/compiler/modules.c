@@ -91,10 +91,13 @@ static const char *library(int offset) {
         char *exe = realpath("/proc/self/exe", NULL);
         if (!exe) fail(offset, "cannot locate compiler, set BLUEBIRD_STDLIB");
         *strrchr(exe, '/') = 0;
-        const char suffix[] = "/../bluebird/std";
-        char *path = reserve(&directory, strlen(exe) + sizeof suffix, 1, offset);
+        const char installed[] = "/../share/bluebird/std";
+        char *path = reserve(&directory, strlen(exe) + sizeof installed, 1, offset);
         strcpy(path, exe);
-        strcat(path, suffix);
+        strcat(path, installed);
+        struct stat info;
+        if (stat(path, &info) || !S_ISDIR(info.st_mode))
+            strcpy(path + strlen(exe), "/../bluebird/std");
         free(exe);
     }
     return directory.data;
@@ -254,4 +257,21 @@ Node *load_program(const char *path, const char *output) {
     destination = output;
     load(path, NULL, 0);
     return program;
+}
+
+// Use the same manifest, interface and mixed-definition checks as imports.
+Node *load_sdk_module(const char *directory) {
+    char path[PATH_MAX];
+    if (!realpath(directory, path)) fail(-1, "cannot resolve module directory");
+    const char *name = strrchr(path, '/') + 1;
+    Token via = {.offset=-1};
+    if (!*name || strlen(name) >= sizeof via.text || (*name >= '0' && *name <= '9') ||
+        strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") != strlen(name) ||
+        !strcmp(name, "init")) fail(-1, "invalid module name");
+    strcpy(via.text, name);
+    if (strlen(path) + sizeof "/bluebird.toml" > sizeof path) fail(-1, "module path too long");
+    strcat(path, "/bluebird.toml");
+    Module *m = load(path, &via, 0);
+    if (!m->manifest.count) fail(-1, "module has no native functions");
+    return m->first;
 }

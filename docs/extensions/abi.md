@@ -34,7 +34,7 @@ The host supplies a read-only function table starting with
 Check this prefix before reading later fields. During 0.x require exact
 major and minor and at least the required table size. From 1.0 allow newer
 minor hosts with a compatible prefix. Append fields only within a stable
-major. Publish exact offsets and compile-time checks per target with the SDK.
+major. The [layout header](../../include/bluebird_abi.h) checks sizes and offsets on both supported targets.
 
 The module builder is opaque and valid only during initialization. The
 provider declares its name, version, functions with canonical signatures,
@@ -47,7 +47,7 @@ instances, and unload only after active calls, cleanup and shutdown finish.
 
 A signature includes ordered parameter names, type and value/reference
 mode, result and allowed throw descriptor. Compare logical type names across
-modules. Numeric image IDs are local. The SDK should generate registrations
+modules. Numeric image IDs are local. The [SDK](sdk.md) generates registrations
 from `.bbi` to avoid hand-maintained duplication. Type-check the actual call
 even after registration succeeds.
 

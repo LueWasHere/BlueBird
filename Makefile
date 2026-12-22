@@ -58,3 +58,20 @@ build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h
 build/callbacks.so: tests/extensions/callbacks.c include/bluebird.h
 	@mkdir -p build
 	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+
+PREFIX ?= /usr/local
+sdk_prefix = $(DESTDIR)$(PREFIX)
+sdk_share = $(sdk_prefix)/share/bluebird
+vector = bluebird/examples/vector
+.PHONY: install-sdk
+install-sdk: all
+	install -d "$(sdk_prefix)/bin" "$(sdk_prefix)/include" "$(sdk_share)/std" \
+	    "$(sdk_share)/docs" "$(sdk_share)/examples/vector/vector"
+	install -m 755 build/bluebird build/bbvm "$(sdk_prefix)/bin/"
+	install -m 644 include/bluebird.h include/bluebird_abi.h "$(sdk_prefix)/include/"
+	install -m 644 bluebird/std/*.bb "$(sdk_share)/std/"
+	install -m 644 LICENSE "$(sdk_share)/"
+	install -m 644 docs/extensions/sdk.md "$(sdk_share)/docs/"
+	install -m 644 $(vector)/Makefile $(vector)/main.bb "$(sdk_share)/examples/vector/"
+	install -m 644 $(vector)/vector/bluebird.toml $(vector)/vector/provider.c \
+	    $(vector)/vector/vector.bb $(vector)/vector/vector.bbi "$(sdk_share)/examples/vector/vector/"

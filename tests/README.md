@@ -8,8 +8,12 @@ program directly after building, use the path shown in the index below.
 build/bluebird tests/programs/fibonacci_boundary.bb
 build/bluebird tests/rejects/duplicate_init.bb
 python3 tests/run.py --strict
+python3 tests/sdk.py
 ```
 
+- [sdk.py](sdk.py) stages and relocates the SDK in a temporary directory.
+  It uses the installed compiler, headers and example to build a provider
+  outside the checkout. The consuming machine needs Make and a C17 compiler.
 - [programs](programs/) contains standalone examples. Each `# out: ` line
   describes one expected line of standard output, in order.
 - [rejects](rejects/) contains deliberate failures. Each first-line

@@ -1,0 +1,112 @@
+# BlueBird C extension SDK
+
+The experimental SDK targets little-endian Linux x86-64 and ARM64. Build
+providers with a C17 compiler and GNU Make. Use a normal build for distribution.
+Sanitizer builds are for testing.
+
+## Install and run the example
+
+From a clean checkout, install into a user-owned directory.
+
+```sh
+make
+make install-sdk PREFIX="$HOME/.local/bluebird"
+export PATH="$HOME/.local/bluebird/bin:$PATH"
+bluebird sdk --target
+bluebird sdk --abi
+```
+
+To stage an installation for packaging, use
+`make install-sdk PREFIX=/usr/local DESTDIR="$PWD/build/stage"`.
+Move the complete prefix together. The tools locate headers and standard
+modules relative to the executable. An explicit BLUEBIRD_STDLIB still
+overrides the standard module directory.
+
+Copy the installed example into a writable directory and build it there.
+
+```sh
+work=$(mktemp -d)
+cp -R "$HOME/.local/bluebird/share/bluebird/examples/vector" "$work/"
+cd "$work/vector"
+make
+bluebird main.bb
+bluebird build main.bb -o main.bbc
+bluebird --module-root . main.bbc
+bbvm --module-root . main.bbc
+```
+
+All three launches print `dot = 23`. The interface declares two functions.
+C implements `dot_product` and BlueBird implements `dot_report`. Each
+target needs its own shared library. Both targets can run the same bytecode.
+
+Only use trusted source directories and module roots. Library constructors
+can run before registration. Native code has host permissions. Pass
+`--no-native` to reject dependencies before loading. This leaves the
+normal file permissions of BlueBird programs unchanged.
+
+## Generate registrations
+
+From the example directory, run `bluebird sdk generate vector` to inspect
+the C header on standard output. The argument is the module directory
+containing bluebird.toml. The command reads the interface and checks mixed
+definitions without opening shared libraries. It emits only the entries
+assigned to C. It does not execute the program or type-check BlueBird bodies.
+Run `bluebird check main.bb` for the caller and imported bodies.
+
+1. Include the generated header once in the provider translation unit.
+2. Implement each declared `static BBStatus bb_impl_NAME(BBContext *)`.
+3. Export `bb_module_init_v1`. Check `bb_compatible`, then call
+   `bb_register_exports(api, module, state, shutdown)`. Pass NULL for
+   unused state and shutdown. Keep per-runtime data in module state.
+4. Regenerate when the interface, manifest or SDK changes. Compile a
+   position-independent shared library with the public headers. Do not
+   link the compiler or VM objects into the provider.
+
+The example Makefile runs the equivalent of these commands.
+
+```sh
+set -e
+dir="vector/native/$(bluebird sdk --target)"
+mkdir -p "$dir"
+bluebird sdk generate vector > "$dir/exports.h"
+cc $(bluebird sdk --cflags) -I"$(bluebird sdk --include-dir)" -I"$dir" \
+    vector/provider.c $(bluebird sdk --ldflags) -o "$dir/vector.so"
+```
+
+The flags are separate from the include directory so callers can quote
+paths correctly. The target query describes the running compiler. For
+cross-compilation, use the target compiler, sysroot and manifest target
+directory explicitly. The generated header contains no machine addresses
+or filesystem paths.
+
+## Compatibility
+
+| Property | Linux x86-64 | Linux ARM64 |
+|---|---|---|
+| Manifest target | linux-x86_64 | linux-arm64 |
+| Provider | ELF64 x86-64 .so | ELF64 AArch64 .so |
+| Native ABI | 0.1, LP64 | 0.1, LP64 |
+| Manifest format | 1 | 1 |
+| Bytecode with native dependencies | BBVM 0.2 | BBVM 0.2 |
+| Entry point | bb_module_init_v1 | bb_module_init_v1 |
+| BBApi size | 256 bytes | 256 bytes |
+
+The installed bluebird_abi.h lists the exact field offsets and validates
+them at compile time. Both targets use 64-bit handles, 32-bit status values
+and an 8-byte pointer alignment. Runtime compatibility requires the expected
+major and minor, zero flags and sufficient table size. Rebuild providers
+when updating the experimental SDK.
+
+Calls are synchronous on the VM owner thread. Local handles expire at
+return. Retain values needed later and release them once. Propagate
+callback throws and panics after cleaning up. The native nesting limit
+is 64 frames within the VM's 4096-frame limit.
+
+## Release checks
+
+Run `make test` and `make sanitize` on the development host. Restore a
+clean normal build before staging. The SDK tests relocate an installation,
+compile providers outside the checkout, compare the two image launchers,
+and check errors, native traces and the pure BlueBird equivalent. On the
+second architecture, compare generated headers and images, run the same
+callers with a target-specific library, and compare output and error traces.

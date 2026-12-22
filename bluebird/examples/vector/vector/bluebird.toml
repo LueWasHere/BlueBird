@@ -1,0 +1,15 @@
+format = 1
+
+[module]
+name = "vector"
+version = "1.0.0"
+interface = "vector.bbi"
+source = "vector.bb"
+
+[native]
+abi = "0.1"
+functions = ["dot_product"]
+
+[native.targets]
+linux-x86_64 = "native/linux-x86_64/vector.so"
+linux-arm64 = "native/linux-arm64/vector.so"
