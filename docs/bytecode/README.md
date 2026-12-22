@@ -467,4 +467,6 @@ manifests. Support separate dependencies and bundled distribution.
 A package manager may resolve logical dependencies using registry or URL
 metadata and record a lockfile. The VM must never silently fetch code.
 Keep the compiler front end shared with the future native backend.
-These extensions have no assigned wire representation in 0.1.
+These extensions have no assigned wire representation in 0.1. The
+[proposed 0.2 profile](../extensions/bytecode.md) specifies callable values
+and native dependencies separately.

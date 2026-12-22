@@ -394,7 +394,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 
 - [x] Define [local function imports, exports and name resolution](docs/language/README.md#local-modules). Compile a [multi-file program](bluebird/examples/modules/) and diagnose missing or cyclic imports.
 - [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
-- [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
+- [ ] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
