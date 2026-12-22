@@ -199,7 +199,7 @@ See the [build and test instructions](docs/architecture/) and [current language 
 ## Verified platforms
 
 BBVM 0.1 has been tested on **Linux x86-64 and ARM64 (Raspberry Pi 5)**.
-The ARM64 compiler reproduced all 302 debug and stripped images from the
+The ARM64 compiler reproduced all 346 debug and stripped images from the
 x86-64 verification run byte for byte. Both runners executed the transferred
 images with matching output, exit status and diagnostics across architectures.
 See [cross-architecture verification](tests/bytecode/#cross-architecture-verification)

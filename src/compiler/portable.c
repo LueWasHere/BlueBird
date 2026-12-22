@@ -172,19 +172,19 @@ static Id arguments(Node *args, Id *count) {
 
 static void window(Id base, Id count) { arg(base); number(&code, count, 2); }
 
-/* Shared bindings have one authoritative GLOBAL entry. Only entry code
-   may address that cell directly as a mutating operand. */
-static bool shared(Node *n) {
-    return !n->global && n->binding && n->binding->shared;
-}
-
-static Id operand(Node *n) {
-    return shared(n) ? (Id)n->binding->entry : slot(n);
-}
-
+/* Borrow each field along a method receiver path. GET still copies values
+   for ordinary expressions. These slots stay live while arguments execute. */
 static Id receiver(Node *n) {
     if (n->form == THIS) return fn.receiver;
-    if (n->form == READ && !n->global) return operand(n);
+    if (n->form == READ && !n->global) return slot(n);
+    if (n->form == MEMBER) {
+        Id parent = receiver(n->left);
+        Id child = temps(1);
+        reset(child);
+        line(n->token);
+        op(0x66, 0); arg(child); arg(parent); arg(text(n->token->text));
+        return child;
+    }
     return evaluate(n);
 }
 
@@ -222,7 +222,7 @@ static void expression(Node *n, Id d) {
     switch (n->form) {
     case LITERAL: move(d, literal(t), 2); break;
     case READ:
-        if (n->binding && n->binding->shared) move(d, n->binding->entry, 1);
+        if (n->global) move(d, n->binding->entry, 1);
         else move(d, slot(n), 0);
         break;
     case THIS: move(d, fn.receiver, 0); break;
@@ -253,7 +253,7 @@ static void expression(Node *n, Id d) {
             op(0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
         } else if (n->form == METHOD) {
             bool super = n->left->form == SUPER;
-            op(super ? 0x65 : 0x51, shared(n->left) ? 4 : 0); arg(n->discard ? ABSENT : d);
+            op(super ? 0x65 : 0x51, 0); arg(n->discard ? ABSENT : d);
             arg(super ? class_id(n->left->klass) : x); arg(text(t->text));
         } else if (n->form == SUPER_INIT) { op(0x64, 0); arg(class_id(n->klass)); }
         else { op(0x61, 0); arg(d); arg(x); }
@@ -319,9 +319,11 @@ static void resolve_jumps(Id at) {
     }
 }
 
-static void sync_global(Node *n) {
-    if (n->binding && n->binding->shared) {
-        op(0x12, 0); arg(n->binding->entry); arg(slot(n));
+/* Export the binding once. All subsequent entry writes use the same
+   cell as explicit STORE_GLOBAL writes from other functions. */
+static void link_global(Node *n) {
+    if (n->shared) {
+        op(0x13, 0); arg(n->entry); arg(slot(n));
     }
 }
 
@@ -333,7 +335,7 @@ static void assignment(Node *n, Id src) {
     }
     if (n->declaration) { declare(n); reset(slot(n)); }
     move(slot(n), src, 0);
-    sync_global(n);
+    link_global(n);
 }
 
 static void statements(Node *root, Loop *outer);
@@ -401,15 +403,15 @@ static void set_member(Node *base, Id object, Node *assignment) {
     if (base == assignment->left) {
         Id value = evaluate(assignment->right);
         line(assignment->token);
-        op(0x63, shared(base)); arg(object); arg(text(assignment->token->text)); arg(value);
+        op(0x63, 0); arg(object); arg(text(assignment->token->text)); arg(value);
         return;
     }
     Node *member = assignment->left;
     while (member->left != base) member = member->left;
     Id child = temps(1), key = text(member->token->text);
-    op(0x62, shared(base) ? 4 : 0); arg(child); arg(object); arg(key);
+    op(0x62, 0); arg(child); arg(object); arg(key);
     set_member(member, child, assignment);
-    op(0x63, shared(base)); arg(object); arg(key); arg(child);
+    op(0x63, 0); arg(object); arg(key); arg(child);
 }
 
 static void statements(Node *root, Loop *outer) {
@@ -468,7 +470,7 @@ static void statements(Node *root, Loop *outer) {
         case UPDATE: case APPEND:
             x = evaluate(n->left);
             y = n->right ? evaluate(n->right) : 0;
-            op(n->right ? 0x73 : 0x74, shared(n)); arg(operand(n)); arg(x);
+            op(n->right ? 0x73 : 0x74, 0); arg(slot(n)); arg(x);
             if (n->right) arg(y);
             break;
         case WRITE:
@@ -477,15 +479,15 @@ static void statements(Node *root, Loop *outer) {
             break;
         case REF:
             if (n->declaration) { declare(n); reset(slot(n)); }
-            op(n->declaration ? 0x80 : 0x82, shared(n->left) ? 4 : 0); arg(slot(n)); arg(operand(n->left));
-            sync_global(n);
+            op(n->declaration ? 0x80 : 0x82, 0); arg(slot(n)); arg(slot(n->left));
+            link_global(n);
             break;
         case ASSIGN:
             if (!n->global && !n->body && (n->left->form == CALL || n->left->form == METHOD)) {
                 if (n->declaration) { declare(n); reset(slot(n)); }
                 n->left->retain_ref = 1;
                 expression(n->left, slot(n));
-                sync_global(n);
+                link_global(n);
             } else {
                 x = evaluate(n->left);
                 if (n->body) {

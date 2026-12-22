@@ -205,6 +205,11 @@ static void run_frames(BBImage *b) {
         case 0x10: frame->slots[d] = (Scalar){0}; break;
         case 0x11: assign(b, frame, d, x); break;
         case 0x12: bb_store(b, globals + d, b->global[d], x); break;
+        case 0x13:
+            if (globals[d].type) reject(b, "global already initialized");
+            bb_ref(b, slot, binding);
+            globals[d] = *slot;
+            break;
         case 0x40: frame->pc = d; break;
         case 0x41: case 0x42:
             if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) frame->pc = fields[1];
@@ -235,6 +240,11 @@ static void run_frames(BBImage *b) {
             frame = construct(b, frame, d, ABSENT, base, fields[1], count);
             break;
         }
+        case 0x66:
+            // The verifier requires a fresh temporary. Ordinary assignment
+            // would clone the receiver and lose both mutations and permissions.
+            frame->slots[d] = bb_field(b, target, fields[2], NULL);
+            break;
         case 0x70: case 0x71:
             assign(b, frame, d, bb_collection(b, op, frame->slots+fields[1], count, x, y, x));
             break;

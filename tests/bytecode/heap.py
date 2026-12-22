@@ -39,6 +39,11 @@ def program(main, methods=(), classes=None, types=None, bindings=None, globals_=
 def cases():
     alias = number(0, 10) + op(0x80, 1, 0)
     write = op(0x81, 1, 20, mode=12)
+    link = op(0x13, 0, 1)
+    glob = words(1, 0, 0, 0)
+    linked = alias + link + write + op(0x11, 2, 0, mode=4)
+    yield "link-alias", program(linked + show(0, 3) + RET, globals_=glob), b"20 20 20\n", None
+    yield "link-twice", program(alias + link + link + RET, globals_=glob), b"", b"global already initialized"
     rebound = alias + number(2, 7) + op(0x82, 1, 2) + write
     yield "rebind", program(rebound + show(0, 3) + RET), b"10 20 20\n", None
     yield "cycle", program(alias + op(0x82, 0, 1) + RET), b"", b"reference cycle"
@@ -88,6 +93,14 @@ def instances():
     create = op(0x60, 0, 0) + op(0x61, 1, 0, 0, count=0)
     invoke = op(0x51, 3, 1, 4, 0, count=0)
     test = op(0x11, 2, 1) + invoke + op(0x62, 4, 2, 2) + show(3, 2) + RET
+    # A wrapper with a Counter field. Borrowing preserves identity across a call.
+    wrapper_types = words(2) + counter + words(6) + b"\x01" + words(1)
+    wrapper_classes = words(2) + classes[4:] + words(6, 0, 1, 5, 256, 0, 0)
+    wrap = create + op(0x60, 2, 1) + op(0x61, 3, 2, 0, count=0) + op(0x63, 3, 5, 1)
+    step = op(0x66, 4, 3, 5) + op(0x51, ABSENT, 4, 4, 0, count=0)
+    read = op(0x62, 4, 3, 5) + op(0x62, 5, 4, 2) + show(5)
+    yield "borrow-field", program(wrap + step + read + RET, methods, wrapper_classes,
+                                   wrapper_types), b"42\n", None
     yield "instance-copy", program(create + test, methods, classes, types), b"42 41\n", None
     yield "immutable-self", program(create + invoke + RET, methods, classes, types,
                                     [(0, 0), (0, 1), (0, 0), (0, 0)]), b"", b"immutable instance"

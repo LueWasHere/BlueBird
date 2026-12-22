@@ -65,6 +65,18 @@ def valid():
 
 
 def invalid():
+    link = b"\x13\x00" + words(0, 0)
+    glob = {3: words(1, 0, 0, 0)}
+    yield "link-uninitialized", image(link + RET, tables=glob)
+    yield "link-type", image(MOVE + link + RET, tables={3: words(1, 0, 5, 0)})
+    yield "link-immutable", image(MOVE + link + RET, tables={3: words(1, 0, 0, 1)})
+    yield "link-nonlocal", image(MOVE + b"\x13\x01" + words(0, 0) + RET, tables=glob)
+    yield "link-outside-entry", image(second=MOVE + link + RET, tables=glob)
+    borrow = b"\x66\x04" + words(0, 0, 0)
+    yield "borrow-existing", image(MOVE + borrow + RET, tables=glob)
+    yield "borrow-uninitialized", image(b"\x66\x00" + words(0, 0, 0) + RET)
+    yield "borrow-typed", image(borrow + RET, tables={
+        **glob, 4: words(1, 0, ABSENT, 0, 1, NONE, 0, 0, len(borrow + RET), 5, 0)})
     yield "rebind-fresh", image(MOVE + b"\x82\x00" + words(1, 0) + RET,
                                 tables={4: words(1, 0, ABSENT, 0, 2, NONE, 0, 0, 22, 0, 0, 0, 0)})
     yield "snapshot-type", image(b"\x77\x0c" + words(0, 42) + RET)

@@ -146,13 +146,13 @@ class Listings(Cases):
                     for pc in re.findall(rb"J(?:MP|T|F) .*:L(\d+)", body):
                         self.assertIn(pc, definitions)
         for stem in ("dynamic_add", "dynamic_each", "../integration/classes",
-                     "../integration/typed_errors", "global"):
+                     "../integration/typed_errors", "../programs/nested_receiver", "global"):
             self.invoke(CLI, "build", HERE / (stem + ".bb"), "-o", src)
             listing = self.invoke(CLI, "disasm", src, stdout=None).stdout
             names.update(re.findall(rb"^    ([A-Z_]+)\b", listing, re.M))
-        expected = b"""NOP RET_NONE RET RET_REF RESET MOV STORE_GLOBAL ADD SUB MUL DIV MOD
+        expected = b"""NOP RET_NONE RET RET_REF RESET MOV STORE_GLOBAL LINK_GLOBAL ADD SUB MUL DIV MOD
             NEG POS ADD_DYNAMIC EQ NE LT LE GT GE NOT JMP JT JF CALL INVOKE CLASS NEW
-            GET SET BASE SUPER LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE REBIND_REF
+            GET SET BASE SUPER BORROW_FIELD LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE REBIND_REF
             ERROR THROW PANIC CAST FORMAT CONCAT SERVICE"""
         self.assertEqual(names, set(expected.split()))
 

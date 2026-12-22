@@ -125,5 +125,8 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
         bb_store(b, field, binding, *value);
     }
     if (!field->type) reject(b, "uninitialized field");
-    return *field;
+    Scalar result = *field;
+    if (bb_instance(b, result.type))
+        result.readonly |= receiver.readonly || (binding.flags & 1);
+    return result;
 }

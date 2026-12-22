@@ -174,6 +174,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 10 | RESET | D | replace a nonparameter local with a fresh uninitialized binding |
 | 11 | MOV | D S | assign a value copy |
 | 12 | STORE_GLOBAL | globalID S | assign a global |
+| 13 | LINK_GLOBAL | globalID L | expose an entry local as a global binding |
 | 20–24 | ADD SUB MUL DIV MOD | D S S | arithmetic in operand order |
 | 25–26 | NEG POS | D S | numeric sign |
 | 27 | ADD_DYNAMIC | D S S | resolve BlueBird `+` using current values |
@@ -189,6 +190,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 63 | SET | L member S | assign field |
 | 64 | BASE | classID args | construct direct base of current receiver |
 | 65 | SUPER | D? classID member args | invoke on initialized direct base |
+| 66 | BORROW_FIELD | D L member | retain a nested method receiver |
 | 70 | LIST | D args | build list in order |
 | 71 | DICT | D args | alternating keys and values, even count |
 | 72 | INDEX | D S S | read collection at index or key |
@@ -212,8 +214,8 @@ ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
-retain their more specific contracts. With REBIND_REF, experimental
-0.1 now defines 51 instructions. Earlier readers reject images
+retain their more specific contracts. With LINK_GLOBAL and BORROW_FIELD,
+experimental 0.1 now defines 53 instructions. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
@@ -249,6 +251,18 @@ state in a function, operate on a local copy and explicitly write back.
 Forbid global L operands on mutating operations, instance calls, REF and
 RET_REF outside entry. A compiler may read a global into a local for
 value use. Bytecode validation cannot reconstruct source spelling.
+
+LINK_GLOBAL is entry-only. Its source must be an initialized local
+(mode 0) with the same descriptor and mutability as the uninitialized
+global. Both names share one managed cell. Publishing an alias preserves
+its identity. STORE_GLOBAL still assigns a value and can replace an alias.
+RESET of the local leaves the published cell alive.
+
+BORROW_FIELD uses the same visibility rules as GET. Its destination must
+be a fresh mutable unconstrained slot. Keep the field instance alive in
+that slot, preserving the receiver and field's read-only restrictions.
+Calls mutate the original instance, including writes before an exception.
+GET and ordinary assignment still copy by value.
 
 REF requires an uninitialized unconstrained destination and initialized
 source. REBIND_REF requires an initialized, mutable, unconstrained

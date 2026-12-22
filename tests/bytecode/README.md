@@ -60,7 +60,7 @@ The default `make test` runs local comparisons without saving a snapshot.
 rebinding, error messages and iteration during mutation. Both runners
 must match direct execution in debug and stripped mode.
 
-The listing tests check all 51 mnemonics, branch labels, escaped data,
+The listing tests check all 53 mnemonics, branch labels, escaped data,
 metadata, source mappings and file replacement. Both tools must reject
 every malformed vector before printing a listing. Compare the output of
 `build/bluebird disasm tests/bytecode/print.bbc` with [print.bba](print.bba).

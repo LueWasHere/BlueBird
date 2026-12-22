@@ -11,6 +11,7 @@ const Opcode bb_opcodes[256] = {
     [0x10] = {"RESET", "D"},
     [0x11] = {"MOV", "DS"},
     [0x12] = {"STORE_GLOBAL", "GS"},
+    [0x13] = {"LINK_GLOBAL", "GL"},
     [0x20] = {"ADD", "DSS"},
     [0x21] = {"SUB", "DSS"},
     [0x22] = {"MUL", "DSS"},
@@ -37,6 +38,7 @@ const Opcode bb_opcodes[256] = {
     [0x63] = {"SET", "LMS"},
     [0x64] = {"BASE", "BA"},
     [0x65] = {"SUPER", "QBMA"},
+    [0x66] = {"BORROW_FIELD", "DLM"},
     [0x70] = {"LIST", "DA"},
     [0x71] = {"DICT", "DA"},
     [0x72] = {"INDEX", "DSS"},
@@ -73,6 +75,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     if (!format) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
+    Id global = ABSENT;
     for (; *format; format++) {
         char kind = *format;
         Id x = read_le(b, r, kind == 'V' ? 2 : 4);
@@ -88,6 +91,13 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "invalid binding operand");
                 if ((!mode && x >= f->slots) || (mode == 1 && x >= b->globals) ||
                     (mode == 2 && x >= b->constants)) reject(b, "source out of bounds");
+                if (op == 0x13) {
+                    if (mode || b->current != b->entry || receiver(f, x))
+                        reject(b, "expected entry local");
+                    if (f->slot[x].type != b->global[global].type ||
+                        f->slot[x].flags != b->global[global].flags)
+                        reject(b, "global binding mismatch");
+                }
                 if (!mode) {
                     if ((op == 3 || op == 0x80 || op == 0x82) && receiver(f, x))
                         reject(b, "receiver reference");
@@ -144,6 +154,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
             break;
         case 'G':
             if (x >= b->globals) reject(b, "invalid global ID");
+            global = x;
             break;
         case 'V':
             if (x) reject(b, "unknown service");
@@ -151,6 +162,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
+    if (op == 0x66 && (f->slot[in->dest].type || f->slot[in->dest].flags))
+        reject(b, "expected unconstrained receiver temporary");
     if (op == 0x82) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
     if ((op == 1 && f->result && f->result != NONE) ||
@@ -230,6 +243,8 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
                 state[d/64] &= ~bit(d);
                 *fresh |= bit(d);
             } else {
+                if (op == 0x66 && !(*fresh & bit(d)))
+                    reject(b, "receiver temporary already initialized");
                 if (op == 0x80 && !(*fresh & bit(d)))
                     reject(b, "reference destination already initialized");
                 if (f->slot[d].flags && !(*fresh & bit(d)))
