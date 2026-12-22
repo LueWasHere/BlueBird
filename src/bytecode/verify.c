@@ -60,6 +60,8 @@ const Opcode bb_opcodes[256] = {
     [0xa1] = {"FORMAT", "DS"},
     [0xa2] = {"CONCAT", "DSS"},
     [0xb0] = {"LOAD_FUNCTION", "DKF"},
+    [0xb3] = {"PREP_ARG", "DS"},
+    [0xb2] = {"CALL_EXTERNAL", "QEA"},
     [0xb1] = {"CALL_INDIRECT", "QSA"},
     [0xc0] = {"SERVICE", "VA"},
     [0xc1] = {"READ_FILE", "DS"},
@@ -80,9 +82,11 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1))) reject(b, "unknown opcode");
+    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1 || op == 0xb2 || op == 0xb3))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
+    Signature *native = NULL;
+    Id external = 0;
     Id global = ABSENT;
     for (; *format; format++) {
         char kind = *format;
@@ -90,6 +94,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         if (strchr("DQLS", kind)) {
             Id mode = modes & 3;
             modes >>= 2;
+            if (op == 0xb3 && kind == 'S' && mode > 1) reject(b, "expected argument binding");
             if (kind == 'D' || kind == 'Q') {
                 if (mode || (x >= f->slots && !(kind == 'Q' && x == ABSENT)) ||
                     receiver(f, x)) reject(b, "invalid destination");
@@ -138,12 +143,25 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
             in->count = read_le(b, r, 2);
             if (x > f->slots || in->count > f->slots - x || (!in->count && x) ||
                 (op == 0x71 && in->count % 2)) reject(b, "invalid argument window");
-            if (callee && in->count != callee->arity) reject(b, "wrong argument count");
+            if ((native && in->count != native->arity) || (callee && in->count != callee->arity)) reject(b, "wrong argument count");
             break;
         case 'K':
-            if (x) reject(b, "unsupported callable kind");
+            if (x > 1) reject(b, "unsupported callable kind");
+            external = x;
+            break;
+        case 'E':
+            if (x >= b->externals) reject(b, "invalid external ID");
+            native = b->external[x].signature;
+            if (native->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
             break;
         case 'F':
+            if (external) {
+                if (x >= b->externals) reject(b, "invalid external ID");
+                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+                    reject(b, "expected callable destination");
+                in->base = b->functions + x;
+                break;
+            }
             if (x >= b->functions || b->fn[x].owner != ABSENT) reject(b, "invalid callee");
             if (op == 0xb0) {
                 if (x == b->entry) reject(b, "entry is not callable");
@@ -183,8 +201,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
-    if ((op == 0x66 || op == 0x67) && (f->slot[in->dest].type || f->slot[in->dest].flags))
-        reject(b, "expected unconstrained receiver temporary");
+    if ((op == 0x66 || op == 0x67 || op == 0xb3) && (f->slot[in->dest].type || f->slot[in->dest].flags))
+        reject(b, op == 0xb3 ? "expected unconstrained argument temporary" : "expected unconstrained receiver temporary");
     if (op == 0x82) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
     if ((op == 1 && f->result && f->result != NONE) ||
@@ -242,11 +260,12 @@ static void check_targets(BBImage *b, Function *f, Flow *flow) {
         if (op == 0xb1 && src.epoch == epoch) {
             b->offset = b->sections[6].pos + f->start + in->pc;
             if (src.target == ABSENT) reject(b, "expected callable");
-            Function *callee = &b->fn[src.target];
-            if (callee->arity != in->count) reject(b, "wrong argument count");
-            if (callee->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
+            Signature *ext = src.target >= b->functions ?
+                b->external[src.target-b->functions].signature : NULL;
+            if ((ext ? ext->arity : b->fn[src.target].arity) != in->count) reject(b, "wrong argument count");
+            if ((ext ? ext->result : b->fn[src.target].result) == NONE && in->dest != ABSENT) reject(b, "capture of none");
         }
-        if (op == 0xb1 || op == 0x50 || op == 0x51 || op == 0x61 ||
+        if (op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 ||
             op == 0x64 || op == 0x65 || op == 0x81 || op == 0x12 ||
             op == 0x78 || op == 0x79 || op == 0x40) epoch++;
         if (in->dest != ABSENT)
@@ -277,7 +296,7 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
             if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
         }
         Id op = in->op;
-        if (op == 0x91 || op == 0xb1 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
+        if (op == 0x91 || op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
             charge(b, b->handlers);
             for (Id j = 0; j < b->handlers; j++) {
                 Handler *h = &b->handler[j];
@@ -293,10 +312,11 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
                 state[d/64] &= ~bit(d);
                 *fresh |= bit(d);
             } else {
-                if ((op == 0x66 || op == 0x67) && !(*fresh & bit(d)))
-                    reject(b, "receiver temporary already initialized");
+                if ((op == 0x66 || op == 0x67 || op == 0xb3) && !(*fresh & bit(d)))
+                    reject(b, op == 0xb3 ? "argument temporary already initialized" : "receiver temporary already initialized");
                 if (op == 0x80 && !(*fresh & bit(d)))
                     reject(b, "reference destination already initialized");
+                if ((f->slot[d].flags & 2)) reject(b, "write through reference parameter with @");
                 if (f->slot[d].flags && !(*fresh & bit(d)))
                     reject(b, "write to initialized immutable slot");
                 state[d/64] |= bit(d);

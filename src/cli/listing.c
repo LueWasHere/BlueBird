@@ -88,6 +88,18 @@ static void directory(FILE *out, BBImage *b) {
 }
 
 static void metadata(FILE *out, BBImage *b) {
+    for (Id i = 0; i < b->externals; i++) {
+        External e = b->external[i];
+        fprintf(out, ".external ext%u %s@%s.%s(", i, e.module->name, e.module->version, e.name);
+        for (Id j = 0; j < e.signature->arity; j++) {
+            Parameter a = e.signature->params[j];
+            fprintf(out, "%s%s: %s", j ? ", " : "", a.name, a.mode ? "ref " : "");
+            type(out, a.type);
+        }
+        fputs(") -> ", out);
+        type(out, e.signature->result);
+        fprintf(out, " effect %u\n", e.signature->effect);
+    }
     for (Id i = 0; i < b->types; i++) {
         Named t = b->named[i];
         fprintf(out, ".type type%u ", i+256);
@@ -173,6 +185,7 @@ static void operand(FILE *out, char kind, Id x, Id mode, Id op) {
         return;
     }
     switch (kind) {
+    case 'E': fprintf(out, "ext%u", x); break;
     case 'F': fprintf(out, "fn%u", x); break;
     case 'G': fprintf(out, "$%u", x); break;
     case 'C': case 'B': fprintf(out, "class%u", x); break;
@@ -198,14 +211,16 @@ static Id instructions(FILE *out, BBImage *b, Function *f, unsigned char *labels
             if (labels[pc]) fprintf(out, ":L%u\n", pc);
             fprintf(out, "    %s", spec.name);
         }
+        bool external = false;
         for (const char *p = spec.layout; *p; p++) {
             Id x = read_le(b, &r, *p == 'V' ? 2 : 4);
+            if (*p == 'K') external = x;
             if (*p == 'J' && labels) labels[x] = 1;
             if (out) fputs(p == spec.layout ? " " : ", ", out);
             if (*p == 'A') {
                 Id length = read_le(b, &r, 2);
                 if (out) fprintf(out, "@%u, %u", x, length);
-            } else if (out) operand(out, *p, x, modes & 3, op);
+            } else if (out) operand(out, external && *p == 'F' ? 'E' : *p, x, modes & 3, op);
             if (strchr("DQLS", *p)) modes >>= 2;
         }
         if (out) fprintf(out, "    ; pc %u%s\n", pc, op == 0xc0 ? "  print" : "");
@@ -250,7 +265,7 @@ static bool render(FILE *out, BBImage *b, bool assembly) {
             if (!slot.type && !slot.flags) continue;
             fprintf(out, "    .slot @%u ", j);
             type(out, slot.type);
-            fputs(slot.flags ? " imut\n" : "\n", out);
+            fputs(slot.flags & 2 ? " ref\n" : slot.flags ? " imut\n" : "\n", out);
         }
         instructions(out, b, f, labels);
         fputs(".end\n", out);

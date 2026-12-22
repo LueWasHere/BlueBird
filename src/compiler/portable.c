@@ -171,12 +171,22 @@ static Id evaluate(Node *n) {
     return d;
 }
 
-static Id arguments(Node *args, Id *count) {
+static Id arguments(Node *args, Id *count, bool preserve) {
     *count = 0;
     for (Node *a = args; a; a = a->next) (*count)++;
     if (!*count) return 0;
     Id base = temps(*count), i = base;
-    for (Node *a = args; a; a = a->next) expression(a, i++);
+    for (Node *a = args; a; a = a->next, i++) {
+        if (preserve && a->form == READ) {
+            reset(i);
+            op(0xb3, a->global ? 4 : 0);
+            arg(i);
+            arg(a->global ? (Id)a->binding->entry : slot(a));
+        } else {
+            if (preserve) a->retain_ref = 1;
+            expression(a, i);
+        }
+    }
     return base;
 }
 
@@ -247,7 +257,7 @@ static void expression(Node *n, Id d) {
     case THIS: move(d, fn.receiver, 0); break;
     case FUNCTION_VALUE:
         callables = true;
-        op(0xb0, 0); arg(d); arg(0); arg(n->function->entry);
+        op(0xb0, 0); arg(d); arg(n->function->provider != NULL); arg(n->function->entry);
         break;
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
     case FILE_READ: case FILE_WRITE: case FILE_APPEND:
@@ -265,7 +275,7 @@ static void expression(Node *n, Id d) {
         else { op(0x90, 0); arg(d); arg(descriptor(t->text)); arg(x); }
         break;
     case ARRAY: case MAP:
-        base = arguments(n->args, &count);
+        base = arguments(n->args, &count, false);
         line(t);
         op(n->form == ARRAY ? 0x70 : 0x71, 0);
         arg(d); window(base, count);
@@ -280,10 +290,10 @@ static void expression(Node *n, Id d) {
             else if (n->global) move(x, n->binding->entry, 1);
             else move(x, slot(n), 0);
         }
-        base = arguments(n->args, &count);
+        base = arguments(n->args, &count, callables || uses_function_values());
         line(t);
         if (n->form == CALL) {
-            op(0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
+            op(n->function->provider ? 0xb2 : 0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
         } else if (n->form == INDIRECT && (uses_function_values() || callables)) {
             callables = true;
             op(0xb1, 0); arg(n->discard ? ABSENT : d); arg(x);
@@ -487,7 +497,7 @@ static void statements(Node *root, Loop *outer) {
             op(n->form == THROW ? 0x91 : 0x92, 0); arg(x);
             break;
         case PRINT:
-            x = arguments(n->args, &y);
+            x = arguments(n->args, &y, false);
             op(0xc0, 0); number(&code, 0, 2); window(x, y);
             break;
         case RETURN:
@@ -560,7 +570,13 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     for (Node *a = n ? n->args : NULL; a; a = a->next) fn.arity++;
     fn.receiver = flags & 1 ? fn.arity : ABSENT;
     temps(slots + (flags & 1));
-    for (Node *a = n ? n->args : NULL; a; a = a->next) declare(a);
+    for (Node *a = n ? n->args : NULL; a; a = a->next) {
+        declare(a);
+        if (a->through_ref) {
+            callables = true;
+            fn.locals[slot(a)].flags = 2;
+        }
+    }
     if (flags & 1)
         fn.locals[fn.receiver] = (Local){descriptor(owner->name), 0, options.strip ? 0 : text("this")+1, 0};
     if (defaults) {
@@ -658,12 +674,84 @@ static void debug_file(int id) {
     word(&debug, options.embed ? text(module_source(id)) : ABSENT);
 }
 
+static Section signatures, modules, externals;
+
+static int external_order(const void *left, const void *right) {
+    Node *a = *(Node *const *)left, *b = *(Node *const *)right;
+    int cmp = strcmp(a->provider, b->provider);
+    return cmp ? cmp : strcmp(a->token->text, b->token->text);
+}
+
+static void native_tables(Node *root) {
+    static Node *exports[LIMIT];
+    static Node *unique[LIMIT];
+    Id count = 0;
+    for (Node *n = root; n; n = n->next) if (n->provider) {
+        if (count == LIMIT) fail(-1, "too many externals");
+        exports[count++] = n;
+    }
+    if (count) callables = true;
+    qsort(exports, count, sizeof *exports, external_order);
+    word(&modules, 0);
+    word(&signatures, 0);
+    word(&externals, count);
+
+    for (Id i = 0; i < count; i++) {
+        Node *n = exports[i];
+        n->entry = i;
+        if (!i || strcmp(exports[i-1]->provider, n->provider)) {
+            word(&modules, text(n->provider));
+            word(&modules, text(n->version));
+            word(&modules, 1u << 16);
+            modules.count++;
+        } else if (exports[i-1]->token->module != n->token->module)
+            fail(-1, "conflicting module '%s'", n->provider);
+        Id id = 0;
+        for (; id < signatures.count; id++) {
+            Node *other = unique[id];
+            if (strcmp(n->type->text, other->type->text) ||
+                strcmp(n->effect ? n->effect->text : "", other->effect ? other->effect->text : "")) continue;
+            Node *a = n->args, *p = other->args;
+            while (a && p && a->through_ref == p->through_ref &&
+                   !strcmp(a->token->text, p->token->text) && !strcmp(a->type->text, p->type->text)) {
+                a = a->next;
+                p = p->next;
+            }
+            if (!a && !p) break;
+        }
+        if (id == signatures.count) {
+            unique[signatures.count++] = n;
+            Id start = signatures.size, arity = 0;
+            word(&signatures, 0);
+            for (Node *a = n->args; a; a = a->next) {
+                word(&signatures, text(a->token->text));
+                word(&signatures, descriptor(a->type->text));
+                word(&signatures, a->through_ref);
+                arity++;
+            }
+            patch(&signatures, start, arity);
+            word(&signatures, descriptor(n->type->text));
+            word(&signatures, n->effect ? descriptor(n->effect->text) : 0);
+        }
+        word(&externals, modules.count-1);
+        word(&externals, text(n->token->text));
+        word(&externals, id);
+    }
+    patch(&modules, 0, modules.count);
+    patch(&signatures, 0, signatures.count);
+}
+
 static void generate(Node *root, int slots) {
     for (int i = 0; i < 7; i++) if (sections[i] != &code) word(sections[i], 0);
+    native_tables(root);
+    for (Node *n = root; n; n = n->next)
+        if (n->form == FUNCTION)
+            for (Node *a = n->args; a; a = a->next)
+                if (a->through_ref) callables = true;
     Node *main_fn = NULL;
     int id = 1;
     for (Node *n = root; n; n = n->next) {
-        if (n->form == FUNCTION) {
+        if (n->form == FUNCTION && !n->provider) {
             n->entry = id++;
             if (!n->token->module && !strcmp(n->token->text, "main")) main_fn = n;
         } else if (n->form == CLASS) {
@@ -675,7 +763,7 @@ static void generate(Node *root, int slots) {
     }
     function(NULL, root, slots, main_fn);
     for (Node *n = root; n; n = n->next) {
-        if (n->form == FUNCTION) {
+        if (n->form == FUNCTION && !n->provider) {
             select_module(n->token->module);
             function(n, n->body, n->slot_count, NULL);
             select_module(0);
@@ -701,10 +789,11 @@ static int write_image(const char *path, const char *output) {
     Id count = legacy + (callables ? 3 : 0);
     Section *payload[11];
     for (Id i = 0; i < legacy; i++) payload[i] = sections[i];
-    static Section empty;
+
     if (callables) {
-        word(&empty, 0);
-        for (Id i = legacy; i < count; i++) payload[i] = &empty;
+        payload[legacy] = &signatures;
+        payload[legacy+1] = &modules;
+        payload[legacy+2] = &externals;
     }
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);

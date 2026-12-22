@@ -1,5 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "compiler/modules.h"
+#include "compiler/manifest.h"
+#include <limits.h>
 #include "core/storage.h"
 #include "diagnostics/error.h"
 #include <stdio.h>
@@ -14,6 +16,8 @@ typedef struct {
     int count;
     Node *first, *last;
     int loaded, standard;
+    Manifest manifest;
+    Buffer manifest_path, interface_path, interface_input, interface_tokens;
 } Module;
 
 // Bounded DFS keeps buffers stable for the storage registry and caps recursion.
@@ -25,7 +29,7 @@ static const char *destination;
 
 int module_count(void) { return total; }
 const char *module_path(int id) { return files[id].path; }
-const char *module_source(int id) { return files[id].input.data; }
+const char *module_source(int id) { return files[id].input.data ? files[id].input.data : files[id].interface_input.data; }
 
 void select_module(int id) {
     diagnostic_source(module_path(id), module_source(id));
@@ -43,14 +47,14 @@ static int same(const struct stat *a, const struct stat *b) {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
 }
 
-static Token *read_tokens(Module *m) {
+static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
     FILE *file = fopen(m->path, "rb");
     if (!file) { perror(m->path); exit(1); }
     enum { CHUNK = 16 * 1024 };
     size_t n = 0;
     char *source;
     do {
-        source = reserve(&m->input, n + CHUNK + 1, 1, -1);
+        source = reserve(input, n + CHUNK + 1, 1, -1);
         size_t got = fread(source + n, 1, CHUNK, file);
         if (ferror(file) || memchr(source + n, 0, got)) {
             fclose(file);
@@ -60,8 +64,8 @@ static Token *read_tokens(Module *m) {
     } while (!feof(file));
     fclose(file);
     source[n] = 0;
-    select_module(m - files);
-    Token *tokens = lex(source, &m->tokens);
+    diagnostic_source(m->path, source);
+    Token *tokens = lex(source, storage);
     for (Token *t = tokens; t->kind; t++) t->module = m - files;
     return tokens;
 }
@@ -92,10 +96,20 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
     const char *root = standard ? library(file->offset) : m->path;
     const char *slash = strrchr(root, '/');
     size_t dir = standard ? strlen(root) : slash ? (size_t)(slash + 1 - root) : 0;
-    char *path = reserve(&m->sibling, dir + strlen(file->text) + 5, 1, file->offset);
+    char *path = reserve(&m->sibling, dir + strlen(file->text) + 24, 1, file->offset);
     memcpy(path, root, dir);
     if (standard) path[dir++] = '/';
-    sprintf(path + dir, "%s.bb", file->text);
+    size_t length = strlen(file->text);
+    memcpy(path + dir, file->text, length);
+    memcpy(path + dir + length, ".bb", 4);
+    if (!standard) {
+        struct stat info;
+        int sibling = !stat(path, &info);
+        char *suffix = path + dir + length;
+        strcpy(suffix, "/bluebird.toml");
+        if (stat(path, &info)) strcpy(suffix, ".bb");
+        else if (sibling) fail(file->offset, "ambiguous module '%s'", file->text);
+    }
     Module *dep = load(path, file, standard);
     select_module(m - files);
     // The program list is linked in dependency order. Stop at this file's tail.
@@ -158,6 +172,24 @@ Node *default_function(Token *name) {
     return NULL;
 }
 
+static char *module_file(const char *path, const char *relative, Buffer *buffer, Token *via) {
+    char root[PATH_MAX], actual[PATH_MAX];
+    size_t n = strrchr(path, '/') - path;
+    char *file = reserve(buffer, n + strlen(relative) + 2, 1, via->offset);
+    memcpy(file, path, n);
+    file[n] = 0;
+    if (!realpath(file, root)) fail(-1, "invalid module directory");
+    file[n] = '/';
+    strcpy(file+n+1, relative);
+    struct stat info, out;
+    if (!realpath(file, actual) || strncmp(root, actual, strlen(root)) ||
+        actual[strlen(root)] != '/' || stat(file,&info) || !S_ISREG(info.st_mode))
+        fail(-1, "invalid module file '%s'", relative);
+    if (destination && !stat(destination, &out) && same(&out, &info))
+        fail(-1, "output must be distinct from imported files");
+    return file;
+}
+
 static Module *load(const char *path, Token *via, int standard) {
     struct stat info, out;
     if (stat(path, &info)) {
@@ -179,11 +211,24 @@ static Module *load(const char *path, Token *via, int standard) {
     m->standard = standard;
     m->identity = info;
     // An importer's sibling buffer is reused for its next import.
-    m->path = strcpy(reserve(&m->filename, strlen(path)+1, 1, -1), path);
-    Token *t = read_tokens(m);
-    while (t->kind == NAME && !strcmp(t->text, "from") && t[1].kind == NAME)
-        t = import_one(m, t);
-    m->first = parse(t);
+    Node *decls = NULL;
+    Manifest *pkg = &m->manifest;
+    if (via && !standard && strrchr(path, '/') &&
+        !strcmp(strrchr(path, '/'), "/bluebird.toml")) {
+        path = strcpy(reserve(&m->manifest_path, strlen(path)+1, 1, -1), path);
+        module_file(path, "bluebird.toml", &m->interface_path, via);
+        read_manifest(pkg, path, via);
+        m->path = module_file(path, pkg->interface, &m->interface_path, via);
+        decls = parse_interface(read_tokens(m, &m->interface_input, &m->interface_tokens));
+        if (pkg->source) m->path = module_file(path, pkg->source, &m->filename, via);
+    } else m->path = strcpy(reserve(&m->filename, strlen(path)+1, 1, -1), path);
+    if (!decls || pkg->source) {
+        Token *t = read_tokens(m, &m->input, &m->tokens);
+        while (t->kind == NAME && !strcmp(t->text, "from") && t[1].kind == NAME)
+            t = import_one(m, t);
+        m->first = parse(t);
+    }
+    if (decls) m->first = link_interface(pkg, decls, m->first);
     for (Node *n = m->first; n; n = n->next) {
         if (via && n->form != FUNCTION)
             fail(n->token->offset, "imported modules may only declare functions");

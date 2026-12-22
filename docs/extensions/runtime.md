@@ -36,10 +36,25 @@ exercise error lookup against a real bytecode image.
 4. The host shuts down modules in reverse registration order. Shutdown hooks
    receive module state only. The runtime drops remaining roots at teardown.
 
-## Current boundary
+## Testing bytecode linkage
 
-The host supplies signatures and calls registered functions directly. It must
-root any returned value or error before the next collection. This fixture
-does not implement interface file parsing, bytecode linkage, callbacks into
-BlueBird, or shared library loading. Native code runs with host privileges.
-See the [ABI design](abi.md) for the planned integration.
+Run these commands from the repository root to exercise actual imports.
+
+```sh
+make all build/linkage-test
+python3 tests/bytecode/linkage.py
+```
+
+The [linkage suite](../../tests/bytecode/linkage.py) creates temporary modules,
+builds portable images and checks the reader with independent bytecode vectors.
+The [static host](../../tests/unit/linkage.c) registers a C function before
+calling `bb_execute`. It exercises direct calls, function values, reference
+writes, forced collection and catchable errors. The VM checks every dependency
+before the entry point runs, including exports that the program never calls.
+
+The compiler accepts Linux x86-64 and ARM64 target declarations without
+opening shared libraries. `bluebird verify` checks images without providers.
+The regular launchers have no registered user modules yet, so executing a
+native dependency reports a missing provider. Shared library loading and
+callbacks into BlueBird remain separate stages. Native code runs with host
+privileges.

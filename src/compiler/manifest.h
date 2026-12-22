@@ -1,0 +1,12 @@
+#pragma once
+#include "ast/node.h"
+#include "core/storage.h"
+
+typedef struct {
+    Buffer data, names;
+    char *name, *version, *interface, *source;
+    int count;
+} Manifest;
+
+void read_manifest(Manifest *, const char *path, Token *via);
+Node *link_interface(Manifest *, Node *decls, Node *source);

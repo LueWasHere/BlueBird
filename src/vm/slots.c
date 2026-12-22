@@ -1,3 +1,4 @@
+#include "extensions/runtime.h"
 #include "vm/slots.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,13 @@ static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
             b->source->function = fn;
             b->source->parameter = i+1;
         }
-        frame->slots[i] = bb_copy(b, bb_constrain(b, f->slot[i].type, bb_read(caller->slots[base + i])));
+        Scalar value = caller->slots[base+i];
+        if (f->slot[i].flags & 2) {
+            Scalar ref = bb_target(value);
+            if (ref.type != ALIAS || ref.readonly || ref.object->binding.type != f->slot[i].type)
+                reject(b, "expected writable reference of declared type");
+            frame->slots[i] = ref;
+        } else frame->slots[i] = bb_copy(b, bb_constrain(b, f->slot[i].type, bb_read(value)));
         if (b->source) b->source->declaration = false;
     }
     return frame;
@@ -177,7 +184,7 @@ static void run_frames(BBImage *b) {
         size_t start = b->sections[6].pos + f->start;
         frame->site = frame->pc;
         b->trace_depth = frame->depth;
-        b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site};
+        b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site, 0};
         location(b, frame->fn, frame->site);
         Reader r = {start + frame->pc, start + f->length};
         Id op = read_le(b, &r, 1);
@@ -191,7 +198,14 @@ static void run_frames(BBImage *b) {
             char kind = layout[i];
             Id x = fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
             if (kind == 'A') count = read_le(b, &r, 2);
-            if (kind == 'S') operands[n++] = source(b, frame, globals, modes & 3, x);
+            if (kind == 'S') {
+                Scalar value = source(b, frame, globals, modes & 3, x);
+                if (op == 0xb3) {
+                    Scalar original = bb_target(modes & 3 ? globals[x] : frame->slots[x]);
+                    if (original.type == ALIAS) value = original;
+                }
+                operands[n++] = value;
+            }
             if (kind == 'L') {
                 slot = modes & 3 ? globals+x : frame->slots+x;
                 binding = modes & 3 ? b->global[x] : f->slot[x];
@@ -222,6 +236,7 @@ static void run_frames(BBImage *b) {
             break;
         }
         case 0x10: frame->slots[d] = (Scalar){0}; break;
+        case 0xb3:
         case 0x11: assign(b, frame, d, x); break;
         case 0x12: bb_store(b, globals + d, b->global[d], x); break;
         case 0x13:
@@ -234,9 +249,28 @@ static void run_frames(BBImage *b) {
             if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) frame->pc = fields[1];
             break;
         case 0xb0:
-            assign(b, frame, d, (Scalar){.type=CALLABLE, .length=fields[2]});
+            assign(b, frame, d, (Scalar){.type=CALLABLE, .length=fields[2] + (fields[1] ? b->functions : 0)});
             break;
+        case 0xb2:
         case 0xb1:
+            if (op == 0xb2 || (x.type == CALLABLE && x.length >= b->functions)) {
+                Id id = op == 0xb2 ? fields[1] : x.length-b->functions;
+                External e = b->external[id];
+                b->trace[frame->depth-1].external_plus_one = id+1;
+                if (frame->depth >= MAX_DEPTH) reject(b, "call stack overflow");
+                if (d != ABSENT && e.signature->result == NONE) reject(b, "capture of none");
+                Scalar result;
+                BBStatus status = bb_native_call(b, e.module->name, e.name,
+                    frame->slots+fields[2], count, &result, frame, globals);
+                if (status == BB_PANIC) {
+                    char msg[512];
+                    snprintf(msg, sizeof msg, "%s.%s: %.240s", e.module->name, e.name, bb_native_error(b));
+                    reject(b, msg);
+                }
+                if (status == BB_THROW) frame = propagate(b, frame, result);
+                else assign(b, frame, d, result);
+                break;
+            }
             // Dynamically bound class aliases retain constructor behavior.
             if (frame->stage || x.type == CLASS) {
                 Id id = frame->stage ? b->named[frame->pending.type-256].owner : x.length;
@@ -346,6 +380,7 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     bool success;
     if (setjmp(b->failure)) success = false;
     else {
+        bb_link_native(b);
         run_frames(b);
         b->trace_depth = 0;
         success = true;

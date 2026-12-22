@@ -1,0 +1,145 @@
+#define _POSIX_C_SOURCE 200809L
+#include "compiler/manifest.h"
+#include "core/version.h"
+#include "diagnostics/error.h"
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+
+static char *trim(char *p) {
+    p += strspn(p, " \t");
+    size_t n = strlen(p);
+    while (n && (p[n-1] == ' ' || p[n-1] == '\t' || p[n-1] == '\r')) p[--n] = 0;
+    return p;
+}
+
+static char *quoted(char *p) {
+    size_t n = strlen(p);
+    if (n < 3 || p[0] != '"' || p[n-1] != '"') fail(-1, "expected quoted value");
+    p[n-1] = 0;
+    for (char *s = ++p; *s; s++)
+        if (*s < 32 || *s > 126 || *s == '"' || *s == 92) fail(-1, "invalid manifest string");
+    return p;
+}
+
+static char *path_value(char *p, const char *suffix) {
+    char *s = quoted(p);
+    size_t n = strlen(s), k = strlen(suffix);
+    if (n <= k || strcmp(s+n-k, suffix)) fail(-1, "invalid module file extension");
+    for (char *part = s; *part;) {
+        size_t len = strspn(part, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-");
+        if (!len || (len <= 2 && strspn(part, ".") == len) ||
+            (part[len] && part[len] != '/')) fail(-1, "invalid module path");
+        part += len;
+        if (*part) part++;
+    }
+    return s;
+}
+
+static void functions(Manifest *m, char *p) {
+    size_t n = strlen(p);
+    if (n < 4 || *p != '[' || p[n-1] != ']') fail(-1, "expected native function list");
+    p[n-1] = 0;
+    p++;
+    for (;;) {
+        char *end = strchr(p, ',');
+        if (end) *end = 0;
+        char *name = quoted(trim(p));
+        char **names = reserve(&m->names, m->count+1, sizeof *names, -1);
+        for (int i = 0; i < m->count; i++)
+            if (!strcmp(name, names[i])) fail(-1, "duplicate native function");
+        names[m->count++] = name;
+        if (!end) break;
+        p = end+1;
+    }
+}
+
+void read_manifest(Manifest *m, const char *path, Token *via) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) fail(via->offset, "cannot read manifest");
+    char *buf = reserve(&m->data, 65538, 1, -1);
+    size_t n = fread(buf, 1, 65537, fp);
+    int bad = ferror(fp);
+    fclose(fp);
+    if (bad || n > 65536 || memchr(buf, 0, n)) fail(via->offset, "invalid manifest");
+    buf[n] = 0;
+    diagnostic_source(path, buf);
+    mbstate_t state = {0};
+    const char *cursor = buf;
+    if (mbsrtowcs(NULL, &cursor, 0, &state) == (size_t)-1)
+        fail(0, "invalid UTF-8 in manifest");
+    int table = 0, seen = 0, format = 0, abi = 0, targets = 0;
+    char *save;
+    for (char *p = strtok_r(buf, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
+        p = trim(p);
+        if (!*p || *p == '#') continue;
+        if (*p == '[') {
+            table = !strcmp(p, "[module]") ? 1 : !strcmp(p, "[native]") ? 2 :
+                    !strcmp(p, "[native.targets]") ? 4 : 0;
+            if (!table || (seen & table)) fail(-1, "unknown or repeated table");
+            seen |= table;
+            continue;
+        }
+        char *v = strchr(p, '=');
+        if (!v) fail(-1, "expected assignment");
+        *v++ = 0;
+        v = trim(v);
+        p = trim(p);
+        if (!table && !strcmp(p,"format") && !strcmp(v,"1") && !format) format = 1;
+        else if (table == 1 && !strcmp(p,"name") && !m->name) m->name = quoted(v);
+        else if (table == 1 && !strcmp(p,"version") && !m->version) m->version = quoted(v);
+        else if (table == 1 && !strcmp(p,"interface") && !m->interface) m->interface = path_value(v,".bbi");
+        else if (table == 1 && !strcmp(p,"source") && !m->source) m->source = path_value(v,".bb");
+        else if (table == 2 && !strcmp(p,"abi") && !abi && !strcmp(quoted(v),"0.1")) abi = 1;
+        else if (table == 2 && !strcmp(p,"functions") && !m->count) functions(m,v);
+        else if (table == 4) {
+            int bit = !strcmp(p,"linux-arm64") ? 1 : !strcmp(p,"linux-x86_64") ? 2 : 0;
+            if (!bit || (targets & bit)) fail(-1, "invalid native target");
+            targets |= bit;
+            path_value(v,".so");
+        } else fail(-1, "invalid or repeated manifest field '%s'", p);
+    }
+    if (!format || !m->name || strcmp(via->text,m->name) || !m->version ||
+        !valid_version(m->version) || !m->interface ||
+        !(seen == 1 ? m->source != NULL : seen == 7 && targets && abi && m->count))
+        fail(-1, "invalid module manifest");
+}
+
+static int matches(Node *a, Node *b) {
+    if (!b->exported || !b->type || strcmp(a->type->text,b->type->text) ||
+        strcmp(a->effect ? a->effect->text : "", b->effect ? b->effect->text : "")) return 0;
+    Node *p = a->args, *q = b->args;
+    for (; p && q; p = p->next, q = q->next)
+        if (!q->type || p->through_ref != q->through_ref ||
+            strcmp(p->token->text,q->token->text) || strcmp(p->type->text,q->type->text)) return 0;
+    return !p && !q;
+}
+
+Node *link_interface(Manifest *m, Node *decls, Node *source) {
+    char **names = m->names.data;
+    for (int i = 0; i < m->count; i++) {
+        Node *f = decls;
+        while (f && strcmp(f->token->text,names[i])) f = f->next;
+        if (!f) fail(-1, "missing native declaration '%s'", names[i]);
+        f->provider = m->name;
+        f->version = m->version;
+    }
+    for (Node *b = source; b; b = b->next) {
+        Node *f = decls;
+        while (f && strcmp(f->token->text,b->token->text)) f = f->next;
+        if (b->form != FUNCTION || (!f && b->exported))
+            fail(b->token->offset, "unexpected module definition '%s'", b->token->text);
+        if (!f) continue;
+        if (f->provider || f->function || !matches(f,b))
+            fail(b->token->offset, "conflicting definition '%s' (interface %s line %d)",
+                 b->token->text, m->interface, f->token->line);
+        f->function = b;
+    }
+    while (decls) {
+        Node *f = decls;
+        decls = f->next;
+        if (f->provider) { f->next = source; source = f; }
+        else if (!f->function) fail(-1, "missing implementation '%s'", f->token->text);
+    }
+    return source;
+}

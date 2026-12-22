@@ -51,9 +51,13 @@ static void dispose(BBModule *m) {
     if (m->shutdown) m->shutdown(m->state);
     for (size_t i = 0; m->functions && i < m->count; i++) {
         free(m->functions[i].name);
-        free(m->functions[i].params);
+        NativeFunction *fn = m->functions+i;
+        for (size_t j = 0; fn->params && j < fn->count; j++)
+            free((void *)fn->params[j].name);
+        free(fn->params);
     }
     free(m->functions);
+    free((void *)m->version);
     free(m->name);
     free(m);
 }
@@ -68,7 +72,7 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     const BBSignature *want = &m->expected[i];
     NativeFunction *fn = m->functions + i;
     if (s->count != want->count || s->result != want->result ||
-        (s->result != BB_NONE && (!s->result || s->result > BB_DICT)) ||
+        (s->result != BB_NONE && (!s->result || (s->result > BB_DICT && s->result != BB_CALLABLE))) ||
         strcmp(s->effect, want->effect)) return false;
     fn->effect = native_error_type(m->image, s->effect);
     fn->name = copy_name(s->name);
@@ -83,12 +87,12 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     for (size_t j = 0; j < s->count; j++) {
         BBParam a = s->params[j], p = want->params[j];
         if (!a.name || !*a.name || !p.name || strcmp(a.name,p.name) ||
-            !a.type || a.type > BB_DICT || a.type != p.type ||
+            !a.type || (a.type > BB_DICT && a.type != BB_CALLABLE) || a.type != p.type ||
             a.mode > BB_REF || a.mode != p.mode) return false;
         for (size_t k = 0; k < j; k++)
             if (!strcmp(a.name, s->params[k].name)) return false;
-        // Parameter spellings are needed only for registration.
-        fn->params[j] = (BBParam){NULL, a.type, a.mode};
+        fn->params[j] = (BBParam){copy_name(a.name), a.type, a.mode};
+        if (!fn->params[j].name) return false;
     }
     return true;
 }
@@ -135,18 +139,17 @@ BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
     if (!m) return native_fail(r, "allocation failed");
     m->image = b;
     m->name = copy_name(name);
-    m->version = version;
+    m->version = copy_name(version);
     m->expected = expected;
     m->count = count;
     m->functions = calloc(count, sizeof *m->functions);
     r->initializing = true;
     builder = m;
-    bool ok = m->name && m->functions && init(bb_native_api(), m) == BB_OK &&
+    bool ok = m->name && m->version && m->functions && init(bb_native_api(), m) == BB_OK &&
               m->defined && !m->failed;
     builder = NULL;
     if (ok) {
         m->expected = NULL;
-        m->version = NULL;
         m->next = r->modules;
         r->modules = m;
     } else dispose(m);
@@ -177,4 +180,38 @@ void bb_native_shutdown(BBImage *b) {
     b->native = NULL;
     free(r);
     bb_collect(b, NULL, NULL);
+}
+
+// Resolve every export before running any user code, including unused ones.
+void bb_link_native(BBImage *b) {
+    if (!b->externals) return;
+    NativeRuntime *r = b->native;
+    if (r && r->owner != native_thread()) reject(b, "wrong native thread");
+    for (Id i = 0; i < b->externals; i++) {
+        External e = b->external[i];
+        Signature *s = e.signature;
+        BBModule *m = r ? r->modules : NULL;
+        while (m && strcmp(m->name, e.module->name)) m = m->next;
+        if (m && !strcmp(m->version, e.module->version) && m->count == e.module->count) {
+            size_t j = 0;
+            while (j < m->count && strcmp(m->functions[j].name, e.name)) j++;
+            if (j < m->count) {
+                NativeFunction *f = &m->functions[j];
+                if (f->result == s->result && f->effect == (s->effect ? s->effect : 18) &&
+                    f->count == s->arity) {
+                    Id k = 0;
+                    for (; k < s->arity; k++) {
+                        BBParam a = f->params[k];
+                        Parameter p = s->params[k];
+                        if (a.type != p.type || a.mode != p.mode || strcmp(a.name,p.name)) break;
+                    }
+                    if (k == s->arity) continue;
+                }
+            }
+        }
+        char msg[384];
+        snprintf(msg, sizeof msg, "missing or incompatible native provider %s@%s.%s",
+                 e.module->name, e.module->version, e.name);
+        reject(b, msg);
+    }
 }
