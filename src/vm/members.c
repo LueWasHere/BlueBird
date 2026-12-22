@@ -106,6 +106,9 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
                 (Scalar){.type=STRING,.length=5,.text=(const unsigned char *)"Error"} :
                 bb_constant(b, b->named[receiver.type-256].name);
         if (c.length == 7 && !memcmp(s, "message", 7)) {
+            // A new error built from .message starts its own trace.
+            if (receiver.object && receiver.object->trace_depth)
+                receiver = receiver.object->items[0];
             receiver.type = STRING;
             return receiver;
         }

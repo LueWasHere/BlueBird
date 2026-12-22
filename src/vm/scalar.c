@@ -199,12 +199,29 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     Block *mark = b->blocks;
     char *text = allocate(b, (size_t)value.length + 1, 1);
     memcpy(text, value.text, value.length);
-    // Select the signed parser after skipping the same whitespace as strtoull.
-    // Otherwise a leading space lets strtoull wrap a negative integer.
+    // Validate the complete decimal grammar before choosing a libc converter.
+    // In particular, an 'e' inside a hex number must never select strtod.
     const char *start = text + strspn(text, " \t\n\r\f\v");
+    const char *p = start + (*start == '+' || *start == '-');
+    size_t digits = strspn(p, "0123456789");
+    p += digits;
+    bool floating = *p == '.';
+    if (floating) {
+        size_t fraction = strspn(++p, "0123456789");
+        digits += fraction;
+        p += fraction;
+    }
+    if (*p == 'e' || *p == 'E') {
+        floating = true;
+        p++;
+        if (*p == '-' || *p == '+') p++;
+        size_t exponent = strspn(p, "0123456789");
+        if (!exponent) reject(b, "invalid numeric conversion");
+        p += exponent;
+    }
+    if (!digits || p != text + value.length) reject(b, "invalid numeric conversion");
     char *end;
     Scalar result;
-    bool floating = strpbrk(start, ".eE") != NULL;
     errno = 0;
     if (floating) {
         result = (Scalar){.type=FLOATING, .real=strtod(start, &end)};

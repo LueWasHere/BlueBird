@@ -24,8 +24,12 @@ of short-lived strings while retaining an escaped cell.
 panic details in both debug and stripped modes. The corpus includes all `.bb` files under
 `tests/` and `bluebird/examples/`, including negative cases. Compilation
 errors must agree with direct execution. For every successful build, both
-runners execute debug and stripped images after the source copy is deleted.
-They must match direct stdout, exit status and runtime error text. Direct
+runners execute default and release images, each with and without
+`--strip`, after the source copy is deleted.
+They must match direct stdout, exit status, runtime error text and frame
+names. Additional cases cover delayed rethrows under forced collection,
+all 4,096 frames at the recursion limit, source embedding, omitted maps,
+path normalization, incompatible flags and compile-only checks. Direct
 diagnostics include source excerpts. Debug images use byte columns, while
 stripped images omit source locations. The README Fibonacci functions run
 at input 93.

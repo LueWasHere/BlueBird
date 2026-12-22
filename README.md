@@ -98,6 +98,10 @@ The example prints `ok`. To run your own program, replace the example
 path with the path to your `.bb` file. If you already have a checkout,
 start with `make` in the project root.
 
+Use `./build/bluebird check main.bb` to compile and verify without running
+the program or writing an image. `./build/bluebird run main.bb` is the
+explicit form of direct execution.
+
 ### Compile a portable program
 
 ```sh
@@ -111,6 +115,21 @@ The standalone runner needs only the compiled file. You can also run
 sibling `.bbc` file. Debug locations and local names are included by
 default. Add `--strip` to omit them. The compiler verifies the image
 before replacing the destination.
+
+| Build option | Effect |
+|---|---|
+| `--release` | Encode small integer literals directly in instructions. Debug data stays enabled by default. |
+| `--no-source-map` | Keep local symbols while omitting paths and source locations. |
+| `--strip` | Omit the debug section and debug-only constants. |
+| `--embed-source` | Include the full source text, including comments, in the image. |
+| `--absolute-paths` | Record the absolute source path instead of a project-relative path. |
+
+Choose at most one of `--strip` and `--no-source-map`. Both conflict
+with embedding source or recording absolute paths. Use `--release` with
+any valid combination.
+
+Runtime errors include a call trace. Each frame identifies the function
+and bytecode program counter. Source locations appear when available.
 
 ### Inspect and disassemble bytecode
 
@@ -199,8 +218,9 @@ See the [build and test instructions](docs/architecture/) and [current language 
 ## Verified platforms
 
 BBVM 0.1 has been tested on **Linux x86-64 and ARM64 (Raspberry Pi 5)**.
-The ARM64 compiler reproduced all 346 debug and stripped images from the
-x86-64 verification run byte for byte. Both runners executed the transferred
+The ARM64 compiler reproduced all 696 images from the x86-64 verification
+run byte for byte across default and release builds, each with and without
+debug data. Both runners executed the transferred
 images with matching output, exit status and diagnostics across architectures.
 See [cross-architecture verification](tests/bytecode/#cross-architecture-verification)
 to repeat the comparison.
@@ -269,6 +289,9 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Compare runtime errors across source, debug and stripped execution. Check expression locations for failed casts.
 - [x] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [x] Automate clean builds, conformance tests and sanitizer runs for the C VM.
+- [x] Preserve original throw locations through catch and rethrow, with function names and PCs in stripped builds.
+- [x] Separate release optimization from source mapping, source embedding and symbol stripping.
+- [x] Check decimal string conversions consistently across all four build profiles.
 - [ ] Complete the final Phase 3 audit before promoting `dev` to `master`.
 
 ### 4. Modules, libraries and tooling — planned

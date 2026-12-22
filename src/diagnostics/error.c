@@ -46,7 +46,7 @@ static int render(const char *p, const char *end, int print) {
     return cells;
 }
 
-_Noreturn void fail(int offset, const char *format, ...) {
+static void report(int offset, const char *format, va_list args) {
     const char *begin = source, *end = NULL;
     int column = 1, line = 1;
     if (source && offset >= 0 && (size_t)offset <= strlen(source)) {
@@ -62,15 +62,26 @@ _Noreturn void fail(int offset, const char *format, ...) {
         fprintf(stderr, "%s:%d:%d: ", path, line, column);
     }
     fputs("error: ", stderr);
-    va_list args;
-    va_start(args, format);
     vfprintf(stderr, format, args);
-    va_end(args);
     fputc('\n', stderr);
     if (end) {
         fprintf(stderr, "%5d | ", line);
         render(begin, end, 1);
         fprintf(stderr, "\n      | %*s^\n", column - 1, "");
     }
+}
+
+void diagnostic_error(int offset, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report(offset, format, args);
+    va_end(args);
+}
+
+_Noreturn void fail(int offset, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report(offset, format, args);
+    va_end(args);
     exit(1);
 }

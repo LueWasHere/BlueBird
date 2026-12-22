@@ -20,7 +20,7 @@ void bb_print(BBImage *b, Scalar value);
 typedef struct HeapObject {
     struct HeapObject *next, *gray;
     size_t bytes;
-    Id count;
+    Id count, trace_depth;
     Binding binding;
     bool marked;
     Scalar items[];

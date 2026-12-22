@@ -9,18 +9,61 @@ static Id debug_word(const unsigned char *p) {
     return p[0] | (Id)p[1]<<8 | (Id)p[2]<<16 | (Id)p[3]<<24;
 }
 
-/* Only consult a fully verified DEBUG table. Locations are sorted by
-   function and relative PC, so the last matching entry owns the fault. */
-static void describe_location(BBImage *b) {
-    if (!b->verified || !b->sections[8].pos || b->current == ABSENT || !b->capacity) return;
+// Locations are ordered by function, then instruction. Find the last row
+// at or before this PC, without scanning the whole table for each caller.
+static const unsigned char *mapping(const BBImage *b, Id fn, Id pc, Constant *path) {
+    if (!b->verified || !b->sections[8].pos) return NULL;
     const unsigned char *files = b->bytes + b->sections[8].pos;
     const unsigned char *locations = files + 4 + 8*debug_word(files);
-    size_t pc = b->offset - b->sections[6].pos - b->fn[b->current].start;
-    const unsigned char *best = NULL;
-    for (Id i = 0; i < debug_word(locations); i++) {
-        const unsigned char *row = locations + 4 + i*20;
-        if (debug_word(row) == b->current && debug_word(row+4) <= pc) best = row;
+    Id lo = 0, hi = debug_word(locations);
+    while (lo < hi) {
+        Id mid = lo + (hi-lo)/2;
+        const unsigned char *row = locations + 4 + mid*20;
+        Id id = debug_word(row);
+        if (id < fn || (id == fn && debug_word(row+4) <= pc)) lo = mid+1;
+        else hi = mid;
     }
+    if (!lo) return NULL;
+    const unsigned char *best = locations + 4 + (lo-1)*20;
+    if (debug_word(best) != fn) return NULL;
+    *path = b->pool[debug_word(files + 4 + 8*debug_word(best+8))];
+    return best;
+}
+
+static void trace_name(const BBImage *b, Constant name) {
+    for (Id i = 0; i < name.length; i++) {
+        unsigned char c = b->bytes[name.start+i];
+        if (c < 32 || c == 127) fprintf(stderr, "\\x%02x", c);
+        else fputc(c, stderr);
+    }
+}
+
+void bb_print_trace(const BBImage *b) {
+    for (Id i = b->trace_depth; i; i--) {
+        TraceSite site = b->trace[i-1];
+        Function *fn = &b->fn[site.fn];
+        fputs("  at ", stderr);
+        if (fn->owner != ABSENT) {
+            trace_name(b, b->pool[b->named[b->class[fn->owner].type-256].name]);
+            fputc('.', stderr);
+        }
+        trace_name(b, b->pool[fn->name]);
+        fputs(" (", stderr);
+        Constant path;
+        const unsigned char *row = mapping(b, site.fn, site.pc, &path);
+        if (row) {
+            trace_name(b, path);
+            fprintf(stderr, ":%u:%u, ", debug_word(row+12), debug_word(row+16));
+        }
+        fprintf(stderr, "pc %u)\n", site.pc);
+    }
+}
+
+static void describe_location(BBImage *b) {
+    if (!b->verified || b->current == ABSENT || !b->capacity) return;
+    Id pc = b->offset - b->sections[6].pos - b->fn[b->current].start;
+    Constant path;
+    const unsigned char *best = mapping(b, b->current, pc, &path);
     if (!best) return;
     if (b->source) {
         Id line = debug_word(best+12), col = debug_word(best+16);
@@ -30,7 +73,6 @@ static void describe_location(BBImage *b) {
             b->source->offset = (int)(p-b->source->source) + (int)col - 1;
         return;
     }
-    Constant path = b->pool[debug_word(files + 4 + 8*debug_word(best+8))];
     size_t used = strlen(b->error);
     snprintf(b->error+used, b->capacity-used, " [%.*s:%u:%u]", (int)path.length,
              (const char *)b->bytes+path.start, (unsigned)debug_word(best+12),

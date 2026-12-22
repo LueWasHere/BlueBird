@@ -34,8 +34,18 @@ before evaluating expressions left to right. The compiler assigns function
 IDs before emission, patches function-relative byte offsets and writes
 little-endian sections. It verifies a temporary file in the output directory
 before renaming it over the destination. Default debug data contains the
-source basename, statement and expression locations, and local symbols. The source text
-is never embedded. Stripped images retain the names required by dispatch.
+project-relative path, statement and expression locations, and local symbols.
+Source embedding requires `--embed-source`. Stripped images retain the
+names required by dispatch. `--release` uses signed 32-bit immediate
+operands for eligible integer literals independently of debug options.
+
+The VM records each active function and call site in a bounded array.
+On the first catch it stores a copy of the original trace with the managed
+error and retains the message through a traced slot. Rethrowing that
+error restores its original sites even after the earlier frames exit.
+Constructing a new error from its message starts a fresh trace. The
+diagnostic renderer looks up each PC in the verified location table and
+prints names and PCs even when the table is absent.
 
 For dynamic `+`, the compiler emits ADD_DYNAMIC and evaluates each
 operand once. The VM chooses numeric addition or text concatenation

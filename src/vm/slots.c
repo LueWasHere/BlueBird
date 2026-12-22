@@ -3,8 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_DEPTH = 4096 };
-
 
 static void location(BBImage *b, Id fn, Id pc) {
     b->current = fn;
@@ -78,6 +76,16 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
             if (h->fn != frame->fn || frame->site < h->start || frame->site >= h->end)
                 continue;
             if (h->type != 18 && h->type != error.type) continue;
+            // A caught error can outlive the current call chain. Keep its
+            // original message rooted and snapshot the sites only once.
+            if (!error.object || !error.object->trace_depth) {
+                size_t bytes = b->trace_depth * sizeof(TraceSite);
+                HeapObject *saved = bb_object(b, 1, bytes);
+                saved->items[0] = error;
+                saved->trace_depth = b->trace_depth;
+                memcpy(saved->items+1, b->trace, bytes);
+                error.object = saved;
+            }
             assign(b, frame, h->dest, error);
             frame->pending = (Scalar){0};
             frame->stage = 0;
@@ -87,6 +95,13 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
         Id effect = b->fn[frame->fn].effect;
         if (effect && effect != 18 && effect != error.type) reject(b, "undeclared error type");
         frame = pop(b, frame);
+    }
+    if (error.object && error.object->trace_depth) {
+        b->trace_depth = error.object->trace_depth;
+        memcpy(b->trace, error.object->items+1, b->trace_depth * sizeof(TraceSite));
+        TraceSite site = b->trace[b->trace_depth-1];
+        origin = site.fn;
+        pc = site.pc;
     }
     location(b, origin, pc);
     report(b, "uncaught throw", error);
@@ -159,6 +174,8 @@ static void run_frames(BBImage *b) {
         Function *f = &b->fn[frame->fn];
         size_t start = b->sections[6].pos + f->start;
         frame->site = frame->pc;
+        b->trace_depth = frame->depth;
+        b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site};
         location(b, frame->fn, frame->site);
         Reader r = {start + frame->pc, start + f->length};
         Id op = read_le(b, &r, 1);
@@ -294,10 +311,12 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     Block *mark = b->blocks;
     b->error = error;
     b->capacity = capacity;
+    b->trace_depth = 0;
     bool success;
     if (setjmp(b->failure)) success = false;
     else {
         run_frames(b);
+        b->trace_depth = 0;
         success = true;
     }
     bb_collect(b, NULL, NULL);

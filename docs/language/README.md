@@ -20,6 +20,12 @@ All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06
   rounds on binding. Integer and floating arithmetic require explicit
   conversions between families, e.g. `float64(4) / 2.0`. Converting a
   float to an integer truncates toward zero. A char is a one-byte string.
+  Numeric string casts accept leading ASCII whitespace, an optional sign,
+  and decimal digits with an optional decimal point and exponent. At least
+  one digit is required before the exponent. An exponent begins with
+  `e` or `E`, optionally followed by a sign, then one or more digits.
+  For example, `.25`, `1.` and `-1.2e3` are valid. Base prefixes,
+  separators, trailing whitespace and nonfinite values are rejected.
   See [numeric examples](../../tests/integration/numbers.bb).
 - Assignment copies the current value. Use r = ref x to alias a binding,
   print(r) to read it and @r = 3 to write through it. Plain r = 3

@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
@@ -16,7 +16,8 @@ enum { LIMIT = 4096, MAX_FILE = 16 << 20 };
 typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
-static int stripped, direct;
+static BuildOptions options;
+static bool direct;
 static Buffer declarations;
 static const char *source_text;
 
@@ -49,13 +50,19 @@ static Id text(const char *name) {
     return pool.count++;
 }
 
-static Id literal(Token *t) {
+static Id literal(Token *t, Id *mode) {
+    *mode = 2;
     if (t->kind == STRING) return text(t->text);
     if (t->kind == NAME) {
         number(&pool, 1, 1);
         number(&pool, !strcmp(t->text, "true"), 1);
     } else {
         Number v = numeric_literal(t->text, t->offset);
+        // Mode 3 sign-extends an immediate without reading a pool entry.
+        if (options.release && v.type == INT && v.number >= INT32_MIN && v.number <= INT32_MAX) {
+            *mode = 3;
+            return (Id)v.number;
+        }
         uint64_t bits;
         if (v.type == REAL) memcpy(&bits, &v.real, sizeof bits);
         else bits = v.type == U64 ? v.wide : (uint64_t)v.number;
@@ -118,7 +125,7 @@ static Id temps(Id count) {
 }
 
 static void line(Token *t) {
-    if (stripped || fn.last_location == pc()) return;
+    if (options.strip || options.no_map || fn.last_location == pc()) return;
     fn.last_location = pc();
     int col = 1;
     while (col <= t->offset && source_text[t->offset-col] != '\n') col++;
@@ -144,7 +151,7 @@ static Id jump(Id opcode, Id cond) {
 static void declare(Node *n) {
     Id t = n->form == CATCH ? 0 : annotation(n->type);
     Id i = slot(n);
-    fn.locals[i] = (Local){t, n->immutable, stripped ? 0 : text(n->token->text)+1, pc()};
+    fn.locals[i] = (Local){t, n->immutable, options.strip ? 0 : text(n->token->text)+1, pc()};
     if (n->shared) {
         n->entry = globals.count++;
         word(&globals, text(n->token->text));
@@ -220,7 +227,10 @@ static void expression(Node *n, Id d) {
     Id saved = fn.top, x, y, base, count;
     Token *t = n->token;
     switch (n->form) {
-    case LITERAL: move(d, literal(t), 2); break;
+    case LITERAL:
+        x = literal(t, &y);
+        move(d, x, y);
+        break;
     case READ:
         if (n->global) move(d, n->binding->entry, 1);
         else move(d, slot(n), 0);
@@ -525,7 +535,7 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     temps(slots + (flags & 1));
     for (Node *a = n ? n->args : NULL; a; a = a->next) declare(a);
     if (flags & 1)
-        fn.locals[fn.receiver] = (Local){descriptor(owner->name), 0, stripped ? 0 : text("this")+1, 0};
+        fn.locals[fn.receiver] = (Local){descriptor(owner->name), 0, options.strip ? 0 : text("this")+1, 0};
     if (defaults) {
         for (Node *m = n->body; m; m = m->next) {
             if (m->form != ASSIGN) continue;
@@ -537,6 +547,7 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     } else statements(root, NULL);
     if (main_fn) {
         if (main_fn->args) fail(main_fn->token->offset, "automatic main takes no arguments");
+        line(main_fn->token);
         op(0x50, 0); arg(ABSENT); arg(main_fn->entry); window(0, 0);
     }
     // Every branch to the function end targets a real instruction.
@@ -588,6 +599,28 @@ static void emit_class(Node *n) {
     }
 }
 
+// The invocation directory is the project root for single-file builds.
+// Never expose directories outside it unless explicitly requested.
+static void debug_file(const char *path) {
+    char *file = realpath(path, NULL);
+    char *root = realpath(".", NULL);
+    const char *name = file ? file : path;
+    if (options.absolute && !file) fail(-1, "cannot resolve source path");
+    if (!options.absolute) {
+        size_t n = root ? strlen(root) : 0;
+        if (file && n && !strncmp(file, root, n) && (n == 1 || file[n] == '/'))
+            name = file + n + (n != 1);
+        else {
+            const char *slash = strrchr(path, '/');
+            name = slash ? slash+1 : path;
+        }
+    }
+    word(&debug, text(name));
+    free(root);
+    free(file);
+    word(&debug, options.embed ? text(source_text) : ABSENT);
+}
+
 static void generate(Node *root, int slots, const char *path) {
     for (int i = 0; i < 7; i++) if (sections[i] != &code) word(sections[i], 0);
     Node *main_fn = NULL;
@@ -608,9 +641,9 @@ static void generate(Node *root, int slots, const char *path) {
         if (n->form == FUNCTION) function(n, n->body, n->slot_count, NULL);
         if (n->form == CLASS) emit_class(n);
     }
-    if (!stripped) {
-        const char *file = strrchr(path, '/');
-        word(&debug, 1); word(&debug, text(file ? file+1 : path)); word(&debug, ABSENT);
+    if (!options.strip) {
+        word(&debug, !options.no_map);
+        if (!options.no_map) debug_file(path);
         word(&debug, locations.count);
         append(&debug, locations.bytes.data, locations.size);
         word(&debug, symbols.count);
@@ -622,7 +655,7 @@ static void generate(Node *root, int slots, const char *path) {
 
 static int write_image(const char *path, const char *output) {
     static Section header;
-    Id count = stripped ? 7 : 8;
+    Id count = options.strip ? 7 : 8;
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
     number(&header, 0, 2); number(&header, 1, 2);
@@ -649,6 +682,7 @@ static int write_image(const char *path, const char *output) {
         char error[512];
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
         if (!image) fail(0, "%s", error);
+        if (options.check) { bb_free(image); return 0; }
         BBSource context = {.source=source_text};
         bool ok = bb_execute_source(image, &context, error, sizeof error);
         int where = context.offset;
@@ -663,9 +697,12 @@ static int write_image(const char *path, const char *output) {
                 if (at) where = at->token->offset;
             }
         }
+        if (!ok) {
+            diagnostic_error(where, "%s", error);
+            bb_print_trace(image);
+        }
         bb_free(image);
-        if (!ok) fail(where, "%s", error);
-        return 0;
+        return !ok;
     }
     OutputFile file;
     if (!open_output(&file, path, output)) return 1;
@@ -687,10 +724,10 @@ static int write_image(const char *path, const char *output) {
 }
 
 int build_image(Node *root, int slots, const char *source, const char *path,
-                const char *output, int strip) {
-    direct = !output;
+                const char *output, BuildOptions opts) {
+    options = opts;
+    direct = !output && !opts.check;
     source_text = source;
-    stripped = strip;
     generate(root, slots, path);
     return write_image(path, output);
 }

@@ -16,20 +16,34 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false);
-    int build = argc >= 3 && !strcmp(argv[1], "build"), strip = 0;
-    const char *path = build ? argv[2] : argv[1], *output = NULL;
-    if ((!build && argc != 2) || !strcmp(argv[1], "--help")) {
-        fprintf(stderr, "Usage: bluebird FILE.bb | FILE.bbc\n       bluebird verify FILE.bbc\n"
-                        "       bluebird inspect FILE.bbc\n       bluebird disasm FILE.bbc [-o FILE.bba]\n"
-                        "       bluebird build FILE.bb [--strip] [-o FILE.bbc]\n");
+    const char *command = argc > 1 ? argv[1] : "";
+    bool build = !strcmp(command, "build");
+    BuildOptions options = {.check = !strcmp(command, "check")};
+    bool explicit = build || options.check || !strcmp(command, "run");
+    if (!strcmp(command, "--help") || (build ? argc < 3 : argc != (explicit ? 3 : 2))) {
+        fprintf(stderr, "Usage: bluebird [run] FILE.bb | FILE.bbc\n       bluebird check FILE.bb\n"
+                        "       bluebird verify FILE.bbc\n       bluebird inspect FILE.bbc\n"
+                        "       bluebird disasm FILE.bbc [-o FILE.bba]\n"
+                        "       bluebird build FILE.bb [-o FILE.bbc] [--release]\n"
+                        "           [--strip | --no-source-map | [--embed-source] [--absolute-paths]]\n");
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;
     }
+    const char *path = argv[explicit ? 2 : 1], *output = NULL;
     const char *ext = strrchr(path, '.');
     if (build) {
         for (int i = 3; i < argc; i++) {
-            if (!strcmp(argv[i], "--strip")) strip = 1;
+            if (!strcmp(argv[i], "--strip")) options.strip = true;
+            else if (!strcmp(argv[i], "--no-source-map")) options.no_map = true;
+            else if (!strcmp(argv[i], "--embed-source")) options.embed = true;
+            else if (!strcmp(argv[i], "--absolute-paths")) options.absolute = true;
+            else if (!strcmp(argv[i], "--release")) options.release = true;
             else if (!strcmp(argv[i], "-o") && i+1 < argc && !output) output = argv[++i];
             else { fprintf(stderr, "Invalid build option: %s\n", argv[i]); return 2; }
+        }
+        if ((options.strip && options.no_map) ||
+            ((options.strip || options.no_map) && (options.embed || options.absolute))) {
+            fputs("Conflicting debug options\n", stderr);
+            return 2;
         }
         if (!output) {
             static Buffer name;
@@ -37,7 +51,7 @@ int main(int argc, char **argv) {
             sprintf(dest, "%s%s", path, ext && !strcmp(ext, ".bb") ? "c" : ".bbc");
             output = dest;
         }
-    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, true);
+    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check);
     FILE *file = fopen(path, "rb");
     if (!file) {
         perror(path);
@@ -61,5 +75,5 @@ int main(int argc, char **argv) {
     diagnostic_source(path, source);
     Node *root = parse(lex(source));
     int slots = resolve(root);
-    return build_image(root, slots, source, path, output, strip);
+    return build_image(root, slots, source, path, output, options);
 }

@@ -20,6 +20,7 @@ typedef struct {
     uint32_t function, parameter;
 } BBSource;
 bool bb_execute_source(BBImage *image, BBSource *context, char *error, size_t capacity);
+void bb_print_trace(const BBImage *image);
 void bb_free(BBImage *image);
 bool bb_execute(BBImage *image, char *error, size_t capacity);
 int bb_file(const char *path, bool execute);

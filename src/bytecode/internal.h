@@ -6,7 +6,7 @@
 
 #define ABSENT UINT32_MAX
 #define NONE (UINT32_MAX - 1)
-enum { MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096 };
+enum { MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096, MAX_DEPTH = 4096 };
 
 typedef uint32_t Id;
 typedef struct { size_t pos, end; } Reader;
@@ -25,6 +25,8 @@ typedef struct {
 typedef struct { Id tag, start, length; } Constant;
 typedef struct Block Block;
 
+typedef struct { Id fn, pc; } TraceSite;
+
 struct BBImage {
     unsigned char *bytes;
     Reader sections[9];
@@ -42,6 +44,9 @@ struct BBImage {
     bool stress, trace_gc;
     size_t allocated, offset, budget;
     Id current;
+    // Survives frame unwinding, including allocation failures at the depth limit.
+    TraceSite trace[MAX_DEPTH];
+    Id trace_depth;
     bool verified;
     BBSource *source;
     char *error;

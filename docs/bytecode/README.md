@@ -298,7 +298,9 @@ the original error into the destination and branch to target. Rethrow
 preserves identity and type. GET exposes `type` and `message` as strings.
 Without a match check the escaping effect, unwind and repeat at the
 caller’s call instruction. Effect violations are fatal. Report uncaught
-errors with the original trace. PANIC and VM faults bypass all handlers.
+errors with the original trace, innermost frame first. Preserve the
+original sites when the same caught error is thrown again. PANIC and
+VM faults bypass all handlers and report the current call chain.
 
 ## Verification and diagnostics
 
@@ -337,10 +339,16 @@ as for handlers. Disallow overlapping ranges for the same slot.
 Without mappings report function name and PC for each frame.
 
 Emit debug mappings and symbols by default with project-relative paths.
-Absolute paths and embedded source require opt-in. `--embed-source` includes
+The single-file compiler uses its working directory as the project root.
+Resolve input paths before removing this prefix. For files outside the
+root, use the input basename. `--absolute-paths` stores the resolved
+absolute path. Absolute paths and embedded source require opt-in. `--embed-source` includes
 source, `--no-source-map` omits locations and files, `--strip` removes
-DEBUG and debug-only constants. Reject conflicting options. `--release`
-controls optimization independently. Repeated builds with the same
+DEBUG and debug-only constants. Reject `--strip` with `--no-source-map`
+and either of these with `--embed-source` or `--absolute-paths`.
+`--release` controls optimization independently. The C compiler lowers
+signed integer literals that fit i32 to mode 3 operands, avoiding a
+separate pool entry. Repeated builds with the same
 inputs, compiler and options must be byte-identical. Exclude timestamps,
 host addresses and unordered traversal effects.
 
@@ -400,11 +408,11 @@ Assembly input and exact binary reconstruction remain future work.
 ## Tooling and conformance plan
 
 The C toolchain supports direct execution, build, verification and both
-image runners, inspection and disassembly. The explicit run and check
-subcommands remain planned.
+image runners, inspection and disassembly.
 
 - `bluebird main.bb` and `bluebird run main.bb` compile and run in memory.
-  `bluebird check main.bb` checks source without executing it.
+  `bluebird check main.bb` compiles and verifies source in memory without
+  running it. `run` and `check` also accept saved `.bbc` images.
 - `bluebird build main.bb -o main.bbc` writes a portable image.
   `bluebird main.bbc` and standalone `bbvm main.bbc` use the same C
   loader, verifier and runtime. The standalone runner needs no compiler.
