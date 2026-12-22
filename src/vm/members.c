@@ -125,7 +125,7 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
     if (value) {
         if (receiver.readonly) reject(b, "immutable instance");
         if (field->type && (binding.flags & 1)) reject(b, "immutable field");
-        bb_store(b, field, binding, *value);
+        bb_store_fast(b, field, binding, *value);
     }
     if (!field->type) reject(b, "uninitialized field");
     Scalar result = *field;

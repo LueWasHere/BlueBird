@@ -48,8 +48,8 @@ void bb_cache_constants(BBImage *b) {
 }
 
 Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
-    if (bb_subclass(b, v.type, t)) return v;
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
+    if (v.type >= 256 && t >= 256 && bb_subclass(b, v.type, t)) return v;
     if (t == 14 && v.type == STRING && v.length == 1) return v;
     if (t >= 2 && t <= 5 && v.type == SIGNED) {
         int64_t max = INT64_MAX >> (64 - (8 << (t-2)));

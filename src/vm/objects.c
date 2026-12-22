@@ -104,7 +104,9 @@ void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
         slot = slot->object->items;
     }
     if (value.type == ALIAS && binding.type) reject(b, "typed reference");
-    *slot = bb_copy(b, bb_constrain(b, binding.type, value));
+    Scalar v = bb_constrain(b, binding.type, value);
+    if (v.type >= 256) v = bb_copy(b, v);
+    *slot = v;
 }
 
 static bool equal(Scalar a, Scalar d) {
@@ -132,7 +134,8 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
             Scalar item = bb_read(args[i]);
             if (v.type == DICT && !(i % 2) && position(b, v, item) != i)
                 reject(b, "duplicate key");
-            v.object->items[i] = bb_copy(b, item);
+            if (item.type >= 256) item = bb_copy(b, item);
+            v.object->items[i] = item;
             v.length++;
         }
         return v;
@@ -164,7 +167,9 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
     HeapObject *o = bb_object(b, size, 0);
     memcpy(o->items, x.object->items, x.length * sizeof(Scalar));
     if (at == x.length && x.type == DICT) o->items[at++] = y;
-    o->items[at] = bb_copy(b, op == 0x74 ? y : z);
+    Scalar item = op == 0x74 ? y : z;
+    if (item.type >= 256) item = bb_copy(b, item);
+    o->items[at] = item;
     return (Scalar){.type=x.type, .length=size, .object=o};
 }
 

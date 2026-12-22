@@ -42,6 +42,18 @@ Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);
 Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding);
 void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value);
+/* Fast path for the common untyped/same-type primitive store. Anything that
+   might convert, clone, reject, or update a boxed binding takes bb_store. */
+static inline void bb_store_fast(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
+    if (slot->type == BOX || value.type >= 256 ||
+        (binding.type && value.type == ALIAS) ||
+        (binding.type && binding.type != value.type) ||
+        (slot->type && (binding.flags & 1))) {
+        bb_store(b, slot, binding, value);
+        return;
+    }
+    *slot = value;
+}
 Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z);
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y);
 Scalar bb_format(BBImage *b, Scalar value);

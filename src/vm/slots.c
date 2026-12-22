@@ -41,7 +41,7 @@ static Frame *pop(BBImage *b, Frame *frame) {
 static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
     if (dest == ABSENT) return;
     if (!value.type) reject(b, "missing return value");
-    bb_store(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
+    bb_store_fast(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
 }
 
 static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x) {
@@ -218,7 +218,7 @@ static void run_frames(BBImage *b) {
         }
         case 0x10: frame->slots[d] = (Scalar){0}; break;
         case 0x11: assign(b, frame, d, x); break;
-        case 0x12: bb_store(b, globals + d, b->global[d], x); break;
+        case 0x12: bb_store_fast(b, globals + d, b->global[d], x); break;
         case 0x13:
             if (globals[d].type) reject(b, "global already initialized");
             bb_ref(b, slot, binding);
@@ -228,12 +228,14 @@ static void run_frames(BBImage *b) {
             frame->ip = in->jump;
             frame->pc = f->ins[in->jump].pc;
             break;
-        case 0x41: case 0x42:
-            if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) {
+        case 0x41: case 0x42: {
+            Scalar cond = x.type == BOOLEAN ? x : bb_constrain(b, BOOLEAN, x);
+            if (cond.i == (op == 0x41)) {
                 frame->ip = in->jump;
                 frame->pc = f->ins[in->jump].pc;
             }
             break;
+        }
         case 0x50: frame = push(b, frame, fields[1], d, fields[2]); break;
         case 0x51: case 0x65: {
             if (op == 0x65) {
@@ -285,15 +287,15 @@ static void run_frames(BBImage *b) {
             }
             if (target.readonly) reject(b, "immutable binding");
             Scalar value = bb_collection(b, op, NULL, 0, target, x, y);
-            if (link.type == ALIAS) bb_store(b, link.object->items, link.object->binding, value);
-            else bb_store(b, slot, binding, value);
+            if (link.type == ALIAS) bb_store_fast(b, link.object->items, link.object->binding, value);
+            else bb_store_fast(b, slot, binding, value);
             break;
         }
         case 0x80: case 0x82: assign(b, frame, d, bb_ref(b, slot, binding)); break;
         case 0x81:
             if (link.type != ALIAS) reject(b, "expected reference");
             if (target.readonly) reject(b, "immutable binding");
-            bb_store(b, link.object->items, link.object->binding, x);
+            bb_store_fast(b, link.object->items, link.object->binding, x);
             break;
         case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
         case 0xa1: assign(b, frame, d, bb_format(b, x)); break;

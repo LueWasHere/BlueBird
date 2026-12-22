@@ -71,3 +71,36 @@ The benchmark suite was not modified and workloads were not changed.
     - sieve 5000: 189.28 -> 187.06 / 185.56 -> 182.97 (~1% faster; dominated by collection/GC work, targeted next)
   - Peak RSS effects were small: median +2 KB, min -132 KB, max +188 KB.
 - Rejected/not-taken alternatives: caching only opcode/layout pointers per PC was considered, but would still require scanning layouts, extracting modes, and resolving branch targets each execution. Caching the full decoded form gives larger gains with modest metadata memory and keeps verification as the single validation point.
+
+## Optimization 2: Scalar store and constraint fast paths
+
+- Goal: reduce per-instruction helper overhead in the dispatch loop.
+- Observation: the optimized profile showed millions of calls to `bb_subclass`, `bb_constrain`, `bb_copy`, and `bb_store` even for plain same-type scalar assignments. Every `MOV`/store paid for `bb_subclass` checks and a `bb_copy` call although primitive/non-instance values are never cloned, and branch instructions constrained already-boolean values.
+- Changes:
+  - `src/vm/scalar.c`: check `!type`, exact type, and error-base cases before `bb_subclass`, and only attempt `bb_subclass` when both types are in the instance namespace.
+  - `src/vm/slots.h`, `src/vm/slots.c`, `src/vm/members.c`: add an inline `bb_store_fast` path for the common case where the destination is not boxed, the value is not an instance/error type, no type conversion is needed, and the binding is not immutable. All conversion, cloning, boxing, equality/error, and immutable-binding cases still go through canonical `bb_store`.
+  - `src/vm/objects.c`: only call `bb_copy` for values with type >= 256 (the only possible instance/error namespace); values below 256 are never cloned by `bb_copy`.
+  - `src/vm/slots.c`: skip `bb_constrain` for conditional branches whose operand is already boolean.
+- Correctness:
+  - `make test`: passed (128 output checks, 150 expected errors, 0 failures; bytecode conformance compile and VM modes, unit tests, phase-2 passed).
+  - `make sanitize`: passed under ASan + UBSan (expected sanitizer-only phase-2 skip).
+  - Validated bit-for-byte store semantics for boxing, aliases, immutable bindings, typed conversions, instances, and errors through the canonical slow path; full conformance suite passes.
+- Rejected experiment: inlining the `bb_read` unbox loop directly into `source()` / the dispatch loop was benchmarked and consistently regressed several workloads (e.g. int_arith 500000 331 -> 426 ms, call_overhead 245 -> 299 ms, array_ops 195 -> 244 ms in A/B tests). Keeping the existing out-of-line `bb_read` call produced much better generated code, so that experiment was reverted and is not part of the committed change.
+- Benchmark artifacts:
+  - `benchmarks/optimization/faststore-linux-x86_64.json`
+  - `benchmarks/optimization/faststore-linux-x86_64.md`
+  - `benchmarks/optimization/faststore-linux-x86_64_summary.csv` and per-workload CSV files
+- Results:
+  - Versus Optimization 1 (`decode`): all 60 non-startup cells improved, median 17.3% faster, mean 17.2%, range 1.6% to 28.8% faster; geometric-mean speedup 21.1%.
+  - Versus baseline: median 44.8% faster, mean 41.8%, range 3.0% to 56.9%; geometric-mean speedup 74.1% across all 60 timed cells.
+  - Representative medians (BlueBird source / BBVM, ms; decode -> faststore):
+    - int_arith 500000: 343.21 -> 283.57 / 366.62 -> 287.11 (~17% / ~22% faster)
+    - float_arith 200000: 172.53 -> 143.36 / 175.83 -> 146.34 (~17% / ~17% faster)
+    - rec_fib 26: 147.22 -> 121.58 / 149.00 -> 124.87 (~17% / ~16% faster)
+    - array_ops 800: 209.48 -> 171.71 / 227.03 -> 171.53 (~18% / ~24% faster)
+    - call_overhead 500000: 272.08 -> 214.30 / 281.90 -> 215.70 (~21% / ~24% faster)
+    - gc_pressure 300000: 307.08 -> 250.19 / 312.84 -> 256.99 (~19% / ~18% faster)
+    - nested_loops 600: 170.82 -> 141.29 / 178.73 -> 141.83 (~17% / ~21% faster)
+    - slot_pressure 100000: 259.06 -> 207.91 / 267.73 -> 213.30 (~20% / ~20% faster)
+    - sieve 5000: 187.06 -> 175.72 / 182.97 -> 180.02 (~6% / ~2% faster; collection copying still dominates)
+  - Peak RSS versus decode: median 0 KB, range -160 to +156 KB. Startup remains noise-level (0.413 / 0.354 ms in this run).
