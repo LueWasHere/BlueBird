@@ -402,6 +402,7 @@ static Node *statement(void) {
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");
     n->private_member = priv;
+    n->exported = visible && !priv;
     return n;
 }
 
@@ -424,7 +425,6 @@ static Node *block(int indent, int braces) {
 
 Node *parse(Token *tokens) {
     at = tokens;
-    used = 0;
     Node *root = block(0, 0);
     expect(END);
     return root;

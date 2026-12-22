@@ -66,11 +66,9 @@ static void describe_location(BBImage *b) {
     const unsigned char *best = mapping(b, b->current, pc, &path);
     if (!best) return;
     if (b->source) {
-        Id line = debug_word(best+12), col = debug_word(best+16);
-        const char *p = b->source->source;
-        while (line > 1 && *p) if (*p++ == '\n') line--;
-        if (line == 1 && col <= strlen(p)+1)
-            b->source->offset = (int)(p-b->source->source) + (int)col - 1;
+        b->source->file = debug_word(best+8);
+        b->source->line = debug_word(best+12);
+        b->source->column = debug_word(best+16);
         return;
     }
     size_t used = strlen(b->error);

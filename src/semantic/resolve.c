@@ -1,4 +1,5 @@
 #include <limits.h>
+#include "compiler/modules.h"
 #include "core/storage.h"
 #include "runtime/class.h"
 #include <string.h>
@@ -15,8 +16,9 @@ static int function_count;
 
 static Node *find_function(Token *t) {
     for (int i = 0; i < function_count; i++)
-        if (!strcmp(functions[i]->token->text, t->text)) return functions[i];
-    return NULL;
+        if (functions[i]->token->module == t->module &&
+            !strcmp(functions[i]->token->text, t->text)) return functions[i];
+    return imported_function(t);
 }
 
 static int allocate(int offset) {
@@ -250,14 +252,16 @@ int resolve(Node *root) {
             continue;
         }
         if (n->form == FUNCTION) {
+            select_module(n->token->module);
             const char *name = n->token->text;
             if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(offset, "reserved builtin");
-            if (current || depth != 1 || n->constructor || n->private_member)
+            if (current || depth != 1 || n->constructor)
                 fail(offset, "invalid function declaration");
             functions = reserve(&declarations, (size_t)function_count + 1, sizeof *functions, offset);
             if (find_function(n->token) || find_class(name)) fail(offset, "duplicate function");
             functions[function_count++] = n;
             resolve_function(n);
+            select_module(0);
             continue;
         }
         if (n->form == RETURN) {

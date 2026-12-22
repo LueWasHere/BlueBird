@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "compiler/modules.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
@@ -19,7 +20,7 @@ static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&h
 static BuildOptions options;
 static bool direct;
 static Buffer declarations;
-static const char *source_text;
+
 
 static void append(Section *s, const void *data, size_t n) {
     if (!n) return;
@@ -127,11 +128,12 @@ static Id temps(Id count) {
 static void line(Token *t) {
     if (options.strip || options.no_map || fn.last_location == pc()) return;
     fn.last_location = pc();
+    const char *source_text = module_source(t->module);
     int col = 1;
     while (col <= t->offset && source_text[t->offset-col] != '\n') col++;
     word(&locations, fn.id);
     word(&locations, pc());
-    word(&locations, 0);
+    word(&locations, t->module);
     word(&locations, t->line);
     word(&locations, col);
     locations.count++;
@@ -561,7 +563,15 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     if (n) line(n->token);
     if (result && result != NONE) { op(0x92, 2); arg(text("missing return value")); }
     else op(1, 0);
-    word(&functions, text(!n ? "<entry>" : defaults ? "<defaults>" : n->token->text));
+    const char *name = !n ? "<entry>" : defaults ? "<defaults>" : n->token->text;
+    char qualified[2 * sizeof n->token->text + 5];
+    if (n && n->token->module) {
+        const char *path = module_path(n->token->module);
+        const char *slash = strrchr(path, '/');
+        snprintf(qualified, sizeof qualified, "%s::%s", slash ? slash+1 : path, name);
+        name = qualified;
+    }
+    word(&functions, text(name));
     word(&functions, owner ? class_id(owner) : ABSENT);
     number(&functions, flags, 2);
     number(&functions, fn.arity, 2);
@@ -608,7 +618,8 @@ static void emit_class(Node *n) {
 
 // The invocation directory is the project root for single-file builds.
 // Never expose directories outside it unless explicitly requested.
-static void debug_file(const char *path) {
+static void debug_file(int id) {
+    const char *path = module_path(id);
     char *file = realpath(path, NULL);
     char *root = realpath(".", NULL);
     const char *name = file ? file : path;
@@ -625,17 +636,17 @@ static void debug_file(const char *path) {
     word(&debug, text(name));
     free(root);
     free(file);
-    word(&debug, options.embed ? text(source_text) : ABSENT);
+    word(&debug, options.embed ? text(module_source(id)) : ABSENT);
 }
 
-static void generate(Node *root, int slots, const char *path) {
+static void generate(Node *root, int slots) {
     for (int i = 0; i < 7; i++) if (sections[i] != &code) word(sections[i], 0);
     Node *main_fn = NULL;
     int id = 1;
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION) {
             n->entry = id++;
-            if (!strcmp(n->token->text, "main")) main_fn = n;
+            if (!n->token->module && !strcmp(n->token->text, "main")) main_fn = n;
         } else if (n->form == CLASS) {
             n->entry = id++;
             owners[classes.count++] = n->klass;
@@ -645,12 +656,17 @@ static void generate(Node *root, int slots, const char *path) {
     }
     function(NULL, root, slots, main_fn);
     for (Node *n = root; n; n = n->next) {
-        if (n->form == FUNCTION) function(n, n->body, n->slot_count, NULL);
+        if (n->form == FUNCTION) {
+            select_module(n->token->module);
+            function(n, n->body, n->slot_count, NULL);
+            select_module(0);
+        }
         if (n->form == CLASS) emit_class(n);
     }
     if (!options.strip) {
-        word(&debug, !options.no_map);
-        if (!options.no_map) debug_file(path);
+        int files = options.no_map ? 0 : module_count();
+        word(&debug, files);
+        for (int i = 0; i < files; i++) debug_file(i);
         word(&debug, locations.count);
         append(&debug, locations.bytes.data, locations.size);
         word(&debug, symbols.count);
@@ -690,9 +706,16 @@ static int write_image(const char *path, const char *output) {
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
         if (!image) fail(0, "%s", error);
         if (options.check) { bb_free(image); return 0; }
-        BBSource context = {.source=source_text};
+        BBSource context = {0};
         bool ok = bb_execute_source(image, &context, error, sizeof error);
-        int where = context.offset;
+        int where = 0;
+        if (!ok && context.line) {
+            select_module(context.file);
+            const char *source = module_source(context.file), *p = source;
+            while (context.line > 1 && *p) if (*p++ == '\n') context.line--;
+            if (context.line == 1 && context.column <= strlen(p)+1)
+                where = (int)(p-source) + (int)context.column - 1;
+        }
         if (!ok && context.declaration) {
             Node *function = ((Node **)declarations.data)[context.function];
             if (function) {
@@ -701,7 +724,10 @@ static int write_image(const char *path, const char *output) {
                     at = function->args;
                     for (Id i = 1; at && i < context.parameter; i++) at = at->next;
                 }
-                if (at) where = at->token->offset;
+                if (at) {
+                    select_module(at->token->module);
+                    where = at->token->offset;
+                }
             }
         }
         if (!ok) {
@@ -730,11 +756,10 @@ static int write_image(const char *path, const char *output) {
     return finish_output(&file, 1);
 }
 
-int build_image(Node *root, int slots, const char *source, const char *path,
+int build_image(Node *root, int slots, const char *path,
                 const char *output, BuildOptions opts) {
     options = opts;
     direct = !output && !opts.check;
-    source_text = source;
-    generate(root, slots, path);
+    generate(root, slots);
     return write_image(path, output);
 }
