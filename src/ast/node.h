@@ -12,8 +12,9 @@ struct Node {
     struct Method *method;
     int private_member, constructor;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
+    int slot_count;
     int entry, discard, through_ref, retain_ref;
     int immutable, declaration, slot, limit;
 };
 Node *parse(Token *tokens);
-void resolve(Node *root);
+int resolve(Node *root);

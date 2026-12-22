@@ -1,16 +1,25 @@
+#include "core/storage.h"
 #include "runtime/class.h"
 #include <string.h>
 #include "bytecode/code.h"
 #include "diagnostics/error.h"
 
-static Instruction code[8192];
+static Buffer instructions, parameters;
+static Instruction *code;
 static int pc;
 
 static Instruction *emit(Op op, Node *n) {
-    if (pc == 8192) fail(n ? n->token->offset : code[pc-1].offset, "program too large");
+    code = reserve(&instructions, (size_t)pc + 1, sizeof *code, n ? n->token->offset : -1);
     Instruction *i = &code[pc++];
     *i = (Instruction){.op=op, .offset=n ? n->token->offset : 0, .slot=n ? n->slot : 0};
     return i;
+}
+
+static int placeholder(Op op, Node *n) {
+    // Emitting the body can relocate code, so patch by index.
+    int index = pc;
+    emit(op, n);
+    return index;
 }
 
 static void annotate(Instruction *i, Token *t) {
@@ -23,12 +32,12 @@ static void expr(Node *n) {
     Token *t = n->token;
     if (n->form == CONDITIONAL) {
         expr(n->left);
-        Instruction *branch = emit(BRANCH_FALSE, n);
+        int branch = placeholder(BRANCH_FALSE, n);
         expr(n->right);
-        Instruction *end = emit(JUMP, n);
-        branch->jump = pc;
+        int end = placeholder(JUMP, n);
+        code[branch].jump = pc;
         expr(n->otherwise);
-        end->jump = pc;
+        code[end].jump = pc;
     } else if (n->form == THIS) emit(SELF, n);
     else if (n->form == SUPER) emit(BASE_VIEW, n);
     else if (n->form == CLASS_NAME) {
@@ -78,11 +87,11 @@ static void expr(Node *n) {
     } else {
         expr(n->left);
         if (n->form == AND || n->form == OR) {
-            Instruction *skip = emit(SHORT, n);
-            skip->other = n->form == OR;
+            int skip = placeholder(SHORT, n);
+            code[skip].other = n->form == OR;
             expr(n->right);
             emit(REQUIRE_BOOL, n);
-            skip->jump = pc;
+            code[skip].jump = pc;
         } else if (n->form == UNARY) emit(UNARY_OP, n)->other = t->kind;
         else if (n->form == LENGTH) emit(SIZE, n);
         else {
@@ -119,14 +128,18 @@ static void patch(int head, int destination) {
 static void statements(Node *root);
 
 static void function_body(Node *fn, Node *defaults) {
-    Node *params[SLOTS];
+    Node **params = NULL;
     int count = 0;
     if (fn) {
         fn->entry = pc;
         if (fn->method) fn->method->entry = pc;
-        if (fn->effect) emit(DECLARE_EFFECT, fn)->name = fn->effect->text;
-        for (Node *p = fn->args; p; p = p->next) params[count++] = p;
+        for (Node *p = fn->args; p; p = p->next) {
+            params = reserve(&parameters, (size_t)count + 1, sizeof *params, p->token->offset);
+            params[count++] = p;
+        }
     }
+    emit(FRAME, fn)->other = fn ? fn->slot_count : 0;
+    if (fn && fn->effect) emit(DECLARE_EFFECT, fn)->name = fn->effect->text;
     while (count) {
         Node *p = params[--count];
         Instruction *param = emit(STORE, p);
@@ -168,21 +181,21 @@ static void statements(Node *root) {
             continue;
         }
         if (n->form == TRY) {
-            Instruction *handler = emit(HANDLER, n);
+            int handler = placeholder(HANDLER, n);
             handlers++;
             statements(n->body);
             handlers--;
             emit(POP_HANDLER, n);
             int ends = pc;
             emit(JUMP, n)->jump = -1;
-            handler->jump = pc;
+            code[handler].jump = pc;
             for (Node *h = n->otherwise; h; h = h->next) {
-                Instruction *test = emit(MATCH_ERROR, h);
-                test->name = h->type ? h->type->text : NULL;
+                int test = placeholder(MATCH_ERROR, h);
+                code[test].name = h->type ? h->type->text : NULL;
                 statements(h->body);
                 emit(JUMP, h)->jump = ends;
                 ends = pc - 1;
-                test->jump = pc;
+                code[test].jump = pc;
             }
             emit(PROPAGATE, n);
             patch(ends, pc);
@@ -194,7 +207,7 @@ static void statements(Node *root) {
             continue;
         }
         if (n->form == CLASS || n->form == FUNCTION) {
-            Instruction *skip = emit(JUMP, n);
+            int skip = placeholder(JUMP, n);
             if (n->form == FUNCTION) function_body(n, NULL);
             else {
                 Node *init = NULL;
@@ -205,7 +218,7 @@ static void statements(Node *root) {
                 for (Node *m = n->body; m; m = m->next)
                     if (m->form == FUNCTION && m != init) function_body(m, NULL);
             }
-            skip->jump = pc;
+            code[skip].jump = pc;
             continue;
         }
         if (n->form == RETURN) {
@@ -220,13 +233,19 @@ static void statements(Node *root) {
             continue;
         }
         if (n->form == IF) {
-            expr(n->left);
-            Instruction *branch = emit(BRANCH_FALSE, n);
-            statements(n->body);
-            Instruction *end = emit(JUMP, n);
-            branch->jump = pc;
-            statements(n->otherwise);
-            end->jump = pc;
+            Node *arm = n;
+            int exits = -1;
+            do {
+                expr(arm->left);
+                int branch = placeholder(BRANCH_FALSE, arm);
+                statements(arm->body);
+                emit(JUMP, arm)->jump = exits;
+                exits = pc - 1;
+                code[branch].jump = pc;
+                arm = arm->otherwise;
+            } while (arm && arm->form == IF && !arm->next);
+            statements(arm);
+            patch(exits, pc);
             continue;
         }
         if (n->form == PRINT) {
@@ -243,26 +262,26 @@ static void statements(Node *root) {
             Loop current = {-1, -1, handlers};
             loop = &current;
             int begin = pc;
-            Instruction *test;
+            int test;
             expr(n->left);
-            if (n->form == WHILE) test = emit(BRANCH_FALSE, n);
+            if (n->form == WHILE) test = placeholder(BRANCH_FALSE, n);
             else {
                 if (n->form == LOOP) {
                     store(n);
                     expr(n->right);
                 }
-                Instruction *end = emit(STORE, n);
-                end->slot = n->limit;
-                end->declare = 1;
+                Instruction *limit = emit(STORE, n);
+                limit->slot = n->limit;
+                limit->declare = 1;
                 begin = pc;
-                test = emit(n->form == LOOP ? TEST : ITERATE, n);
-                test->other = n->limit;
-                if (n->form == EACH) annotate(test, n->type);
+                test = placeholder(n->form == LOOP ? TEST : ITERATE, n);
+                code[test].other = n->limit;
+                if (n->form == EACH) annotate(&code[test], n->type);
             }
             statements(n->body);
             patch(current.continues, pc);
             emit(n->form == LOOP ? NEXT : JUMP, n)->jump = begin;
-            test->jump = pc;
+            code[test].jump = pc;
             patch(current.breaks, pc);
             loop = outer;
             continue;
@@ -279,8 +298,9 @@ static void statements(Node *root) {
     }
 }
 
-Instruction *compile(Node *root) {
+Instruction *compile(Node *root, int slots) {
     pc = 0;
+    emit(FRAME, NULL)->other = slots;
     statements(root);
     emit(STOP, NULL);
     return code;

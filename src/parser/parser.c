@@ -1,15 +1,37 @@
+#include <stdlib.h>
 #include "runtime/class.h"
 #include <string.h>
 #include "ast/node.h"
 #include "diagnostics/error.h"
 
 static Token *at;
-static Node nodes[4096];
+// AST edges are pointers, so existing nodes must never move during growth.
+typedef struct Block {
+    struct Block *previous;
+    Node nodes[256];
+} Block;
+
+static Block *blocks;
 static int used, depth;
 
+static void release_nodes(void) {
+    while (blocks) {
+        Block *old = blocks;
+        blocks = blocks->previous;
+        free(old);
+    }
+}
+
 static Node *node(Form form, Token *token) {
-    if (used == 4096) fail(token->offset, "too many syntax nodes");
-    Node *n = &nodes[used++];
+    if (!blocks || used == 256) {
+        if (!blocks && atexit(release_nodes)) fail(token->offset, "cannot register cleanup");
+        Block *block = malloc(sizeof *block);
+        if (!block) fail(token->offset, "out of memory");
+        block->previous = blocks;
+        blocks = block;
+        used = 0;
+    }
+    Node *n = &blocks->nodes[used++];
     *n = (Node){.form=form, .token=token};
     return n;
 }

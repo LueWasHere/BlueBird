@@ -16,7 +16,6 @@ static Object *allocate(size_t count, size_t chars, int offset) {
     objects = o;
     if (chars) {
         o->text = malloc(chars);
-        if (o->binding) mark_cell(o->binding);
         if (!o->text) fail(offset, "out of memory");
     }
     bytes += size + chars;
@@ -56,6 +55,10 @@ void mark_cell(Cell *cell) {
         mark((Value){.object=cell->owner});
     else if (cell->ref) mark((Value){.object=cell->ref});
     else mark(cell->value);
+}
+
+size_t heap_bytes(void) {
+    return bytes;
 }
 
 int collection_due(void) {

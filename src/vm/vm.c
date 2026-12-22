@@ -1,3 +1,4 @@
+#include "core/storage.h"
 #include "runtime/class.h"
 #include <math.h>
 #include <stdlib.h>
@@ -106,11 +107,24 @@ typedef struct {
 
 enum { MAX_FRAMES = 256, MAX_VALUES = 8192 };
 typedef struct {
-    Cell slots[SLOTS];
+    Buffer storage;
+    Cell *slots;
+    int slot_count;
     Value self;
     const char *effect;
     int resume, discard, constructing;
 } Frame;
+
+// Each depth reuses its backing buffer. Only the current function's slots
+// are initialized and traced, including after an exception unwinds a call.
+static void enter(Frame *frame, const Instruction *layout) {
+    if (layout->op != FRAME) fail(layout->offset, "missing frame layout");
+    frame->slot_count = layout->other;
+    // Slotless instructions use index zero as a scratch cell.
+    size_t count = frame->slot_count ? (size_t)frame->slot_count : 1;
+    frame->slots = reserve(&frame->storage, count, sizeof(Cell), layout->offset);
+    memset(frame->slots, 0, count * sizeof(Cell));
+}
 
 void run(const Instruction *code) {
     static Frame frames[MAX_FRAMES];
@@ -119,16 +133,20 @@ void run(const Instruction *code) {
     int active = 0, throw_offset = 0;
     if (atexit(heap_shutdown)) fail(-1, "cannot register heap cleanup");
     int depth = 0;
-    int sp = 0, pc = 0;
+    const char *stats = getenv("BLUEBIRD_GC_STATS");
+    int trace = stats && !strcmp(stats, "1");
+    enter(&frames[0], code);
+    int sp = 0, pc = 1;
     for (;;) {
         // Only collect between instructions. No temporary C values need rooting.
         if (collection_due()) {
             for (int j = 0; j < sp; j++) mark(stack[j]);
             for (int f = 0; f <= depth; f++) {
                 mark(frames[f].self);
-                for (int j = 0; j < SLOTS; j++) mark_cell(&frames[f].slots[j]);
+                for (int j = 0; j < frames[f].slot_count; j++) mark_cell(&frames[f].slots[j]);
             }
-            sweep();
+            size_t freed = sweep();
+            if (trace) fprintf(stderr, "gc live=%zu freed=%zu\n", heap_bytes(), freed);
         }
         const Instruction *i = &code[pc++];
         Cell *slots = frames[depth].slots;
@@ -141,6 +159,7 @@ void run(const Instruction *code) {
         if (i->declare) *c = (Cell){.type=i->constraint, .annotation=i->annotation};
         if (i->op != ITERATE && i->op != MATCH_ERROR) c = binding(c);
         switch (i->op) {
+        case FRAME: fail(offset, "unexpected frame layout");
         case SELF:
             stack[sp++] = frames[depth].self;
             break;
@@ -386,13 +405,13 @@ void run(const Instruction *code) {
             }
             if (++depth == MAX_FRAMES) fail(offset, "call stack overflow");
             Frame *frame = &frames[depth];
-            memset(frame->slots, 0, sizeof frame->slots);
+            enter(frame, &code[entry]);
             frame->self = self;
             frame->effect = NULL;
             frame->constructing = i->op == NEW_INSTANCE;
             frame->resume = pc;
             frame->discard = i->discard;
-            pc = entry;
+            pc = entry + 1;
             break;
         }
         case RET:

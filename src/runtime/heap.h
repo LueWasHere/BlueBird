@@ -23,6 +23,7 @@ typedef struct Object {
 Value string_new(const char *a, const char *b, int offset);
 Value list_new(const Value *items, size_t count, int offset);
 int collection_due(void);
+size_t heap_bytes(void);
 void mark(Value value);
 size_t sweep(void);
 void heap_shutdown(void);

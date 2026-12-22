@@ -126,6 +126,7 @@ Every construct should say what it means - no more, no less.
 .
 ├── Makefile             # Build from the repository root with make (C17)
 ├── src/
+│   ├── core/            # Checked growable storage
 │   ├── cli/             # File loading and command-line entry point
 │   ├── lexer/           # Tokens and indentation
 │   ├── parser/          # Statements and expressions
@@ -140,6 +141,7 @@ Every construct should say what it means - no more, no less.
 │   ├── examples/        # Runnable examples and language sketches
 │   └── std/             # Reserved for the standard library
 ├── tests/
+│   ├── stress/          # Runtime and memory workloads
 │   ├── unit/            # C runtime checks
 │   ├── integration/     # End-to-end BlueBird programs
 │   └── regression/      # Reproductions of past bugs
@@ -176,14 +178,14 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Run the strict test suite and sanitizers on pushes and pull requests targeting `dev` or `master`.
 - [x] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
 
-### 2. C runtime and interpreter — in progress
+### 2. C runtime and interpreter — initial goals complete
 
 - [x] Execute recursive calls, checked arithmetic, control flow and typed exception handlers.
 - [x] Support object construction, inheritance, visibility, value copies and explicit references.
 - [x] Trace live values through frames, collections and escaped bindings with a nonmoving mark-and-sweep collector.
-- [ ] Replace program-wide slot numbering with per-function layouts. Run a program with more than 256 bindings across functions.
-- [ ] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
-- [ ] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
+- [x] Replace program-wide slot numbering with per-function layouts. Run a program with more than 256 bindings across functions.
+- [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
+- [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
 ### 3. Portable bytecode and C VM — planned
 
@@ -199,6 +201,12 @@ See the [language notes](docs/language/) for current syntax and the
 - [ ] Ship tested string, math and file I/O modules under `bluebird/std/`.
 - [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
+
+#### Future compiler diagnostics — long term
+
+- [ ] Report multiple independent problems in one compilation, recovering after errors without flooding the user with follow-on messages.
+- [ ] Highlight related source locations, explain why the code failed and suggest concrete corrections. Distinguish safe edits from suggestions that depend on intent.
+- [ ] Test diagnostic quality against real mistakes, including misspelled names, incompatible types and missing delimiters.
 
 ### 5. Native execution and self-hosting — long term
 

@@ -4,9 +4,10 @@
 #include "runtime/heap.h"
 #include "diagnostics/error.h"
 
-static Class classes[SLOTS];
-static Method methods[SLOTS];
-static Field fields[SLOTS];
+enum { CLASS_LIMIT = 256 };
+static Class classes[CLASS_LIMIT];
+static Method methods[CLASS_LIMIT];
+static Field fields[CLASS_LIMIT];
 static int class_count, method_count, field_count;
 
 int error_name(const char *name) {
@@ -21,7 +22,7 @@ Class *find_class(const char *name) {
 }
 
 Class *declare_class(const char *name, int offset) {
-    if (class_count == SLOTS) fail(offset, "too many classes");
+    if (class_count == CLASS_LIMIT) fail(offset, "too many classes");
     if (find_class(name) || type_name(name) || error_name(name))
         fail(offset, "duplicate or reserved class name");
     Class *c = &classes[class_count++];
@@ -30,7 +31,7 @@ Class *declare_class(const char *name, int offset) {
 }
 
 Method *declare_method(Class *c, const char *name, int constructor, int offset) {
-    if (method_count == SLOTS) fail(offset, "too many methods");
+    if (method_count == CLASS_LIMIT) fail(offset, "too many methods");
     for (Method *m = c->methods; m; m = m->next)
         if (!strcmp(m->name, name)) fail(offset, "duplicate method");
     Method *m = &methods[method_count++];
@@ -47,7 +48,7 @@ Field *declare_field(Class *c, const char *name, int offset, int explicit_field)
         if (explicit_field) fail(offset, "duplicate field");
         return f;
     }
-    if (field_count == SLOTS) fail(offset, "too many fields");
+    if (field_count == CLASS_LIMIT) fail(offset, "too many fields");
     Field *f = &fields[field_count++];
     f->name = name;
     f->index = ++c->count;
@@ -59,7 +60,7 @@ Field *declare_field(Class *c, const char *name, int offset, int explicit_field)
 // Element zero holds the base instance. The ordinary heap tracer visits
 // it and every field just as it visits list elements.
 Value instantiate(Class *klass, int offset) {
-    Value slots[SLOTS+1] = {0};
+    Value slots[CLASS_LIMIT+1] = {0};
     Value v = list_new(slots, klass->count + 1, offset);
     v.type = INSTANCE;
     v.klass = klass;

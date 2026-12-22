@@ -1,13 +1,16 @@
+#include <limits.h>
+#include "core/storage.h"
 #include "runtime/class.h"
 #include <string.h>
 #include "ast/node.h"
 #include "runtime/value.h"
 #include "diagnostics/error.h"
 
-static Node *names[SLOTS];
+static Buffer bindings, declarations;
+static Node **names;
 static int depth;
 static int count, next_slot, base;
-static Node *functions[SLOTS], *current;
+static Node **functions, *current;
 static int function_count;
 
 static Node *find_function(Token *t) {
@@ -17,7 +20,7 @@ static Node *find_function(Token *t) {
 }
 
 static int allocate(int offset) {
-    if (next_slot == SLOTS) fail(offset, "too many variables");
+    if (next_slot == INT_MAX) fail(offset, "too many variables");
     return next_slot++;
 }
 
@@ -27,7 +30,17 @@ static Node *lookup(Token *t) {
     return NULL;
 }
 
+static void resolve_expression(Node *n);
+
 static void expression(Node *n) {
+    // Long left-associative chains bypass the parser's parentheses depth limit.
+    static int nesting;
+    if (++nesting > 256) fail(n->token->offset, "expression too deep");
+    resolve_expression(n);
+    nesting--;
+}
+
+static void resolve_expression(Node *n) {
     const char *name = n->token->text;
     int offset = n->token->offset;
     if (n->form == READ && !strcmp(name, "this")) {
@@ -125,12 +138,15 @@ static void bind(Node *n, int local) {
     } else {
         if (n->form == WRITE) fail(offset, "undefined reference");
         n->slot = allocate(offset);
+        names = reserve(&bindings, (size_t)count + 1, sizeof *names, offset);
         names[count++] = n;
         n->declaration = 1;
     }
 }
 
 static void resolve_function(Node *fn) {
+    int enclosing_slots = next_slot;
+    next_slot = 0;
     current = fn;
     base = count;
     for (Node *p = fn->args; p; p = p->next) {
@@ -141,6 +157,8 @@ static void resolve_function(Node *fn) {
     resolve(fn->body);
     count = base;
     base = 0;
+    fn->slot_count = next_slot;
+    next_slot = enclosing_slots;
     current = NULL;
 }
 
@@ -176,7 +194,7 @@ static void resolve_class(Node *n) {
         if (m->form == FUNCTION && m != init) resolve_function(m);
 }
 
-void resolve(Node *root) {
+int resolve(Node *root) {
     int saved = count;
     depth++;
     for (Node *n = root; n; n = n->next) {
@@ -218,7 +236,7 @@ void resolve(Node *root) {
             if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(offset, "reserved builtin");
             if (current || depth != 1 || n->constructor || n->private_member)
                 fail(offset, "invalid function declaration");
-            if (function_count == SLOTS) fail(offset, "too many functions");
+            functions = reserve(&declarations, (size_t)function_count + 1, sizeof *functions, offset);
             if (find_function(n->token) || find_class(name)) fail(offset, "duplicate function");
             functions[function_count++] = n;
             resolve_function(n);
@@ -246,7 +264,14 @@ void resolve(Node *root) {
         if (n->form == THROW || n->form == PANIC) continue;
         if (n->form == IF || n->form == WHILE) {
             resolve(n->body);
-            resolve(n->otherwise);
+            // A flat elif chain is represented as nested single IF nodes.
+            Node *rest = n->otherwise;
+            while (rest && rest->form == IF && !rest->next) {
+                expression(rest->left);
+                resolve(rest->body);
+                rest = rest->otherwise;
+            }
+            if (rest) resolve(rest);
             continue;
         }
         if (n->form == LOOP || n->form == EACH) {
@@ -266,4 +291,5 @@ void resolve(Node *root) {
     }
     count = saved;
     depth--;
+    return next_slot;
 }

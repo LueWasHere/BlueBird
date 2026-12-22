@@ -19,12 +19,23 @@ bytecode loader.
 
 ## Memory and portability
 
-Bindings start in frame slots. Taking a reference promotes the binding to a managed cell.
-Limits are 64 KiB per file, 8191 tokens, 127 bytes per token, 4096 nodes,
-128 block levels including the root, 256 slots including loop bounds and
-8192 instructions including STOP. The VM has 8192 operand entries and
-256 frames including the main program. Slots are numbered across the
-whole program. Each frame currently reserves the entire slot range.
+Source text, tokens, bindings and bytecode use checked, growing buffers.
+Offsets and instruction indices must fit a C `int`. The parser allocates
+nodes in stable blocks. Branches are patched by instruction index so a
+buffer relocation cannot invalidate a pending jump. Allocation failures
+and oversized inputs terminate with an error.
+
+Limits still include 127 bytes per token, 128 block and parser expression
+levels, 256 nested expression nodes during resolution, 8,192 operand and
+handler entries each, and 256 active frames including the main program.
+A long sequence of `elif` clauses is processed iteratively.
+
+Each entry point starts with a FRAME descriptor giving the number of
+slots for parameters, locals and compiler temporaries. Slot numbering
+starts at zero for each function, method, constructor and the main program.
+Buffers are reused at each call depth and grow to the largest layout
+seen there. Only the active layout is initialized and traced. Taking a
+reference promotes the binding to a managed cell.
 
 ## Calls
 

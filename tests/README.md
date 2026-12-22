@@ -24,6 +24,24 @@ python3 tests/run.py --strict
 - [integration](integration/) and [regression](regression/) keep their
   existing expectations in [run.py](run.py).
 
+## Phase 2 stress tests
+
+`make test` includes [phase2.py](phase2.py). Run it separately with
+`python3 tests/phase2.py -v` after a normal build. The tests generate
+large programs in temporary files, including a 1 MiB comment, more than
+16,000 instructions, 300 functions and 10,000 consecutive branches.
+The memory exhaustion test limits one Linux child to 64 MiB of virtual
+address space. It runs only in the normal build because AddressSanitizer
+reserves a large virtual address range.
+
+Run `BLUEBIRD_GC_STATS=1 build/bluebird tests/stress/unwind.bb` to trace
+the [unwinding workload](stress/unwind.bb). Each collection reports live
+managed bytes and the number of reclaimed objects on stderr. These
+counts exclude compiler storage, frame buffers and allocator overhead.
+The test compares early and late live data after warmup. The C heap
+test separately checks that 100 batches of temporary allocations return
+to the same live byte count and dropping the last root returns it to zero.
+
 ## Original source examples
 
 [tests/original](original/) preserves all 12 files from
