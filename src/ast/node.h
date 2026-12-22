@@ -10,7 +10,7 @@ struct Node {
     Token *token, *type, *effect;
     struct Class *klass;
     struct Method *method;
-    int private_member, constructor;
+    int private_member, constructor, exported;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int slot_count;
     int entry, discard, through_ref, retain_ref;

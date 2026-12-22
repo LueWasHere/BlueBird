@@ -4,13 +4,13 @@
 #include "lexer/token.h"
 #include "diagnostics/error.h"
 
-static Buffer storage;
+static Buffer *storage;
 static Token *tokens;
 static int count;
 static const char *source;
 
 static Token *emit(int kind, int line, int indent, const char *at) {
-    tokens = reserve(&storage, (size_t)count + 2, sizeof *tokens, at - source);
+    tokens = reserve(storage, (size_t)count + 2, sizeof *tokens, at - source);
     Token *t = &tokens[count++];
     *t = (Token){.kind=kind, .line=line, .indent=indent, .offset=at - source};
     return t;
@@ -147,12 +147,13 @@ static char *scan(char *p, int line, int indent, int depth) {
     const char *end = p;
     if (end > source && end[-1] == '\n') end--;
     if (end > source && end[-1] == '\r') end--;
-    tokens = reserve(&storage, (size_t)count + 1, sizeof *tokens, end - source);
+    tokens = reserve(storage, (size_t)count + 1, sizeof *tokens, end - source);
     tokens[count] = (Token){.kind=END, .line=line, .offset=end - source};
     return p;
 }
 
-Token *lex(char *text) {
+Token *lex(char *text, Buffer *buffer) {
+    storage = buffer;
     source = text;
     count = 0;
     scan(text, 1, 0, 0);

@@ -37,8 +37,7 @@ The reference keeps `local` alive after `make` returns. The `int32` constraint
 travels with it. An out-of-range write still fails.
 
 > **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
-> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) starts with modules
-> and the standard library.
+> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) now supports [local function imports](docs/language/README.md#local-modules).
 
 ## Quick start
 
@@ -390,7 +389,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 
 ### Phase 4 · Modules, libraries and tooling
 
-- [ ] Define imports, exports and name resolution. Compile a multi-file program and diagnose missing or cyclic imports.
+- [x] Define [local function imports, exports and name resolution](docs/language/README.md#local-modules). Compile a [multi-file program](bluebird/examples/modules/) and diagnose missing or cyclic imports.
 - [ ] Ship tested string, math and file I/O modules under `bluebird/std/`.
 - [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.

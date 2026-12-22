@@ -1,8 +1,8 @@
+#include "compiler/modules.h"
 #include "cli/listing.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
-#include "diagnostics/error.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -52,28 +52,7 @@ int main(int argc, char **argv) {
             output = dest;
         }
     } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check);
-    FILE *file = fopen(path, "rb");
-    if (!file) {
-        perror(path);
-        return 1;
-    }
-    enum { CHUNK = 16 * 1024 };
-    static Buffer input;
-    size_t n = 0;
-    char *source;
-    do {
-        source = reserve(&input, n + CHUNK + 1, 1, -1);
-        size_t got = fread(source + n, 1, CHUNK, file);
-        if (ferror(file) || memchr(source + n, 0, got)) {
-            fclose(file);
-            fail(-1, "expected a readable text file");
-        }
-        n += got;
-    } while (!feof(file));
-    fclose(file);
-    source[n] = 0;
-    diagnostic_source(path, source);
-    Node *root = parse(lex(source));
+    Node *root = load_program(path, output);
     int slots = resolve(root);
-    return build_image(root, slots, source, path, output, options);
+    return build_image(root, slots, path, output, options);
 }

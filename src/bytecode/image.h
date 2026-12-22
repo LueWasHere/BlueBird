@@ -14,8 +14,7 @@ BBImage *bb_load_owned(unsigned char *bytes, size_t length, char *error, size_t 
 /* Direct execution can also identify a fault at a function declaration
    or one of its parameters (one-based). */
 typedef struct {
-    const char *source;
-    int offset;
+    uint32_t file, line, column;
     bool declaration;
     uint32_t function, parameter;
 } BBSource;

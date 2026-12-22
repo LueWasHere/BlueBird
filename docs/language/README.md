@@ -2,7 +2,7 @@
 
 ## Executable subset
 
-All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06 and 07 intentionally fail on their final statements.
+All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. Examples 06 and 07 intentionally fail on their final statements.
 
 - Use one statement per line or separate statements with semicolons.
   A single # starts a line comment. Paired `###` delimit block comments.
@@ -61,6 +61,38 @@ All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06
   expression `a if condition else b` evaluates only the selected branch.
 
 See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
+
+## Local modules
+
+Run `build/bluebird bluebird/examples/modules/main.bb` to print `25`.
+The [entry file](../../bluebird/examples/modules/main.bb) selects one
+function from [geometry.bb](../../bluebird/examples/modules/geometry.bb).
+
+```bluebird
+from geometry import distance_squared
+
+print(distance_squared(3, 4))
+```
+
+Place imports before other statements, one per line. Each module name is
+an identifier. The compiler looks for a sibling file with that name and a
+`.bb` extension, independent of the working directory. There is no package
+search or network lookup.
+
+- Use `pub fn` to export a function. Plain `fn` and `priv fn` are file-local.
+  Import each desired name explicitly. Imports are private to the importing
+  file and cannot be re-exported. Duplicate imports and colliding function
+  or class declarations are errors. Ordinary local bindings still take
+  precedence in expressions.
+- Imported files support imports and function declarations only. Declare
+  local helpers before use. Only the entry file runs top-level statements
+  and automatically invokes its own `main`.
+- The compiler checks every dependency, including unused function bodies.
+  Shared files compile once. Missing files, cycles and unavailable exports
+  fail at compile time. A program can include up to 128 files counting the entry.
+- `check`, direct execution and `build` use the same loader. A built `.bbc`
+  includes all functions and runs without the sources. Debug maps preserve
+  file locations. `--embed-source` includes the text of every dependency.
 
 ## Operators and collections
 
