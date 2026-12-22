@@ -1,0 +1,10 @@
+.bbvm 0.1
+.entry fn0
+
+.const %0 string = "<entry>"
+
+.function fn0 "<entry>" arity=0 slots=1 result=none    ; code +0, 22 bytes, 3 instructions
+    MOV @0, #42    ; pc 0
+    SERVICE 0, @0, 1    ; pc 10  print
+    RET_NONE    ; pc 20
+.end

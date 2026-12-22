@@ -86,12 +86,18 @@ before renaming it over the destination. Default debug data contains the
 source basename, statement locations and local symbols. The source text
 is never embedded. Stripped images retain the names required by dispatch.
 
-This is the first portable backend. The compiler selects dictionary-key
-iteration and string concatenation using syntax and available annotations.
-An unannotated parameter or a variable that changes type can leave too
-little information to select these operations. Use `dict` or `string`
-annotations for those inputs. The slot limit applies to locals and
-temporaries together.
+For dynamic `+`, the compiler emits ADD_DYNAMIC and evaluates each
+operand once. The VM chooses numeric addition or text concatenation
+using the current values. SNAPSHOT captures list values or dictionary
+keys in iteration order before a loop begins. Later collection writes
+leave that snapshot intact. Locals and temporaries share the slot limit.
+
+The verifier, slot engine and disassembler share one opcode table.
+`inspect` and `disasm` operate only on verified images and never enter
+the execution engine. The disassembler first marks branch and handler
+targets, then writes labels and instructions. Both the compiler and
+file-based disassembler publish output by renaming a sibling temporary
+file after successful writes.
 
 Each invocation creates fresh globals and an explicit chain capped at
 4,096 active frames. Calls copy arguments into constrained slots. Throws

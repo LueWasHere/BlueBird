@@ -1,3 +1,4 @@
+#include "cli/listing.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
@@ -7,11 +8,20 @@
 #include "bytecode/code.h"
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && (!strcmp(argv[1], "inspect") || !strcmp(argv[1], "disasm"))) {
+        bool assembly = !strcmp(argv[1], "disasm");
+        if (argc == 3) return list_image(argv[2], NULL, assembly);
+        if (assembly && argc == 5 && !strcmp(argv[3], "-o"))
+            return list_image(argv[2], argv[4], true);
+        fprintf(stderr, "Usage: bluebird inspect FILE.bbc\n       bluebird disasm FILE.bbc [-o FILE.bba]\n");
+        return 2;
+    }
     if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false);
     int build = argc >= 3 && !strcmp(argv[1], "build"), strip = 0;
     const char *path = build ? argv[2] : argv[1], *output = NULL;
     if ((!build && argc != 2) || !strcmp(argv[1], "--help")) {
         fprintf(stderr, "Usage: bluebird FILE.bb | FILE.bbc\n       bluebird verify FILE.bbc\n"
+                        "       bluebird inspect FILE.bbc\n       bluebird disasm FILE.bbc [-o FILE.bba]\n"
                         "       bluebird build FILE.bb [--strip] [-o FILE.bbc]\n");
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;
     }

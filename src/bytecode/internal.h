@@ -32,6 +32,7 @@ struct BBImage {
     Constant *pool;
     Named *named;
     Binding *global;
+    Id *global_names;
     Function *fn;
     Class *class;
     Handler *handler;
@@ -55,6 +56,7 @@ Id read_le(BBImage *b, Reader *r, unsigned width);
 Id word(BBImage *b, Reader *r);
 Id name_id(BBImage *b, Id id);
 bool is_error(BBImage *b, Id type);
-extern const char *const bb_layout[256];
+typedef struct { const char *name, *layout; } Opcode;
+extern const Opcode bb_opcodes[256];
 void verify_code(BBImage *b);
 #endif

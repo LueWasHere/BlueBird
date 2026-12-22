@@ -112,6 +112,18 @@ sibling `.bbc` file. Debug locations and local names are included by
 default. Add `--strip` to omit them. The compiler verifies the image
 before replacing the destination.
 
+### Inspect and disassemble bytecode
+
+```sh
+./build/bluebird inspect build/fib.bbc
+./build/bluebird disasm build/fib.bbc -o build/fib.bba
+```
+
+Both tools verify the image without running it. `inspect` summarizes
+sections, functions, types and debug information. Omit `-o` to print
+the assembly listing in your terminal. See the [smallest example](tests/bytecode/print.bba)
+and the [listing syntax](docs/bytecode/#reading-a-bba-listing).
+
 ### Tests
 
 ```bash
@@ -227,7 +239,7 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — portable compilation
+### 3. Portable bytecode and C VM — portable compilation and tooling
 
 The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
 
@@ -235,7 +247,8 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Pass `make bytecode-conformance` with the portable compiler and both runners.
 - [x] Lower expressions to frame slots and implement global reads and explicit global writes.
 - [x] Build `.bbc` files with debug information enabled by default.
-- [ ] Disassemble `.bbc` files into readable `.bba` listings.
+- [x] Inspect verified images and summarize their sections and declarations.
+- [x] Disassemble `.bbc` files into readable `.bba` listings.
 - [x] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
 - [x] Execute scalar images with calls, branches, globals and error handlers in a fresh process.
 - [x] Trace escaped references, collections, strings and instances with nonmoving mark-and-sweep GC.

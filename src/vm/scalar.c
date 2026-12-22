@@ -80,6 +80,14 @@ static Scalar compare(BBImage *b, Id op, Scalar x, Scalar y) {
 }
 
 Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
+    if (op == 0x27) {
+        if ((x.type == STRING || is_error(b, x.type)) &&
+            (y.type == STRING || is_error(b, y.type))) {
+            x.type = y.type = STRING;
+            return bb_concat(b, x, y);
+        }
+        op = 0x20;
+    }
     if (op == 0x36) return (Scalar){.type=BOOLEAN, .i=!bb_constrain(b, BOOLEAN, x).i};
     if (op == 0x25 || op == 0x26) {
         if (x.type != SIGNED && x.type != UNSIGNED && x.type != FLOATING)

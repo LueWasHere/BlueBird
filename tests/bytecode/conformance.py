@@ -1,13 +1,14 @@
 """Run fixture integrity checks now and the portable runner contract with --vm."""
 import argparse
 import os
+import re
 from pathlib import Path
 from struct import unpack_from
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from fixtures import valid, invalid, execution
+from fixtures import valid, invalid, execution, image, words, RET
 from heap import cases as heap_cases, pressure
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +18,8 @@ VM = BIN / "bbvm"
 GOOD = list(valid())
 BAD = list(invalid())
 SOURCES = {
+    "dynamic_add": b"bluebird 7\n20\nnewnew\ncaught oops oops!\n",
+    "dynamic_each": b"first\nsecond\na\nb\n10\n20\nx\ny\n",
     "stress": b"42\n", "print": b"42\n", "none": b"42\n",
     "escape": b"Value: 1\nValue: 2\nValue: 3\nValue: 20\n",
     "../integration/functions": b"55\n8\n7\ntrue\nfalse\ntrue\ntrue\n",
@@ -93,6 +96,80 @@ class Integrity(Cases):
         for name, output in SOURCES.items():
             with self.subTest(name=name):
                 self.execute(CLI, HERE / (name + ".bb"), output)
+
+
+class Listings(Cases):
+    def test_golden(self):
+        src = HERE / "print.bbc"
+        summary = self.invoke(CLI, "inspect", src, stdout=None).stdout
+        self.assertIn(b"BBVM 0.1", summary)
+        self.assertIn(b"298 bytes", summary)
+        self.assertRegex(summary, rb"CODE\s+6\s+272\s+22\s+required")
+        self.assertIn(b"3 instructions", summary)
+        self.invoke(CLI, "disasm", src, stdout=(HERE / "print.bba").read_bytes())
+
+    def test_reject_before_output(self):
+        src = self.tmp / "invalid.bbc"
+        for name, data in BAD:
+            src.write_bytes(data)
+            for command in ("disasm", "inspect"):
+                with self.subTest(vector=name, command=command):
+                    self.invoke(CLI, command, src, failure=True)
+        dest = self.tmp / "keep.bba"
+        dest.write_bytes(b"original")
+        self.invoke(CLI, "disasm", src, "-o", dest, failure=True)
+        self.assertEqual(dest.read_bytes(), b"original")
+        src.write_bytes(dict(GOOD)["print"])
+        self.invoke(CLI, "disasm", src, "-o", src, failure=True)
+        self.assertEqual(src.read_bytes(), dict(GOOD)["print"])
+
+    def test_all_opcodes(self):
+        names = set()
+        src = self.tmp / "test.bbc"
+        for name, data in GOOD + [(k, v) for k, v, *_ in [*execution(), *heap_cases()]]:
+            with self.subTest(vector=name):
+                src.write_bytes(data)
+                listing = self.invoke(CLI, "disasm", src, stdout=None).stdout
+                names.update(re.findall(rb"^    ([A-Z_]+)\b", listing, re.M))
+                if name == "constant-15":
+                    self.assertIn(b'"a\\x00b"', listing)
+                if name == "optional":
+                    self.assertIn(b"UNKNOWN", self.invoke(CLI, "inspect", src, stdout=None).stdout)
+                if name == "escape":
+                    self.assertIn(b"RET_REF &0", listing)
+                for body in listing.split(b".function ")[1:]:
+                    definitions = set(re.findall(rb"^:L(\d+)$", body, re.M))
+                    for pc in re.findall(rb"J(?:MP|T|F) .*:L(\d+)", body):
+                        self.assertIn(pc, definitions)
+        for stem in ("dynamic_add", "dynamic_each", "../integration/classes",
+                     "../integration/typed_errors", "global"):
+            self.invoke(CLI, "build", HERE / (stem + ".bb"), "-o", src)
+            listing = self.invoke(CLI, "disasm", src, stdout=None).stdout
+            names.update(re.findall(rb"^    ([A-Z_]+)\b", listing, re.M))
+        expected = b"""NOP RET_NONE RET RET_REF RESET MOV STORE_GLOBAL ADD SUB MUL DIV MOD
+            NEG POS ADD_DYNAMIC EQ NE LT LE GT GE NOT JMP JT JF CALL INVOKE CLASS NEW
+            GET SET BASE SUPER LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE
+            ERROR THROW PANIC CAST FORMAT CONCAT SERVICE"""
+        self.assertEqual(names, set(expected.split()))
+
+    def test_metadata(self):
+        src = self.tmp / "sample.bbc"
+        dest = self.tmp / "sample.bba"
+        for flags in ((), ("--strip",)):
+            self.invoke(CLI, "build", HERE / "../integration/typed_errors.bb", *flags, "-o", src)
+            listing = self.invoke(CLI, "disasm", src, stdout=None).stdout
+            self.invoke(CLI, "disasm", src, "-o", dest)
+            self.assertEqual(dest.read_bytes(), listing)
+            self.assertIn(b".catch fn0", listing)
+            self.assertIn(b'"InputError"', listing)
+            for marker in (b".file ", b".loc ", b".symbol "):
+                self.assertEqual(marker in listing, not flags)
+            # Executing this program prints a message. Neither tool may run it.
+            summary = self.invoke(CLI, "inspect", src, stdout=None).stdout
+            self.assertNotIn(b"InputError bad input", summary)
+            self.assertIn(b"debug absent" if flags else b"debug present", summary)
+        src.write_bytes(image(b"\x11\x0c" + words(0, 0xffffffff) + RET))
+        self.assertIn(b"MOV @0, #-1", self.invoke(CLI, "disasm", src, stdout=None).stdout)
 
 
 class Runners(Cases):
@@ -216,5 +293,5 @@ if __name__ == "__main__":
     if args.vm and not VM.is_file():
         parser.error("build/bbvm is required for Phase 3 execution tests")
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cls)
-                               for cls in ([Portable] if args.vm else [Integrity, Runners]))
+                               for cls in ([Portable] if args.vm else [Integrity, Runners, Listings]))
     raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())

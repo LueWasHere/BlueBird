@@ -3,22 +3,57 @@
 
 /* D destination, Q discardable destination, L binding, S source.
    A is a slot window, V a service, all other letters are raw u32s. */
-const char *const bb_layout[256] = {
-    [0x00]="", [0x01]="", [0x02]="S", [0x03]="L",
-    [0x10]="D", [0x11]="DS", [0x12]="GS",
-    [0x20]="DSS", [0x21]="DSS", [0x22]="DSS", [0x23]="DSS", [0x24]="DSS",
-    [0x25]="DS", [0x26]="DS",
-    [0x30]="DSS", [0x31]="DSS", [0x32]="DSS", [0x33]="DSS", [0x34]="DSS",
-    [0x35]="DSS", [0x36]="DS",
-    [0x40]="J", [0x41]="SJ", [0x42]="SJ",
-    [0x50]="QFA", [0x51]="QLMA",
-    [0x60]="DC", [0x61]="DSA", [0x62]="DSM", [0x63]="LMS",
-    [0x64]="BA", [0x65]="QBMA",
-    [0x70]="DA", [0x71]="DA", [0x72]="DSS", [0x73]="LSS",
-    [0x74]="LS", [0x75]="DS", [0x76]="DS",
-    [0x80]="DL", [0x81]="LS",
-    [0x90]="DTS", [0x91]="S", [0x92]="S",
-    [0xa0]="DTS", [0xa1]="DS", [0xa2]="DSS", [0xc0]="VA"
+const Opcode bb_opcodes[256] = {
+    [0x00] = {"NOP", ""},
+    [0x01] = {"RET_NONE", ""},
+    [0x02] = {"RET", "S"},
+    [0x03] = {"RET_REF", "L"},
+    [0x10] = {"RESET", "D"},
+    [0x11] = {"MOV", "DS"},
+    [0x12] = {"STORE_GLOBAL", "GS"},
+    [0x20] = {"ADD", "DSS"},
+    [0x21] = {"SUB", "DSS"},
+    [0x22] = {"MUL", "DSS"},
+    [0x23] = {"DIV", "DSS"},
+    [0x24] = {"MOD", "DSS"},
+    [0x25] = {"NEG", "DS"},
+    [0x26] = {"POS", "DS"},
+    [0x27] = {"ADD_DYNAMIC", "DSS"},
+    [0x30] = {"EQ", "DSS"},
+    [0x31] = {"NE", "DSS"},
+    [0x32] = {"LT", "DSS"},
+    [0x33] = {"LE", "DSS"},
+    [0x34] = {"GT", "DSS"},
+    [0x35] = {"GE", "DSS"},
+    [0x36] = {"NOT", "DS"},
+    [0x40] = {"JMP", "J"},
+    [0x41] = {"JT", "SJ"},
+    [0x42] = {"JF", "SJ"},
+    [0x50] = {"CALL", "QFA"},
+    [0x51] = {"INVOKE", "QLMA"},
+    [0x60] = {"CLASS", "DC"},
+    [0x61] = {"NEW", "DSA"},
+    [0x62] = {"GET", "DSM"},
+    [0x63] = {"SET", "LMS"},
+    [0x64] = {"BASE", "BA"},
+    [0x65] = {"SUPER", "QBMA"},
+    [0x70] = {"LIST", "DA"},
+    [0x71] = {"DICT", "DA"},
+    [0x72] = {"INDEX", "DSS"},
+    [0x73] = {"PUT", "LSS"},
+    [0x74] = {"APPEND", "LS"},
+    [0x75] = {"LEN", "DS"},
+    [0x76] = {"KEYS", "DS"},
+    [0x77] = {"SNAPSHOT", "DS"},
+    [0x80] = {"REF", "DL"},
+    [0x81] = {"WRITE", "LS"},
+    [0x90] = {"ERROR", "DTS"},
+    [0x91] = {"THROW", "S"},
+    [0x92] = {"PANIC", "S"},
+    [0xa0] = {"CAST", "DTS"},
+    [0xa1] = {"FORMAT", "DS"},
+    [0xa2] = {"CONCAT", "DSS"},
+    [0xc0] = {"SERVICE", "VA"},
 };
 
 typedef struct {
@@ -33,7 +68,7 @@ static bool receiver(Function *f, Id slot) {
 static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
-    const char *format = bb_layout[op];
+    const char *format = bb_opcodes[op].layout;
     if (!format) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
@@ -66,6 +101,10 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                 if ((op == 0x90 || op == 0xa2) && type && type != 15)
                     reject(b, "expected string");
                 if (op == 0x61 && type && type != 19) reject(b, "expected class object");
+                if (op == 0x77 && type && type != 16 && type != 17)
+                    reject(b, "expected collection");
+                if (op == 0x27 && type && !(type >= 2 && type <= 15) && !is_error(b, type))
+                    reject(b, "invalid addition operand");
                 if (op >= 0x20 && op <= 0x26 && type && (type < 2 || type > 13))
                     reject(b, "expected numeric operand");
             }

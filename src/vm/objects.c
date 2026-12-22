@@ -132,7 +132,9 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
     }
     if (x.type != LIST && x.type != DICT && x.type != STRING) reject(b, "expected collection");
     if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};
-    if (op == 0x76) {
+    if (op == 0x77 && x.type == LIST) return x;  // Updates replace list storage.
+    if (op == 0x76 || op == 0x77) {
+        if (op == 0x77 && x.type != DICT) reject(b, "expected collection");
         if (x.type != DICT) reject(b, "expected dictionary");
         Scalar keys = {.type=LIST, .length=x.length/2, .object=bb_object(b, x.length/2, 0)};
         for (Id i = 0; i < keys.length; i++) keys.object->items[i] = x.object->items[i*2];

@@ -7,8 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "cli/output.h"
 
 typedef uint32_t Id;
 #define ABSENT UINT32_MAX
@@ -184,21 +183,18 @@ static Id receiver(Node *n) {
     return evaluate(n);
 }
 
-static bool string_expr(Node *n) {
-    if (n->form == LITERAL) return n->token->kind == STRING;
-    if (n->form == CAST) return !strcmp(n->token->text, "string");
-    if (n->form == BINARY && n->token->kind == '+') return string_expr(n->left);
-    if (n->form == READ && n->binding) {
-        if (n->binding->type) return !strcmp(n->binding->type->text, "string");
-        if (n->binding->form == ASSIGN && n->binding->left && n->binding->left->form == LITERAL)
-            return n->binding->left->token->kind == STRING;
-    }
-    return false;
+/* A binding's initializer cannot predict its value at a later read. */
+static bool literal_string(Node *n) {
+    return (n->form == LITERAL && n->token->kind == STRING) ||
+           (n->form == CAST && !strcmp(n->token->text, "string"));
 }
 
 static Id binary(Node *n) {
     switch (n->token->kind) {
-    case '+': return string_expr(n->left) || string_expr(n->right) ? 0xa2 : 0x20;
+    case '+':
+        if (literal_string(n->left) && literal_string(n->right)) return 0xa2;
+        if (n->left->form == LITERAL && n->left->token->kind == NUMBER) return 0x20;
+        return 0x27;
     case '-': return 0x21;
     case '*': return 0x22;
     case '/': return 0x23;
@@ -271,14 +267,6 @@ static void expression(Node *n, Id d) {
     case INDEX: case BINARY:
         x = evaluate(n->left);
         y = evaluate(n->right);
-        if (n->form == BINARY && binary(n) == 0xa2) {
-            if (n->left->form == READ && n->left->binding->form == CATCH) {
-                op(0xa1, 0); arg(x); arg(x);
-            }
-            if (n->right->form == READ && n->right->binding->form == CATCH) {
-                op(0xa1, 0); arg(y); arg(y);
-            }
-        }
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
         break;
     case CONDITIONAL:
@@ -348,12 +336,7 @@ static void repeat(Node *n) {
         } else {
             Id items = slot(n) + 1;
             expression(n->left, items);
-            Node *collection = n->left;
-            if (collection->form == READ && collection->binding) collection = collection->binding;
-            if (collection->form == MAP || (collection->type && !strcmp(collection->type->text, "dict")) ||
-                (collection->form == ASSIGN && collection->left && collection->left->form == MAP)) {
-                op(0x76, 0); arg(items); arg(items);
-            }
+            op(0x77, 0); arg(items); arg(items);
             index = temps(1);
             move(index, 0, 3);
             limit = temps(1);
@@ -628,34 +611,23 @@ static int write_image(const char *path, const char *output) {
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
-    struct stat src, dst;
-    if (!stat(output, &dst) && (!S_ISREG(dst.st_mode) ||
-        (!stat(path, &src) && src.st_dev == dst.st_dev && src.st_ino == dst.st_ino)))
-        fail(-1, "output must be a regular file distinct from source");
-    static Buffer temporary;
-    char *tmp = reserve(&temporary, strlen(output)+12, 1, -1);
-    memcpy(tmp, output, strlen(output));
-    memcpy(tmp + strlen(output), ".tmp.XXXXXX", sizeof ".tmp.XXXXXX");
-    int fd = mkstemp(tmp);
-    if (fd < 0) { perror(output); return 1; }
-    FILE *out = fdopen(fd, "wb");
-    if (!out) { perror(output); close(fd); unlink(tmp); return 1; }
+    OutputFile file;
+    if (!open_output(&file, path, output)) return 1;
+    FILE *out = file.stream;
     bool ok = fwrite(header.bytes.data, 1, header.size, out) == header.size;
     for (Id i = 0; ok && i < count; i++) {
         Section *s = sections[i];
         ok = fwrite(s->bytes.data, 1, s->size, out) == s->size;
     }
-    if (fclose(out) || !ok) { perror(output); unlink(tmp); return 1; }
+    if (fclose(out) || !ok) { perror(output); return finish_output(&file, 0); }
     char error[256];
-    BBImage *image = bb_load(tmp, error, sizeof error);
+    BBImage *image = bb_load(file.temporary, error, sizeof error);
     if (!image) {
         fprintf(stderr, "%s: bytecode verification failed: %s\n", path, error);
-        unlink(tmp);
-        return 1;
+        return finish_output(&file, 0);
     }
     bb_free(image);
-    if (rename(tmp, output)) { perror(output); unlink(tmp); return 1; }
-    return 0;
+    return finish_output(&file, 1);
 }
 
 int build_image(Node *root, int slots, const char *source, const char *path,

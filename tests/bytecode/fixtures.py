@@ -65,6 +65,8 @@ def valid():
 
 
 def invalid():
+    yield "snapshot-type", image(b"\x77\x0c" + words(0, 42) + RET)
+    yield "dynamic-add-mode", image(b"\x27\xfc" + words(0, 1, 2) + RET)
     golden = image()
     for length in range(len(golden)):
         yield f"cut-{length}", golden[:length]

@@ -144,7 +144,7 @@ static void run_frames(BBImage *b) {
         Scalar *slot = NULL;
         Binding binding = {0};
         Scalar operands[2] = {0};
-        const char *layout = bb_layout[op];
+        const char *layout = bb_opcodes[op].layout;
         for (Id i = 0; layout[i]; i++) {
             char kind = layout[i];
             Id x = fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
@@ -213,7 +213,7 @@ static void run_frames(BBImage *b) {
         case 0x70: case 0x71:
             assign(b, frame, d, bb_collection(b, op, frame->slots+fields[1], count, x, y, x));
             break;
-        case 0x72: case 0x75: case 0x76:
+        case 0x72: case 0x75: case 0x76: case 0x77:
             assign(b, frame, d, bb_collection(b, op, NULL, 0, x, y, x));
             break;
         case 0x73: case 0x74: {

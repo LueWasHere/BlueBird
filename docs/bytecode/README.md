@@ -148,7 +148,7 @@ dispatch and base access. See [language rules](../language/).
 
 Each instruction begins with `opcode:u8, modes:u8` followed by exactly the
 listed operands, packed left to right. Opcode numbers are hexadecimal.
-Only D, S and L consume mode bits. Number these operands from zero in
+Only D (including D?), S and L consume mode bits. Number these operands from zero in
 appearance order. Bits 2i and 2i+1 encode operand i as a two-bit integer.
 Unused bits must be zero.
 
@@ -177,6 +177,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 12 | STORE_GLOBAL | globalID S | assign a global |
 | 20–24 | ADD SUB MUL DIV MOD | D S S | arithmetic in operand order |
 | 25–26 | NEG POS | D S | numeric sign |
+| 27 | ADD_DYNAMIC | D S S | resolve BlueBird `+` using current values |
 | 30–35 | EQ NE LT LE GT GE | D S S | compare, produce bool |
 | 36 | NOT | D S | invert bool |
 | 40 | JMP | target | unconditional branch |
@@ -196,6 +197,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 74 | APPEND | L S | append value copy to list |
 | 75 | LEN | D S | length as int64 |
 | 76 | KEYS | D S | list of keys in insertion order |
+| 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys |
 | 80 | REF | D L | bind a fresh alias to a cell |
 | 81 | WRITE | L S | assign through an alias |
 | 90 | ERROR | D type S | create error with string message |
@@ -205,6 +207,14 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | a1 | FORMAT | D S | render using print formatting |
 | a2 | CONCAT | D S S | concatenate strings |
 | c0 | SERVICE | serviceID:u16 args | invoke runtime service |
+
+ADD_DYNAMIC concatenates two strings, two errors, or one of each,
+using each error’s message. Numeric operands use ADD semantics. Other
+pairs fail. SNAPSHOT returns a list independent of subsequent collection
+updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
+retain their more specific contracts. These two additions to experimental
+0.1 bring the total to 50 instructions. Earlier readers reject images
+containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
 Service 0 is `print`, emitting argument renderings separated by one space
@@ -346,11 +356,36 @@ The second operand of MOV uses mode 3 shifted left two bits.
 Expected stdout is `34 32 0a` in hex. Changing byte 273 to `0d` makes
 the destination a global, which must fail verification before any output.
 
+## Reading a BBA listing
+
+`bluebird disasm main.bbc` emits a deterministic text listing to stdout.
+Use `-o main.bba` to save it. The [worked listing](../../tests/bytecode/print.bba)
+comes from the 298-byte image above. Listings are for reading and debugging.
+Assembly input and exact binary reconstruction remain future work.
+
+- `.bbvm` and `.entry` identify the format and initial function. Constants
+  are typed. Quoted data escapes quotes, backslashes, line breaks and tabs.
+  Other nonprintable or non-ASCII bytes use `\xHH`.
+- `.type`, `.class`, `.field`, `.method`, `.global` and `.function`
+  describe declarations. `fnN`, `classN` and `typeN` identify functions,
+  classes and named type descriptors. Unconstrained slots default to
+  mutable `any`. A `.slot` records additional constraints.
+- Instructions list destinations first. `_` discards a call result.
+  `@N`, `$N`, `%N` and `#N` follow the mode table. A local reference
+  source uses `&N`. Members use a string constant ID. Argument windows
+  list the first slot and argument count separately.
+- Labels such as `:L40` use function-relative byte offsets. A semicolon
+  introduces a comment. Each instruction includes its decimal PC.
+  `.catch` gives a protected interval, error descriptor, target and slot.
+- Debug images include `.file`, `.loc` and `.symbol` records. Locations
+  list function, PC, file, line and column. Symbols give function, slot,
+  live interval and name. Stripped images omit these records.
+
 ## Tooling and conformance plan
 
 The C toolchain supports direct execution, build, verification and both
-image runners. The explicit run, check, inspect and disasm subcommands
-remain planned.
+image runners, inspection and disassembly. The explicit run and check
+subcommands remain planned.
 
 - `bluebird main.bb` and `bluebird run main.bb` compile and run in memory.
   `bluebird check main.bb` checks source without executing it.

@@ -250,7 +250,7 @@ static void declarations(BBImage *b) {
     r = b->sections[3];
     b->globals = count(b, &r, 12);
     b->global = allocate(b, b->globals, sizeof(Binding));
-    Id *names = allocate(b, b->globals, sizeof(Id));
+    Id *names = b->global_names = allocate(b, b->globals, sizeof(Id));
     for (Id i = 0; i < b->globals; i++) {
         names[i] = name_id(b, word(b, &r));
         for (Id j = 0; j < i; j++)

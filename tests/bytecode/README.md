@@ -27,6 +27,17 @@ copy. It includes the README Fibonacci functions at input 93. Tests also
 check failed builds preserve existing output and debug locations survive
 without access to the original source.
 
+## Dynamic operations and listings
+
+`dynamic_add.bb` and `dynamic_each.bb` exercise unannotated parameters,
+rebinding, error messages and iteration during mutation. Both runners
+must match direct execution in debug and stripped mode.
+
+The listing tests check all 50 mnemonics, branch labels, escaped data,
+metadata, source mappings and file replacement. Both tools must reject
+every malformed vector before printing a listing. Compare the output of
+`build/bluebird disasm tests/bytecode/print.bbc` with [print.bba](print.bba).
+
 ## Binary review
 
 The [specification](../../docs/bytecode/) defines the 298-byte `print.bbc`.
