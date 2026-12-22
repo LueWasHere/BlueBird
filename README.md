@@ -5,6 +5,7 @@
 <h1 align="center">BlueBird</h1>
 
 <p align="center">
+  The BlueBird Programming language.
   <strong>No macros. No magic. Just flight.</strong>
 </p>
 
