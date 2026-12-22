@@ -192,7 +192,8 @@ See the [language notes](docs/language/) for current syntax and the
 
 The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. Implementation is pending.
 
-- [ ] Add golden images, malformed inputs and source parity tests.
+- [x] Add [golden images, malformed inputs and source parity tests](tests/bytecode/).
+- [ ] Pass `make bytecode-conformance` with the portable compiler and both runners.
 - [ ] Lower expressions to frame slots and implement global reads and explicit global writes.
 - [ ] Build and disassemble `.bbc` files with debug information enabled by default.
 - [ ] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
@@ -232,7 +233,7 @@ Make sure to update tests as appropriate.
 ---
 
 ## ⚖️ License
-MIT License © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 ---
 

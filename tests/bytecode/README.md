@@ -1,0 +1,46 @@
+# BBVM 0.1 conformance
+
+Run `make bytecode-fixtures` or `make test` from the repository root.
+These check fixture integrity and current C source behavior. They do
+not certify a loader. The explicit global assignment in `global.bb`
+is reserved for Phase 3.
+
+Run `make bytecode-conformance` with a built `build/bbvm` and a portable
+`build/bluebird`. This target intentionally fails until those tools exist.
+It runs each image through verification and both runners as independent
+processes. A malformed image must produce a diagnostic and a nonzero
+exit with no stdout. A timeout, signal or sanitizer failure fails the test.
+The source cases compare output and status, including panic details,
+after two identical builds in each mode and deletion of the source copy.
+
+## Binary review
+
+The [specification](../../docs/bytecode/) defines the 298-byte `print.bbc`.
+Review its bytes with `od -Ax -tx1 -v tests/bytecode/print.bbc`.
+The five other pinned files must be rejected.
+
+| File | Reason |
+|---|---|
+| global-dest.bbc | Byte 273 selects a global destination for MOV |
+| handler-pc.bbc | Handler jumps into an operand |
+| join.bbc | RESET leaves the print argument uninitialized on one incoming edge |
+| late-opcode.bbc | Invalid instruction after print tests whole-image verification |
+| none-result.bbc | CALL attempts to capture a NONE return |
+
+`fixtures.py` constructs the full corpus independently of the compiler,
+including every shorter prefix of the golden file. The pinned files
+guard against accidental generator changes. To materialize all cases,
+run the following from this directory in a fresh working folder containing
+a copy of `fixtures.py` or use an empty output directory here.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from fixtures import valid, invalid
+for label, cases in [('valid', valid()), ('invalid', invalid())]:
+    folder = Path('vectors') / label
+    folder.mkdir(parents=True)
+    for name, data in cases:
+        (folder / (name + '.bbc')).write_bytes(data)
+PY
+```

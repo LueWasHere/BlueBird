@@ -13,7 +13,13 @@ build/value-test: tests/unit/value.c build/runtime/value.o build/runtime/heap.o 
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
 build/heap-test: tests/unit/heap.c build/runtime/value.o build/runtime/heap.o build/diagnostics/error.o
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
-test: all build/value-test build/heap-test
+.PHONY: bytecode-fixtures bytecode-conformance
+bytecode-fixtures: all
+	python3 tests/bytecode/conformance.py
+bytecode-conformance: bytecode-fixtures
+	python3 tests/bytecode/conformance.py --vm
+
+test: bytecode-fixtures all build/value-test build/heap-test
 	build/heap-test
 	build/value-test
 	python3 tests/run.py --strict

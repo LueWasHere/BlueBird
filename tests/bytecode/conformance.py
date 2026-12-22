@@ -1,0 +1,127 @@
+"""Run fixture integrity checks now and the portable runner contract with --vm."""
+import argparse
+from pathlib import Path
+from struct import unpack_from
+from subprocess import run
+from tempfile import TemporaryDirectory
+import unittest
+
+from fixtures import valid, invalid
+
+HERE = Path(__file__).resolve().parent
+BIN = HERE.parents[1] / "build"
+CLI = BIN / "bluebird"
+VM = BIN / "bbvm"
+GOOD = list(valid())
+BAD = list(invalid())
+SOURCES = {
+    "stress": b"42\n", "print": b"42\n", "none": b"42\n",
+    "escape": b"Value: 1\nValue: 2\nValue: 3\nValue: 20\n",
+    "../integration/functions": b"55\n8\n7\ntrue\nfalse\ntrue\ntrue\n",
+    "../integration/classes": b"animal\nMax: woof\n1 0 dog\nMax: woof\n2 Max\nMax: woof\n2\n",
+    "../integration/typed_errors": b"InputError bad input\nValueError value\nError text\ngone\nlocal\n",
+    "panic": None,
+}
+
+
+class Cases(unittest.TestCase):
+    def invoke(self, *args, failure=False, stdout=b""):
+        p = run(args, cwd=self.tmp, capture_output=True, timeout=5)
+        info = (args, p.returncode, p.stdout[:200], p.stderr[:300])
+        if failure:
+            self.assertIn(p.returncode, range(1, 126), info)
+            self.assertTrue(p.stderr.strip(), info)
+            for marker in (b"Sanitizer", b"runtime error:", b"Traceback", b"Usage:"):
+                self.assertNotIn(marker, p.stderr, info)
+        else:
+            self.assertEqual((p.returncode, p.stderr), (0, b""), info)
+        if stdout is not None:
+            self.assertEqual(p.stdout, stdout, info)
+        return p
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def execute(self, runner, path, output):
+        p = self.invoke(runner, path, failure=output is None, stdout=output or b"")
+        if output is None:
+            self.assertIn(b"fatal sentinel", p.stderr)
+            self.assertIn(b"ValueError", p.stderr)
+        return p.returncode
+
+
+class Integrity(Cases):
+    def test_vectors(self):
+        vectors = GOOD + BAD
+        self.assertEqual(len(dict(vectors)), len(vectors))
+        self.assertEqual(len(set(data for _, data in vectors)), len(vectors))
+        golden = dict(GOOD)["print"]
+        self.assertEqual(len(golden), 298)
+        self.assertEqual([data for name, data in BAD if name.startswith("cut-")],
+                         [golden[:i] for i in range(298)])
+        pinned = {"print", "global-dest", "handler-pc", "join", "none-result", "late-opcode"}
+        for name in pinned:
+            self.assertEqual((HERE / (name + ".bbc")).read_bytes(), dict(vectors)[name])
+        for name, data in GOOD:
+            with self.subTest(name=name):
+                count, directory, entry, size = unpack_from("<IIIQ", data, 12)
+                self.assertEqual((directory, entry, size), (32, 0, len(data)))
+                pos = directory + 24 * count
+                for i in range(count):
+                    offset, length = unpack_from("<QQ", data, directory + 24*i + 8)
+                    self.assertEqual(offset, pos)
+                    pos += length
+                self.assertEqual(pos, size)
+
+    def test_source_baselines(self):
+        for name, output in SOURCES.items():
+            with self.subTest(name=name):
+                self.execute(CLI, HERE / (name + ".bb"), output)
+
+
+class Portable(Cases):
+    def test_verify_and_execute(self):
+        path = self.tmp / "case.bbc"
+        for group, reject in [(GOOD, False), (BAD, True)]:
+            for name, data in group:
+                path.write_bytes(data)
+                for command in [(CLI, "verify"), (CLI,), (VM,)]:
+                    with self.subTest(vector=name, command=command):
+                        output = b"" if reject else (None if len(command) == 2 else b"42\n")
+                        self.invoke(*command, path, failure=reject, stdout=output)
+
+    def test_roundtrip(self):
+        for name, output in {**SOURCES, "global": b"11\n"}.items():
+            for flags in [(), ("--strip",)]:
+                with self.subTest(name=name, flags=flags):
+                    source = self.tmp / "main.bb"
+                    source.write_bytes((HERE / (name + ".bb")).read_bytes())
+                    status = self.execute(CLI, source, output)
+                    path = self.tmp / "main.bbc"
+                    builds = []
+                    for _ in range(2):
+                        path.unlink(missing_ok=True)
+                        self.invoke(CLI, "build", source, *flags, "-o", path, stdout=None)
+                        builds.append(path.read_bytes())
+                    self.assertEqual(*builds)
+                    source.unlink()
+                    self.invoke(CLI, "verify", path, stdout=None)
+                    count, directory = unpack_from("<II", builds[0], 12)
+                    ids = [unpack_from("<I", builds[0], directory + 24*i)[0]
+                           for i in range(count)]
+                    self.assertEqual(8 in ids, not flags)
+                    for runner in (CLI, VM):
+                        self.assertEqual(self.execute(runner, path, output), status)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--vm", action="store_true")
+    args = parser.parse_args()
+    print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors", flush=True)
+    if args.vm and not VM.is_file():
+        parser.error("build/bbvm is required for Phase 3 execution tests")
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Portable if args.vm else Integrity)
+    raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())
