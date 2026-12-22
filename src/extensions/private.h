@@ -14,7 +14,7 @@ struct BBModule {
     char *name;
     NativeFunction *functions;
     size_t count;
-    void *state;
+    void *state, *library;
     BBShutdown shutdown;
     const char *version;
     const BBSignature *expected;

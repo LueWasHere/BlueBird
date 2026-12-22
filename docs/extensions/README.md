@@ -1,9 +1,9 @@
 # C extensions · Phase 4.3 design
 
 The compiler reads version 1 manifests and interfaces, validates mixed
-modules and emits portable BBVM 0.2 dependencies. The [static runtime](runtime.md)
-links registered providers before execution. Neither CLI loads shared libraries
-yet. The dynamic loader, callbacks and packaging sections describe planned work.
+modules and emits portable BBVM 0.2 dependencies. Both launchers
+[load native providers](runtime.md#running-a-shared-library) on Linux x86-64
+and ARM64. Callbacks and packaging remain planned work.
 
 **Each function in a module has exactly one implementation.** The author
 chooses C or BlueBird per function. A module can mix them. The platform
@@ -65,7 +65,7 @@ linux-x86_64 = "native/linux-x86_64/vector.so"
 linux-arm64 = "native/linux-arm64/vector.so"
 ```
 
-The proposed loader accepts a small TOML profile. Use the exact keys above in
+The loader accepts a small TOML profile. Use the exact keys above in
 any order within each table, one assignment per line. Allow blank lines,
 spaces, tabs and whole-line `#` comments. Values are the literal integer 1,
 double-quoted ASCII strings without escapes or a single-line array of such

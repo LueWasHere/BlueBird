@@ -15,14 +15,16 @@ The parser builds a syntax tree and resolution maps names to bindings.
 
 ## Portable bytecode
 
-The compiler lowers the resolved tree to [BBVM 0.1](../bytecode/).
+The compiler lowers the resolved tree to [BBVM 0.1 or 0.2](../bytecode/).
 For `bluebird FILE.bb`, the loader takes ownership of the emitted bytes
 and verifies them in memory. No temporary file is needed. Source offsets
 and parameter locations stay available for diagnostics with excerpts
 and carets until execution ends.
 
 Direct execution, `bluebird FILE.bbc` and `bbvm FILE.bbc` share the
-verifier, slot engine and managed heap. Only `bluebird` links the compiler.
+verifier, slot engine, managed heap and [native loader](../extensions/runtime.md).
+Both tools parse manifest and interface metadata. Only `bluebird` resolves
+source programs and emits bytecode.
 Each frame has indexed slots for arguments, locals and temporaries.
 
 The slot engine handles scalar operations, calls, errors, references,

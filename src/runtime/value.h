@@ -14,3 +14,4 @@ typedef struct {
 
 Type type_name(const char *name);
 Number numeric_literal(const char *text, int offset);
+uint32_t wire_type(Type t);

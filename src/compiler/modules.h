@@ -3,6 +3,7 @@
 
 // File zero is the entry point. IDs also index the bytecode debug file table.
 Node *load_program(const char *path, const char *output);
+const char *source_manifest(const char *name);
 int module_count(void);
 const char *module_path(int id);
 const char *module_source(int id);

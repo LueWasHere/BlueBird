@@ -56,7 +56,7 @@ struct BBImage {
     // Survives frame unwinding, including allocation failures at the depth limit.
     TraceSite trace[MAX_DEPTH];
     Id trace_depth;
-    bool verified;
+    bool verified, native_disabled;
     BBSource *source;
     char *error;
     size_t capacity;

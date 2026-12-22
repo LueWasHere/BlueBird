@@ -15,13 +15,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: bluebird inspect FILE.bbc\n       bluebird disasm FILE.bbc [-o FILE.bba]\n");
         return 2;
     }
-    if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false);
+    if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false, (LaunchOptions){0});
     const char *command = argc > 1 ? argv[1] : "";
     bool build = !strcmp(command, "build");
     BuildOptions options = {.check = !strcmp(command, "check")};
+    if (!build && !options.check && !launch_options(&argc, argv, &options.launch)) return 2;
+    command = argc > 1 ? argv[1] : "";
     bool explicit = build || options.check || !strcmp(command, "run");
     if (!strcmp(command, "--help") || (build ? argc < 3 : argc != (explicit ? 3 : 2))) {
-        fprintf(stderr, "Usage: bluebird [run] FILE.bb | FILE.bbc\n       bluebird check FILE.bb\n"
+        fprintf(stderr, "Usage: bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird check FILE.bb\n"
                         "       bluebird verify FILE.bbc\n       bluebird inspect FILE.bbc\n"
                         "       bluebird disasm FILE.bbc [-o FILE.bba]\n"
                         "       bluebird build FILE.bb [-o FILE.bbc] [--release]\n"
@@ -51,7 +53,11 @@ int main(int argc, char **argv) {
             sprintf(dest, "%s%s", path, ext && !strcmp(ext, ".bb") ? "c" : ".bbc");
             output = dest;
         }
-    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check);
+    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check, options.launch);
+    if (options.launch.root) {
+        fputs("--module-root applies only to saved images\n", stderr);
+        return 2;
+    }
     Node *root = load_program(path, output);
     int slots = resolve(root);
     return build_image(root, slots, path, output, options);

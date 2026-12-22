@@ -1,4 +1,6 @@
-# Testing a static C extension
+# Running C extensions
+
+## Testing a static C extension
 
 The [public header](../../include/bluebird.h) defines the experimental ABI 0.1.
 The [test provider](../../tests/extensions/provider.c) builds with only that
@@ -54,7 +56,50 @@ before the entry point runs, including exports that the program never calls.
 
 The compiler accepts Linux x86-64 and ARM64 target declarations without
 opening shared libraries. `bluebird verify` checks images without providers.
-The regular launchers have no registered user modules yet, so executing a
-native dependency reports a missing provider. Shared library loading and
-callbacks into BlueBird remain separate stages. Native code runs with host
-privileges.
+
+## Running a shared library
+
+Only run trusted native code. A shared library can execute constructors when
+opened, before its registration function runs. Its code and dependencies run
+with the permissions of the host process. The OS handles transitive shared
+library dependencies. BlueBird does not sandbox them.
+
+For the [vector project](README.md#a-mixed-module), place the Linux shared
+library at the path declared for the machine that runs the program. Export
+`bb_module_init_v1` with C linkage and register every native function in the
+manifest. Source execution uses the module directories resolved during
+compilation. A saved image needs an explicit trusted root containing the
+module directories, including each manifest, interface and target library.
+
+```sh
+build/bluebird project/main.bb
+build/bluebird build project/main.bb -o app.bbc
+build/bluebird --module-root project app.bbc
+build/bbvm --module-root project app.bbc
+```
+
+Both launchers verify the image and check every module's identity, version,
+ABI, function list, interface signatures, resolved paths and ELF target
+before opening the first library. The loader opens each provider with
+`RTLD_NOW | RTLD_LOCAL`. Registration checks the actual exports before
+the first program instruction. Shutdown hooks run in reverse registration
+order before libraries close.
+
+Use `--no-native` to reject native dependencies before initialization.
+Pure BlueBird programs and built-in file operations remain available.
+
+```sh
+build/bluebird --no-native project/main.bb
+build/bbvm --no-native app.bbc
+```
+
+The [dynamic fixture](../../tests/extensions/dynamic.c) uses the public
+header and records lifecycle events. Run the tests from the repository root.
+
+```sh
+make all build/linkage-test build/sample.so build/missing.so
+python3 tests/bytecode/dynamic.py
+```
+
+The tests use temporary directories and exercise both launchers. Calling
+back into BlueBird from C remains a separate stage.

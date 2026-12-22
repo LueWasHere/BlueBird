@@ -3,13 +3,14 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
 engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
-runner := build/cli/bbvm.o build/cli/image.o $(engine)
+metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
+runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
 .PHONY: all test clean sanitize
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
-	$(CC) $(LDFLAGS) $^ -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -o $@
 build/bluebird: $(objects)
-	$(CC) $(LDFLAGS) $^ -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -o $@
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -19,10 +20,10 @@ build/provider.o: tests/extensions/provider.c
 build/extension-errors.bbc: tests/extensions/errors.bb build/bluebird
 	build/bluebird build $< -o $@
 build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | build/extension-errors.bbc
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -pthread -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 -include build/provider.d
 build/%-test: tests/unit/%.c $(engine)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
 bytecode-fixtures: all
 	python3 tests/bytecode/conformance.py

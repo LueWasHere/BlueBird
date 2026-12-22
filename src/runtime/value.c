@@ -31,3 +31,9 @@ Number numeric_literal(const char *text, int offset) {
     if (x > INT64_MAX) return (Number){.type=U64, .wide=x};
     return (Number){.type=INT, .number=(int64_t)x};
 }
+
+uint32_t wire_type(Type t) {
+    static const uint32_t tags[] = {[INT]=5,[BOOL]=1,[STR]=15,[LIST]=16,[I8]=2,[I16]=3,[I32]=4,
+        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17,[CALLABLE]=20};
+    return tags[t];
+}
