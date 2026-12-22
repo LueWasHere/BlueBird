@@ -148,7 +148,7 @@ class Listings(Cases):
             names.update(re.findall(rb"^    ([A-Z_]+)\b", listing, re.M))
         expected = b"""NOP RET_NONE RET RET_REF RESET MOV STORE_GLOBAL ADD SUB MUL DIV MOD
             NEG POS ADD_DYNAMIC EQ NE LT LE GT GE NOT JMP JT JF CALL INVOKE CLASS NEW
-            GET SET BASE SUPER LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE
+            GET SET BASE SUPER LIST DICT INDEX PUT APPEND LEN KEYS SNAPSHOT REF WRITE REBIND_REF
             ERROR THROW PANIC CAST FORMAT CONCAT SERVICE"""
         self.assertEqual(names, set(expected.split()))
 

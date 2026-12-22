@@ -47,6 +47,7 @@ const Opcode bb_opcodes[256] = {
     [0x77] = {"SNAPSHOT", "DS"},
     [0x80] = {"REF", "DL"},
     [0x81] = {"WRITE", "LS"},
+    [0x82] = {"REBIND_REF", "DL"},
     [0x90] = {"ERROR", "DTS"},
     [0x91] = {"THROW", "S"},
     [0x92] = {"PANIC", "S"},
@@ -88,7 +89,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                 if ((!mode && x >= f->slots) || (mode == 1 && x >= b->globals) ||
                     (mode == 2 && x >= b->constants)) reject(b, "source out of bounds");
                 if (!mode) {
-                    if ((op == 3 || op == 0x80) && receiver(f, x))
+                    if ((op == 3 || op == 0x80 || op == 0x82) && receiver(f, x))
                         reject(b, "receiver reference");
                     in->reads[in->nread++] = x;
                 }
@@ -150,12 +151,13 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
+    if (op == 0x82) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
     if ((op == 1 && f->result && f->result != NONE) ||
         ((op == 2 || op == 3) && f->result == NONE) || (op == 3 && f->result))
         reject(b, "return contract mismatch");
     if (op == 0x10 && in->dest < f->arity) reject(b, "reset of parameter");
-    if (op == 0x80 && f->slot[in->dest].type) reject(b, "typed reference");
+    if ((op == 0x80 || op == 0x82) && f->slot[in->dest].type) reject(b, "typed reference");
 }
 
 typedef struct {

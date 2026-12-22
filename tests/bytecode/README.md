@@ -22,7 +22,7 @@ of short-lived strings while retaining an escaped cell.
 `make bytecode-conformance` adds compiler round trips and runs as part of
 `make test`. Focused fixtures check reproducibility, output, status and
 panic details in both debug and stripped modes. The larger corpus compares
-the source interpreter with both file runners after deleting the source
+direct in-memory execution with both file runners after deleting the source
 copy. It includes the README Fibonacci functions at input 93. Tests also
 check failed builds preserve existing output and debug locations survive
 without access to the original source.
@@ -33,7 +33,7 @@ without access to the original source.
 rebinding, error messages and iteration during mutation. Both runners
 must match direct execution in debug and stripped mode.
 
-The listing tests check all 50 mnemonics, branch labels, escaped data,
+The listing tests check all 51 mnemonics, branch labels, escaped data,
 metadata, source mappings and file replacement. Both tools must reject
 every malformed vector before printing a listing. Compare the output of
 `build/bluebird disasm tests/bytecode/print.bbc` with [print.bba](print.bba).

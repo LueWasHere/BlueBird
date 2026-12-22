@@ -36,7 +36,7 @@ typedef struct Frame {
 } Frame;
 
 HeapObject *bb_object(BBImage *b, Id count, size_t bytes);
-void bb_collect(BBImage *b, Frame *frame, Scalar *globals);
+size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals);
 Scalar bb_read(Scalar v);
 Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);

@@ -2,7 +2,8 @@ CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 CPPFLAGS += -Isrc
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
-runner := build/cli/bbvm.o build/cli/image.o build/bytecode/image.o build/bytecode/verify.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+engine := build/bytecode/image.o build/bytecode/verify.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+runner := build/cli/bbvm.o build/cli/image.o $(engine)
 .PHONY: all test clean sanitize
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
@@ -12,9 +13,7 @@ build/bluebird: $(objects)
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
-build/value-test: tests/unit/value.c build/runtime/value.o build/runtime/heap.o build/diagnostics/error.o
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
-build/heap-test: tests/unit/heap.c build/runtime/value.o build/runtime/heap.o build/diagnostics/error.o
+build/%-test: tests/unit/%.c $(engine)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
 bytecode-fixtures: all

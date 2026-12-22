@@ -12,7 +12,7 @@ static void location(BBImage *b, Id fn, Id pc) {
 }
 
 static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
-    if (caller && caller->depth >= MAX_DEPTH) reject(b, "call depth exceeded");
+    if (caller && caller->depth >= MAX_DEPTH) reject(b, b->source ? "call stack overflow" : "call depth exceeded");
     Function *f = b->fn + fn;
     Block *mark = b->blocks;
     Frame *frame = allocate(b, 1, sizeof(Frame) + f->slots * sizeof(Scalar));
@@ -21,8 +21,15 @@ static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
     frame->fn = fn;
     frame->dest = dest;
     frame->depth = caller ? caller->depth + 1 : 1;
-    for (Id i = 0; i < f->arity; i++)
+    for (Id i = 0; i < f->arity; i++) {
+        if (b->source) {
+            b->source->declaration = true;
+            b->source->function = fn;
+            b->source->parameter = i+1;
+        }
         frame->slots[i] = bb_copy(b, bb_constrain(b, f->slot[i].type, bb_read(caller->slots[base + i])));
+        if (b->source) b->source->declaration = false;
+    }
     return frame;
 }
 
@@ -35,7 +42,7 @@ static Frame *pop(BBImage *b, Frame *frame) {
 
 static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
     if (dest == ABSENT) return;
-    if (!value.type) reject(b, "missing result");
+    if (!value.type) reject(b, b->source ? "missing return value" : "missing result");
     bb_store(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
 }
 
@@ -56,6 +63,10 @@ static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
         size_t used = strlen(msg);
         snprintf(msg+used, sizeof msg-used, " (%.*s)", (int)name.length, (const char *)name.text);
     }
+    else if (b->source) {
+        size_t used = strlen(msg);
+        snprintf(msg+used, sizeof msg-used, " (Error)");
+    }
     reject(b, msg);
 }
 
@@ -74,11 +85,11 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
             return frame;
         }
         Id effect = b->fn[frame->fn].effect;
-        if (effect && effect != 18 && effect != error.type) reject(b, "error contract violation");
+        if (effect && effect != 18 && effect != error.type) reject(b, "undeclared error type");
         frame = pop(b, frame);
     }
     location(b, origin, pc);
-    report(b, "uncaught error", error);
+    report(b, b->source ? "uncaught throw" : "uncaught error", error);
 }
 
 static Scalar *base_slot(BBImage *b, Scalar self, Id id) {
@@ -90,7 +101,7 @@ static Scalar *base_slot(BBImage *b, Scalar self, Id id) {
 
 static Frame *dispatch(BBImage *b, Frame *caller, Scalar self, Id fn, Id dest, Id base, Id count) {
     Function method = b->fn[fn];
-    if (count != method.arity) reject(b, "wrong method arity");
+    if (count != method.arity) reject(b, "wrong argument count");
     if (method.result == NONE && dest != ABSENT) reject(b, "capture of none");
     Frame *frame = push(b, caller, fn, dest, base);
     if (method.flags & 1) frame->slots[method.arity] = self;
@@ -110,15 +121,26 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         bool init = frame->stage++ == 1;
         Id fn = bb_method(b, &frame->pending, 0, init ? 4 : 8);
         if (fn == ABSENT) {
-            if (init && count) reject(b, "no constructor arguments expected");
+            if (init && count) reject(b, "wrong argument count");
             continue;
         }
         if (init) bb_access(b, id, b->fn[fn].flags);
         frame->pc = frame->site;
         return dispatch(b, frame, frame->pending, fn, ABSENT, base, init ? count : 0);
     }
-    for (Id i = 0; i < c.count; i++)
-        if (!frame->pending.object->items[c.fields+i].type) reject(b, "missing base initialization");
+    for (Id i = 0; i < c.count; i++) {
+        if (frame->pending.object->items[c.fields+i].type) continue;
+        if (b->source) {
+            Id init = bb_method(b, &frame->pending, 0, 4);
+            if (init != ABSENT) {
+                b->source->function = init;
+                b->source->parameter = 0;
+                b->source->declaration = true;
+            }
+            reject(b, "base not initialized");
+        }
+        reject(b, "missing base initialization");
+    }
     if (parent) *parent = frame->pending;
     else assign(b, frame, dest, frame->pending);
     frame->pending = (Scalar){0};
@@ -127,6 +149,8 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
 }
 
 static void run_frames(BBImage *b) {
+    const char *trace = getenv("BLUEBIRD_GC_STATS");
+    b->trace_gc = trace && !strcmp(trace, "1");
     b->threshold = 65536;
     b->stress = getenv("BBVM_GC_STRESS") != NULL;
     Scalar *globals = allocate(b, b->globals, sizeof(Scalar));
@@ -173,6 +197,8 @@ static void run_frames(BBImage *b) {
             if (op == 3) x = bb_ref(b, slot, binding);
             Id dest = frame->dest;
             if (op == 2) x = bb_constrain(b, f->result, x);
+            if (b->source && op == 1 && dest != ABSENT)
+                reject(b, "missing return value");
             frame = pop(b, frame);
             if (frame) assign(b, frame, dest, x);
             break;
@@ -217,16 +243,16 @@ static void run_frames(BBImage *b) {
             assign(b, frame, d, bb_collection(b, op, NULL, 0, x, y, x));
             break;
         case 0x73: case 0x74: {
-            if (target.readonly) reject(b, "immutable collection");
+            if (target.readonly) reject(b, "immutable binding");
             Scalar value = bb_collection(b, op, NULL, 0, target, x, y);
             if (link.type == ALIAS) bb_store(b, link.object->items, link.object->binding, value);
             else bb_store(b, slot, binding, value);
             break;
         }
-        case 0x80: assign(b, frame, d, bb_ref(b, slot, binding)); break;
+        case 0x80: case 0x82: assign(b, frame, d, bb_ref(b, slot, binding)); break;
         case 0x81:
-            if (link.type != ALIAS) reject(b, "write requires reference");
-            if (target.readonly) reject(b, "immutable reference");
+            if (link.type != ALIAS) reject(b, "expected reference");
+            if (target.readonly) reject(b, "immutable binding");
             bb_store(b, link.object->items, link.object->binding, x);
             break;
         case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
@@ -240,6 +266,9 @@ static void run_frames(BBImage *b) {
         case 0x91: case 0x92:
             if (x.type == STRING) x.type = 18;
             if (!is_error(b, x.type)) reject(b, "expected error or message");
+            // A typed function ends in a compiler-generated panic on fallthrough.
+            if (b->source && op == 0x92 && frame->pc == f->length &&
+                f->result && f->result != NONE) reject(b, "missing return value");
             if (op == 0x92) report(b, "panic", x);
             frame = propagate(b, frame, x);
             break;
@@ -270,4 +299,11 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     b->current = ABSENT;
     b->error = NULL;
     return success;
+}
+
+bool bb_execute_source(BBImage *b, BBSource *context, char *error, size_t capacity) {
+    b->source = context;
+    bool ok = bb_execute(b, error, capacity);
+    b->source = NULL;
+    return ok;
 }

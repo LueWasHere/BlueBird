@@ -5,7 +5,6 @@
 #include "diagnostics/error.h"
 #include <stdio.h>
 #include <string.h>
-#include "bytecode/code.h"
 
 int main(int argc, char **argv) {
     if (argc >= 2 && (!strcmp(argv[1], "inspect") || !strcmp(argv[1], "disasm"))) {
@@ -62,7 +61,5 @@ int main(int argc, char **argv) {
     diagnostic_source(path, source);
     Node *root = parse(lex(source));
     int slots = resolve(root);
-    if (build) return build_image(root, slots, source, path, output, strip);
-    run(compile(root, slots));
-    return 0;
+    return build_image(root, slots, source, path, output, strip);
 }

@@ -167,7 +167,6 @@ static void resolve_function(Node *fn) {
     for (Node *p = fn->args; p; p = p->next) {
         if (lookup(p->token)) fail(p->token->offset, "duplicate parameter");
         bind(p, 1);
-        if (fn->method) fn->method->arity++;
     }
     resolve(fn->body);
     count = base;
@@ -187,8 +186,7 @@ static void resolve_class(Node *n) {
         const char *name = m->token->text;
         m->klass = c;
         if (m->form == FUNCTION) {
-            m->method = declare_method(c, name, m->constructor, m->token->offset);
-            m->method->private_member = m->private_member;
+            m->method = declare_method(c, name, m->token->offset);
             if (m->constructor) init = m;
         } else if (m->form == ASSIGN && !m->body) {
             Field *f = declare_field(c, name, m->token->offset, 1);
@@ -196,7 +194,7 @@ static void resolve_class(Node *n) {
             f->immutable = m->immutable;
             if (m->type) {
                 f->annotation = m->type->text;
-                f->type = annotation_type(f->annotation, m->type->offset);
+                validate_type(f->annotation, m->type->offset);
             }
             // Field defaults run in a fresh constructor frame.
             base = count;

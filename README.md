@@ -173,8 +173,8 @@ Every construct should say what it means - no more, no less.
 │   ├── semantic/        # Name resolution and scope checks
 │   ├── compiler/        # Bytecode generation
 │   ├── bytecode/        # Instructions, BBVM loader and verifier
-│   ├── vm/              # Execution, operand stack and call frames
-│   ├── runtime/         # Values and type checks
+│   ├── vm/              # Slot execution, call frames and managed heap
+│   ├── runtime/         # Source types, literals and class metadata
 │   └── diagnostics/     # Error reporting
 ├── bluebird/
 │   ├── examples/        # Runnable examples and language sketches
@@ -210,8 +210,8 @@ build/bluebird tests/bytecode/print.bbc
 build/bbvm tests/bytecode/print.bbc
 ```
 
-Direct source execution still uses the in-memory stack interpreter.
-The portable compiler lowers the same resolved syntax tree to frame slots.
+Running a `.bb` file compiles and verifies BBVM bytecode in memory.
+It uses the same slot VM as `.bbc` files and leaves no bytecode file behind.
 See the [architecture notes](docs/architecture/#portable-bytecode) for
 current limits. The standard library is still ahead.
 
@@ -256,6 +256,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Implement checked scalar casts in the slot VM.
 - [x] Emit portable bytecode from source and test source-free round trips.
 - [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
+- [x] Verify direct source parity and retire the stack interpreter.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.
 

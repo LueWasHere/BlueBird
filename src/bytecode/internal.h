@@ -39,10 +39,11 @@ struct BBImage {
     Block *blocks;
     struct HeapObject *heap;
     size_t live, threshold;
-    bool stress;
+    bool stress, trace_gc;
     size_t allocated, offset, budget;
     Id current;
     bool verified;
+    BBSource *source;
     char *error;
     size_t capacity;
     jmp_buf failure;

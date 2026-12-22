@@ -43,7 +43,7 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
 Scalar bb_copy(BBImage *b, Scalar v) { return clone(b, v, 0); }
 
 void bb_access(BBImage *b, Id id, Id flags) {
-    if ((flags & 2) && b->fn[b->current].owner != id) reject(b, "private member");
+    if ((flags & 2) && b->fn[b->current].owner != id) reject(b, b->source ? "private constructor" : "private member");
 }
 
 static bool same(BBImage *b, Id a, Id d) {
@@ -92,8 +92,8 @@ Id bb_method(BBImage *b, Scalar *receiver, Id name, Id flags) {
     Id id = lookup(b, receiver, name, true, 0, &budget);
     if (id == ABSENT) reject(b, "unknown method");
     Function f = b->fn[id];
-    if ((f.flags & 1) && receiver->type == CLASS) reject(b, "instance required");
-    bb_access(b, f.owner, f.flags);
+    if ((f.flags & 1) && receiver->type == CLASS) reject(b, "panic: instance required");
+    if ((f.flags & 2) && b->fn[b->current].owner != f.owner) reject(b, "private method");
     return id;
 }
 
@@ -110,16 +110,18 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
             return receiver;
         }
     }
-    if (!bb_instance(b, receiver.type)) reject(b, "field requires instance");
+    if (!bb_instance(b, receiver.type)) reject(b, "expected instance");
     size_t budget = 65536;
     Id at = lookup(b, &receiver, name, false, 0, &budget);
     if (at == ABSENT) reject(b, "unknown field");
     Id id = owner(b, receiver);
     Binding binding = b->class[id].field[at];
-    bb_access(b, id, binding.flags);
+    if ((binding.flags & 2) && b->fn[b->current].owner != id)
+        reject(b, b->source ? "private field" : "private member");
     Scalar *field = receiver.object->items + at;
     if (value) {
-        if (receiver.readonly) reject(b, "immutable receiver");
+        if (receiver.readonly) reject(b, b->source ? "immutable instance" : "immutable receiver");
+        if (field->type && (binding.flags & 1)) reject(b, "immutable field");
         bb_store(b, field, binding, *value);
     }
     if (!field->type) reject(b, "uninitialized field");

@@ -39,6 +39,9 @@ def program(main, methods=(), classes=None, types=None, bindings=None, globals_=
 def cases():
     alias = number(0, 10) + op(0x80, 1, 0)
     write = op(0x81, 1, 20, mode=12)
+    rebound = alias + number(2, 7) + op(0x82, 1, 2) + write
+    yield "rebind", program(rebound + show(0, 3) + RET), b"10 20 20\n", None
+    yield "cycle", program(alias + op(0x82, 0, 1) + RET), b"", b"reference cycle"
     yield "alias", program(alias + write + show(0, 2) + RET), b"20 20\n", None
     yield "detach", program(alias + op(0x10, 0) + number(0, 7) + write + show(0, 2) + RET), b"7 20\n", None
     yield "replace", program(alias + number(1, 7) + show(0, 2) + RET), b"10 7\n", None

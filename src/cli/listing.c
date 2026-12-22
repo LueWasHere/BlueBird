@@ -166,7 +166,7 @@ static void operand(FILE *out, char kind, Id x, Id mode, Id op) {
         if (mode == 3) {
             int64_t n = x <= INT32_MAX ? (int64_t)x : (int64_t)x - INT64_C(4294967296);
             fprintf(out, "#%" PRId64, n);
-        } else if (!mode && kind == 'L' && (op == 3 || op == 0x80))
+        } else if (!mode && kind == 'L' && (op == 3 || op == 0x80 || op == 0x82))
             fprintf(out, "&%u", x);
         else fprintf(out, "%c%u", "@$%"[mode], x);
         return;

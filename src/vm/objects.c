@@ -1,5 +1,6 @@
 #include "vm/slots.h"
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Collection only runs between instructions. C temporaries never cross
@@ -27,7 +28,8 @@ static void mark(HeapObject **gray, Scalar v) {
     *gray = o;
 }
 
-void bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
+size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
+    size_t freed = 0;
     HeapObject *gray = NULL;
     if (globals)
         for (Id i = 0; i < b->globals; i++) mark(&gray, globals[i]);
@@ -50,11 +52,15 @@ void bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
             *link = o->next;
             b->live -= o->bytes;
             free(o);
+            freed++;
         }
     }
+    if (frame && freed && b->trace_gc)
+        fprintf(stderr, "gc live=%zu freed=%zu\n", b->live, freed);
     size_t headroom = (MAX_MEMORY - b->live) / 2;
     size_t growth = b->live / 2 + 65536;
     b->threshold = b->live + (growth < headroom ? growth : headroom);
+    return freed;
 }
 
 Scalar bb_read(Scalar v) {
@@ -107,13 +113,14 @@ static bool equal(Scalar a, Scalar d) {
 
 static Id position(BBImage *b, Scalar v, Scalar key) {
     if (v.type == DICT) {
-        if (key.type != STRING) reject(b, "expected string key");
+        if (key.type != STRING) reject(b, "type mismatch or out of range");
         for (Id i = 0; i < v.length; i += 2)
             if (equal(v.object->items[i], key)) return i + 1;
         return v.length;
     }
     if (v.type != LIST && v.type != STRING) reject(b, "expected collection");
-    if (key.type != SIGNED || key.i < 0 || (uint64_t)key.i >= v.length)
+    if (key.type != SIGNED) reject(b, "type mismatch or out of range");
+    if (key.i < 0 || (uint64_t)key.i >= v.length)
         reject(b, "index out of range");
     return (Id)key.i;
 }
@@ -130,7 +137,9 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
         }
         return v;
     }
-    if (x.type != LIST && x.type != DICT && x.type != STRING) reject(b, "expected collection");
+    if (op == 0x74 && x.type != LIST) reject(b, "type mismatch or out of range");
+    if (x.type != LIST && x.type != DICT && x.type != STRING)
+        reject(b, op == 0x75 ? "expected list or string" : "expected collection");
     if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};
     if (op == 0x77 && x.type == LIST) return x;  // Updates replace list storage.
     if (op == 0x76 || op == 0x77) {

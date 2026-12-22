@@ -56,6 +56,8 @@ Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
         }
         return v;
     }
+    if (bb_instance(b, t)) reject(b, "class type mismatch");
+    if (is_error(b, t)) reject(b, "error type mismatch");
     reject(b, "type mismatch or out of range");
 }
 
@@ -105,7 +107,7 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         y = bb_constrain(b, UNSIGNED, y);
     }
     if (op >= 0x30) return compare(b, op, x, y);
-    if (x.type != y.type) reject(b, "arithmetic type mismatch");
+    if (x.type != y.type) reject(b, "type mismatch or out of range");
     if (x.type == FLOATING) {
         if (op == 0x24) reject(b, "remainder requires integers");
         if (op == 0x23 && y.real == 0) reject(b, "division by zero");
@@ -211,7 +213,13 @@ static Scalar parse_number(BBImage *b, Scalar value) {
         result = x > INT64_MAX ? (Scalar){.type=UNSIGNED, .u=x} :
                                  (Scalar){.type=SIGNED, .i=(int64_t)x};
     }
-    if (errno || end == text || end != text + value.length) reject(b, "invalid numeric conversion");
+    if (errno || end == text || end != text + value.length) {
+        if (b->source) {
+            if (result.type == FLOATING) reject(b, "invalid float");
+            reject(b, *text == '-' ? "invalid integer" : "integer overflow");
+        }
+        reject(b, "invalid numeric conversion");
+    }
     release_until(b, mark);
     return result;
 }

@@ -22,6 +22,14 @@ static void describe_location(BBImage *b) {
         if (debug_word(row) == b->current && debug_word(row+4) <= pc) best = row;
     }
     if (!best) return;
+    if (b->source) {
+        Id line = debug_word(best+12), col = debug_word(best+16);
+        const char *p = b->source->source;
+        while (line > 1 && *p) if (*p++ == '\n') line--;
+        if (line == 1 && col <= strlen(p)+1)
+            b->source->offset = (int)(p-b->source->source) + (int)col - 1;
+        return;
+    }
     Constant path = b->pool[debug_word(files + 4 + 8*debug_word(best+8))];
     size_t used = strlen(b->error);
     snprintf(b->error+used, b->capacity-used, " [%.*s:%u:%u]", (int)path.length,
@@ -30,7 +38,8 @@ static void describe_location(BBImage *b) {
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {
-    if (b->current == ABSENT)
+    if (b->source) snprintf(b->error, b->capacity, "%s", message);
+    else if (b->current == ABSENT)
         snprintf(b->error, b->capacity, "byte %zu: %s", b->offset, message);
     else
         snprintf(b->error, b->capacity, "byte %zu, function %u, pc %zu: %s",
@@ -380,21 +389,32 @@ static bool parse_image(BBImage *b, size_t length) {
 }
 
 BBImage *bb_load(const char *path, char *error, size_t capacity) {
-    BBImage *b = calloc(1, sizeof *b);
-    if (!b || !(b->bytes = malloc(MAX_FILE + 1))) {
+    unsigned char *bytes = malloc(MAX_FILE + 1);
+    if (!bytes) {
         snprintf(error, capacity, "out of memory");
-        bb_free(b);
         return NULL;
     }
     FILE *file = fopen(path, "rb");
-    size_t length = file ? fread(b->bytes, 1, MAX_FILE + 1, file) : 0;
+    size_t length = file ? fread(bytes, 1, MAX_FILE + 1, file) : 0;
     bool failed = !file || ferror(file);
     if (file) fclose(file);
-    if (failed || length > MAX_FILE) {
-        snprintf(error, capacity, "%s", failed ? "cannot read image" : "image exceeds 16 MiB");
-        bb_free(b);
+    if (failed) {
+        snprintf(error, capacity, "cannot read image");
+        free(bytes);
         return NULL;
     }
+    return bb_load_owned(bytes, length, error, capacity);
+}
+
+BBImage *bb_load_owned(unsigned char *bytes, size_t length, char *error, size_t capacity) {
+    BBImage *b = calloc(1, sizeof *b);
+    if (!b || length > MAX_FILE) {
+        snprintf(error, capacity, "%s", !b ? "out of memory" : "image exceeds 16 MiB");
+        free(bytes);
+        free(b);
+        return NULL;
+    }
+    b->bytes = bytes;
     b->error = error;
     b->capacity = capacity;
     b->current = ABSENT;

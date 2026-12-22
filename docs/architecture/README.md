@@ -12,67 +12,18 @@ make clean
 
 The CLI reads one file. The lexer records physical lines and indentation.
 The parser builds a syntax tree and resolution maps names to bindings.
-Direct source execution uses the stack interpreter described below.
-The [portable compiler](#portable-bytecode) shares the front end and
-emits a separate slot-based instruction set.
-
-## Memory and portability
-
-Source text, tokens, bindings and bytecode use checked, growing buffers.
-Offsets and instruction indices must fit a C `int`. The parser allocates
-nodes in stable blocks. Branches are patched by instruction index so a
-buffer relocation cannot invalidate a pending jump. Allocation failures
-and oversized inputs terminate with an error.
-
-Limits still include 127 bytes per token, 128 block and parser expression
-levels, 256 nested expression nodes during resolution, 8,192 operand and
-handler entries each, and 256 active frames including the main program.
-A long sequence of `elif` clauses is processed iteratively.
-
-Each entry point starts with a FRAME descriptor giving the number of
-slots for parameters, locals and compiler temporaries. Slot numbering
-starts at zero for each function, method, constructor and the main program.
-Buffers are reused at each call depth and grow to the largest layout
-seen there. Only the active layout is initialized and traced. Taking a
-reference promotes the binding to a managed cell.
-
-## Calls
-
-A jump skips each function body during top-level execution. Calls push
-arguments left to right. INVOKE saves a return address and whether the
-caller needs a value. The callee stores parameters in reverse order
-in its own frame. RET checks the result, leaves it on the shared operand
-stack if requested, and resumes the caller. Earlier operands stay intact
-during nested calls.
-
-## Exceptions and collection
-
-A try block records the current frame, operand stack height and handler
-address. A throw pops the nearest handler and restores
-that state before matching the error. Returning normally discards any
-handlers belonging to the departing frame. Panic bypasses handlers.
-
-Instances, strings, lists, dictionaries and promoted bindings use a nonmoving mark-and-sweep heap.
-At instruction boundaries the VM checks an allocation threshold,
-initially 64 KiB and then twice the surviving bytes plus 64 KiB.
-It marks operand stack values and all binding slots in active frames,
-including the main frame. A work list traces list elements without C
-recursion. Sweep frees unreachable objects. Out-of-scope slots can keep
-values alive until overwritten or their frame exits. A promoted slot points to a stable heap cell. Marking a cell traces
-its value or the next reference in its chain. Reusing a frame clears
-its slots without invalidating references held by callers.
-
-Collection writes allocate a replacement backing array, preserving
-value-copy semantics and stable iteration. This costs linear time per
-update. Dictionary lookup currently scans alternating keys and values.
 
 ## Portable bytecode
 
-The [BBVM 0.1 draft](../bytecode/) specifies the Phase 3 transition from
-the current operand stack to indexed frame slots. Both `bluebird FILE.bbc` and
-`bbvm FILE.bbc` verify before calling the same slot engine. The standalone
-binary links the loader, verifier, portable heap and slot engine.
-The source compiler and existing stack interpreter remain in `bluebird`.
+The compiler lowers the resolved tree to [BBVM 0.1](../bytecode/).
+For `bluebird FILE.bb`, the loader takes ownership of the emitted bytes
+and verifies them in memory. No temporary file is needed. Source offsets
+and parameter locations stay available for diagnostics with excerpts
+and carets until execution ends.
+
+Direct execution, `bluebird FILE.bbc` and `bbvm FILE.bbc` share the
+verifier, slot engine and managed heap. Only `bluebird` links the compiler.
+Each frame has indexed slots for arguments, locals and temporaries.
 
 The slot engine handles scalar operations, calls, errors, references,
 strings, lists, dictionaries, class instances and checked scalar conversions.
@@ -138,11 +89,8 @@ types, runtime value ranges and global initialization still require
 execution-time checks. Structural verification alone cannot establish
 that a program is safe to run.
 
-The in-memory instruction struct contains host pointers. Never serialize
-it directly. A portable format needs versioned opcodes, fixed-width
-operands, specified byte order, a constant pool and validation before
-execution. Keep the front end shared when adding a native backend.
-Use the same source programs and expected diagnostics for both targets.
+Set `BLUEBIRD_GC_STATS=1` to trace collections on stderr. Each line
+reports live bytes after collection and the number of objects freed.
 
 ## Self-hosting and C libraries
 
@@ -173,22 +121,11 @@ process privileges and require a build for each target platform.
 
 ## Object execution
 
-The resolver records class descriptors, member visibility and whether
-each method uses a receiver. The compiler emits one constructor entry
-per class, including a default entry for classes without an initializer.
-Field defaults and the initializer run in the same new frame. The VM
-keeps the receiver in that frame and traces it during collection.
+An instance stores its fields followed by its direct base instances.
+Method dispatch selects the appropriate receiver, keeping identically
+named base and derived fields distinct. The receiver follows the arguments
+in the callee's slots. Field initialization and `init` use separate frames.
 
-Instances use the existing traced value array. Slot zero holds an optional
-base instance. The remaining slots contain the declaring class's fields.
-Method dispatch walks the class chain and selects the corresponding
-receiver. This preserves different base and derived values for identically
-named fields. Class metadata lives for the single-file compilation and
-execution session. The current limits are 256 classes, 256 methods and
-256 field descriptors across the program. Instance copying is limited to
-128 nested levels.
-
-A handler restores the operand stack and pushes the error for ordered
-matching. A successful match consumes the error and binds it locally.
-Exhausting the clauses raises it again. The VM checks declared error
-types on frames exited during unwinding. A panic bypasses this path.
+Exception tables cover half-open instruction ranges. A throw unwinds
+frames until a matching handler can bind the error. Panic bypasses all
+handlers and terminates execution.

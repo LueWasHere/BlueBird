@@ -65,6 +65,8 @@ def valid():
 
 
 def invalid():
+    yield "rebind-fresh", image(MOVE + b"\x82\x00" + words(1, 0) + RET,
+                                tables={4: words(1, 0, ABSENT, 0, 2, NONE, 0, 0, 22, 0, 0, 0, 0)})
     yield "snapshot-type", image(b"\x77\x0c" + words(0, 42) + RET)
     yield "dynamic-add-mode", image(b"\x27\xfc" + words(0, 1, 2) + RET)
     golden = image()

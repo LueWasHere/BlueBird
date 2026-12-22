@@ -16,7 +16,8 @@ enum { LIMIT = 4096, MAX_FILE = 16 << 20 };
 typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
-static int stripped;
+static int stripped, direct;
+static Buffer declarations;
 static const char *source_text;
 
 static void append(Section *s, const void *data, size_t n) {
@@ -54,7 +55,7 @@ static Id literal(Token *t) {
         number(&pool, 1, 1);
         number(&pool, !strcmp(t->text, "true"), 1);
     } else {
-        Value v = numeric_literal(t->text, t->offset);
+        Number v = numeric_literal(t->text, t->offset);
         uint64_t bits;
         if (v.type == REAL) memcpy(&bits, &v.real, sizeof bits);
         else bits = v.type == U64 ? v.wide : (uint64_t)v.number;
@@ -90,7 +91,11 @@ static Id descriptor(const char *name) {
     return 256 + types.count++;
 }
 
-static Id annotation(Token *t) { return t ? descriptor(t->text) : 0; }
+static Id annotation(Token *t) {
+    if (!t) return 0;
+    if (strcmp(t->text, "none")) validate_type(t->text, t->offset);
+    return descriptor(t->text);
+}
 
 typedef struct { Id type, flags, name, start; } Local;
 static struct {
@@ -224,11 +229,13 @@ static void expression(Node *n, Id d) {
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
     case MAKE_ERROR: case MEMBER:
         x = evaluate(n->left);
+        line(t);
         if (n->form == MEMBER) { op(0x62, 0); arg(d); arg(x); arg(text(t->text)); }
         else { op(0x90, 0); arg(d); arg(descriptor(t->text)); arg(x); }
         break;
     case ARRAY: case MAP:
         base = arguments(n->args, &count);
+        line(t);
         op(n->form == ARRAY ? 0x70 : 0x71, 0);
         arg(d); window(base, count);
         break;
@@ -241,6 +248,7 @@ static void expression(Node *n, Id d) {
             else move(x, slot(n), 0);
         }
         base = arguments(n->args, &count);
+        line(t);
         if (n->form == CALL) {
             op(0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
         } else if (n->form == METHOD) {
@@ -257,20 +265,25 @@ static void expression(Node *n, Id d) {
         x = evaluate(n->left);
         y = descriptor(t->text);
         if (y > 15) fail(t->offset, "cast requires scalar target");
+        if (direct) line(t);
         op(0xa0, 0); arg(d); arg(y); arg(x);
         break;
     case UNARY: case LENGTH:
         x = evaluate(n->left);
+        line(t);
         op(n->form == LENGTH ? 0x75 : t->kind == '-' ? 0x25 : t->kind == '+' ? 0x26 : 0x36, 0);
         arg(d); arg(x);
         break;
     case INDEX: case BINARY:
         x = evaluate(n->left);
         y = evaluate(n->right);
+        line(t);
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
         break;
     case CONDITIONAL:
-        x = jump(0x42, evaluate(n->left));
+        x = evaluate(n->left);
+        line(t);
+        x = jump(0x42, x);
         expression(n->right, d);
         y = jump(0x40, 0);
         patch(&code, x, pc());
@@ -281,6 +294,7 @@ static void expression(Node *n, Id d) {
         expression(n->left, d);
         x = jump(n->form == AND ? 0x42 : 0x41, d);
         expression(n->right, d);
+        line(t);
         op(0x36, 0); arg(d); arg(d);
         op(0x36, 0); arg(d); arg(d);
         patch(&code, x, pc());
@@ -312,6 +326,7 @@ static void sync_global(Node *n) {
 }
 
 static void assignment(Node *n, Id src) {
+    line(n->token);
     if (n->global) {
         op(0x12, 0); arg(n->binding->entry); arg(src);
         return;
@@ -347,6 +362,7 @@ static void repeat(Node *n) {
         op(0x32, 0); arg(cond); arg(index); arg(limit);
     }
     Id end = jump(0x42, cond);
+    line(n->token);
     if (n->form == LOOP) move(slot(n), index, 0);
     if (n->form == EACH) {
         op(0x72, 0); arg(slot(n)); arg(slot(n)+1); arg(index);
@@ -384,6 +400,7 @@ static void guarded(Node *n, Loop *loop) {
 static void set_member(Node *base, Id object, Node *assignment) {
     if (base == assignment->left) {
         Id value = evaluate(assignment->right);
+        line(assignment->token);
         op(0x63, shared(base)); arg(object); arg(text(assignment->token->text)); arg(value);
         return;
     }
@@ -424,6 +441,7 @@ static void statements(Node *root, Loop *outer) {
         case TRY: guarded(n, outer); break;
         case THROW: case PANIC:
             x = evaluate(n->left);
+            line(n->token);
             op(n->form == THROW ? 0x91 : 0x92, 0); arg(x);
             break;
         case PRINT:
@@ -458,9 +476,8 @@ static void statements(Node *root, Loop *outer) {
             op(0x81, 0); arg(slot(n)); arg(x);
             break;
         case REF:
-            if (n->declaration) declare(n);
-            reset(slot(n));
-            op(0x80, shared(n->left) ? 4 : 0); arg(slot(n)); arg(operand(n->left));
+            if (n->declaration) { declare(n); reset(slot(n)); }
+            op(n->declaration ? 0x80 : 0x82, shared(n->left) ? 4 : 0); arg(slot(n)); arg(operand(n->left));
             sync_global(n);
             break;
         case ASSIGN:
@@ -496,6 +513,10 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     fn.constructor = n && n->constructor;
     fn.start = code.size;
     fn.id = functions.count++;
+    if (direct) {
+        Node **nodes = reserve(&declarations, functions.count, sizeof *nodes, -1);
+        nodes[fn.id] = n;
+    }
     fn.last_location = ABSENT;
     for (Node *a = n ? n->args : NULL; a; a = a->next) fn.arity++;
     fn.receiver = flags & 1 ? fn.arity : ABSENT;
@@ -517,7 +538,8 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
         op(0x50, 0); arg(ABSENT); arg(main_fn->entry); window(0, 0);
     }
     // Every branch to the function end targets a real instruction.
-    if (result && result != NONE) { op(0x92, 2); arg(text("missing result")); }
+    if (n) line(n->token);
+    if (result && result != NONE) { op(0x92, 2); arg(text("missing return value")); }
     else op(1, 0);
     word(&functions, text(!n ? "<entry>" : defaults ? "<defaults>" : n->token->text));
     word(&functions, owner ? class_id(owner) : ABSENT);
@@ -611,6 +633,38 @@ static int write_image(const char *path, const char *output) {
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
+    if (!output) {
+        // Run the same packed sections used for .bbc, without touching disk.
+        unsigned char *bytes = malloc(offset);
+        if (!bytes) fail(-1, "out of memory");
+        memcpy(bytes, header.bytes.data, header.size);
+        size_t pos = header.size;
+        for (Id i = 0; i < count; i++) {
+            Section *s = sections[i];
+            memcpy(bytes+pos, s->bytes.data, s->size);
+            pos += s->size;
+        }
+        char error[512];
+        BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
+        if (!image) fail(0, "%s", error);
+        BBSource context = {.source=source_text};
+        bool ok = bb_execute_source(image, &context, error, sizeof error);
+        int where = context.offset;
+        if (!ok && context.declaration) {
+            Node *function = ((Node **)declarations.data)[context.function];
+            if (function) {
+                Node *at = function;
+                if (context.parameter) {
+                    at = function->args;
+                    for (Id i = 1; at && i < context.parameter; i++) at = at->next;
+                }
+                if (at) where = at->token->offset;
+            }
+        }
+        bb_free(image);
+        if (!ok) fail(where, "%s", error);
+        return 0;
+    }
     OutputFile file;
     if (!open_output(&file, path, output)) return 1;
     FILE *out = file.stream;
@@ -632,6 +686,7 @@ static int write_image(const char *path, const char *output) {
 
 int build_image(Node *root, int slots, const char *source, const char *path,
                 const char *output, int strip) {
+    direct = !output;
     source_text = source;
     stripped = strip;
     generate(root, slots, path);

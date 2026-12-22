@@ -1,8 +1,7 @@
 # BBVM 0.1 — portable bytecode specification
 
-**Experimental draft for Phase 3.** This defines the target for the C VM and
-compiler. The [current interpreter](../architecture/) still executes
-process-local instructions. The wire assignments below are proposed for review.
+**Experimental draft for Phase 3.** The [C implementation](../architecture/)
+uses this format for both direct source execution and saved images.
 
 A conforming reader must accept version 0.1 exactly, subject to documented
 resource limits. Reject any violation of this document before execution
@@ -200,6 +199,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys |
 | 80 | REF | D L | bind a fresh alias to a cell |
 | 81 | WRITE | L S | assign through an alias |
+| 82 | REBIND_REF | D L | redirect an existing binding to another cell |
 | 90 | ERROR | D type S | create error with string message |
 | 91 | THROW | S | propagate error |
 | 92 | PANIC | S | terminate immediately |
@@ -212,8 +212,8 @@ ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
-retain their more specific contracts. These two additions to experimental
-0.1 bring the total to 50 instructions. Earlier readers reject images
+retain their more specific contracts. With REBIND_REF, experimental
+0.1 now defines 51 instructions. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
@@ -251,7 +251,9 @@ RET_REF outside entry. A compiler may read a global into a local for
 value use. Bytecode validation cannot reconstruct source spelling.
 
 REF requires an uninitialized unconstrained destination and initialized
-source. Resolve aliases to the underlying cell. Ordinary reads through
+source. REBIND_REF requires an initialized, mutable, unconstrained
+destination. It preserves the destination cell so existing references
+follow the new binding. Cyclic references raise an error. Ordinary reads through
 aliases yield values. WRITE requires an alias and respects target and
 alias immutability. Ordinary assignment replaces the local binding's
 contents without writing through an alias. RET_REF requires an unconstrained
