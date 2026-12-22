@@ -3,10 +3,10 @@
 #include "ast/node.h"
 
 typedef enum { PUSH, CONVERT, LOAD, STORE, ADDRESS, READ_RESULT, LINK, INDIRECT, BINARY_OP, UNARY_OP, SHORT, REQUIRE_BOOL, LIST_NEW, MAP_NEW, SET_ITEM, EXTEND, ITERATE, GET, SIZE, OUTPUT,
-               SELF, BASE_VIEW, FIELD_READ, FIELD_WRITE, DISPATCH, NEW_INSTANCE, INSTALL_BASE, ERROR_NEW, MATCH_ERROR, DECLARE_EFFECT, TEST, NEXT, STOP, HANDLER, POP_HANDLER, RAISE, ABORT_VM, BRANCH_FALSE, JUMP, INVOKE, RET } Op;
+               SELF, BASE_VIEW, FIELD_READ, FIELD_WRITE, DISPATCH, NEW_INSTANCE, INSTALL_BASE, ERROR_NEW, MATCH_ERROR, DECLARE_EFFECT, TEST, NEXT, STOP, HANDLER, POP_HANDLER, RAISE, PROPAGATE, ABORT_VM, BRANCH_FALSE, JUMP, INVOKE, RET } Op;
 typedef struct {
     Op op;
-    int line, slot, other, jump, declare, immutable;
+    int offset, slot, other, jump, declare, immutable;
     int discard, has_value, through_ref;
     Type constraint;
     const char *name;

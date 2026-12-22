@@ -7,16 +7,16 @@ static Instruction code[8192];
 static int pc;
 
 static Instruction *emit(Op op, Node *n) {
-    if (pc == 8192) fail(0, "program too large");
+    if (pc == 8192) fail(n ? n->token->offset : code[pc-1].offset, "program too large");
     Instruction *i = &code[pc++];
-    *i = (Instruction){.op=op, .line=n ? n->token->line : 0, .slot=n ? n->slot : 0};
+    *i = (Instruction){.op=op, .offset=n ? n->token->offset : 0, .slot=n ? n->slot : 0};
     return i;
 }
 
 static void annotate(Instruction *i, Token *t) {
     if (!t) return;
     i->annotation = t->text;
-    i->constraint = annotation_type(t->text, t->line);
+    i->constraint = annotation_type(t->text, t->offset);
 }
 
 static void expr(Node *n) {
@@ -64,7 +64,7 @@ static void expr(Node *n) {
         Value *v = &emit(PUSH, n)->value;
         if (t->kind == STRING) *v = (Value){.type=STR, .string=t->text};
         else if (t->kind == NAME) *v = (Value){.type=BOOL, .number=!strcmp(t->text,"true")};
-        else *v = numeric_literal(t->text, t->line);
+        else *v = numeric_literal(t->text, t->offset);
     } else if (n->form == CAST) {
         expr(n->left);
         emit(CONVERT, n)->constraint = type_name(t->text);
@@ -148,7 +148,7 @@ static void statements(Node *root) {
 
     for (Node *n = root; n; n = n->next) {
         if (n->form == BREAK || n->form == CONTINUE) {
-            if (!loop) fail(n->token->line, "outside loop");
+            if (!loop) fail(n->token->offset, "outside loop");
             for (int j = loop->handlers; j < handlers; j++) emit(POP_HANDLER, n);
             int *head = n->form == BREAK ? &loop->breaks : &loop->continues;
             emit(JUMP, n)->jump = *head;
@@ -184,7 +184,7 @@ static void statements(Node *root) {
                 ends = pc - 1;
                 test->jump = pc;
             }
-            emit(RAISE, n);
+            emit(PROPAGATE, n);
             patch(ends, pc);
             continue;
         }

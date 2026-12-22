@@ -9,7 +9,23 @@ from tempfile import TemporaryDirectory
 counts = {"output": 0, "diagnostic": 0, "known": 0}
 
 
-def check(path, output="", error=None, known=None, label=None):
+def check_diagnostic(path, stderr, message, location):
+    # Match the message only on the header. Comments in negative fixtures
+    # often contain the expected text and must never count as a diagnostic.
+    if stderr.count("\n") != 3:
+        return False
+    header, excerpt, caret, trailing = stderr.split("\n")
+    match = re.fullmatch(re.escape(str(path)) + r":([1-9]\d*):([1-9]\d*): error: (.+)", header)
+    if not match or message not in match[3] or trailing:
+        return False
+    line, column = int(match[1]), int(match[2])
+    if location and location != (line, column):
+        return False
+    source = Path(path).read_text().split("\n")[line - 1].replace("\t", "    ")
+    return excerpt == f"{line:5} | {source}" and caret == "      | " + " " * (column - 1) + "^"
+
+
+def check(path, output="", error=None, known=None, label=None, location=None):
     result = run(["build/bluebird", path], capture_output=True, text=True, timeout=3)
     if known and (result.returncode, result.stdout, result.stderr) == (1, "", known + "\n"):
         counts["known"] += 1
@@ -18,8 +34,7 @@ def check(path, output="", error=None, known=None, label=None):
     if error is None:
         diagnostic = not result.stderr
     else:
-        diagnostic = (re.fullmatch(r"line [0-9]+: [^\n]*\n", result.stderr)
-                      and error in result.stderr)
+        diagnostic = check_diagnostic(path, result.stderr, error, location)
     if result.returncode != int(error is not None) or result.stdout != output or not diagnostic:
         raise AssertionError(f"{label or path}: expected stdout={output!r}, error={error!r}, got {result}")
     if known:
@@ -44,13 +59,13 @@ def check_originals():
     check(root / "06_mutVimut.bb", error="immutable binding")
     check(root / "09_datatypes.bb")
     # These spellings were deliberately retired. Pin the first diagnostic.
-    for name, message in {
-        "07_class_staticVinstance.bb": "line 2: unexpected character",
-        "08_inheritance_override.bb": "line 2: unexpected character",
-        "10_fib.bb": "line 1: expected error type",
-        "99_testAll.bb": "line 18: unexpected character",
+    for name, (message, location) in {
+        "07_class_staticVinstance.bb": ("unexpected character", (2, 8)),
+        "08_inheritance_override.bb": ("unexpected character", (2, 8)),
+        "10_fib.bb": ("expected error type", (1, 39)),
+        "99_testAll.bb": ("unexpected character", (18, 8)),
     }.items():
-        check(root / name, error=message)
+        check(root / name, error=message, location=location)
 
 
 def check_examples():
@@ -105,6 +120,29 @@ def check_examples():
 
 
 
+def check_locations():
+    # Exercise the lexer, parser, resolver, code generator and VM independently.
+    cases = [
+        ('x = 1\r\n\tprint("ok", $)\r\n', "unexpected character", (2, 17)),
+        ('print("oops)', "unterminated string", (1, 7)),
+        ('\n   ### open\n', "unterminated block comment", (2, 4)),
+        ('print(1 + 2\n', "expected ')'", (1, 12)),
+        ('for i in 0..1 {\n    print(i)', "expected '}'", (2, 13)),
+        ('print(f"abc {missing}")', "undefined variable", (1, 14)),
+        ('print("🐦", unknown)', "undefined variable", (1, 13)),
+        ('x: Bogus = 1', "unknown type", (1, 4)),
+        ('fn f(n) {\n    return 10 / n\n}\nf(0)', "division by zero", (2, 15)),
+        ('x = 2; panic ValueError("stop")', "panic: stop", (1, 8)),
+        ('try {\n    throw InputError("no")\n} catch e: OtherError {}', "uncaught throw", (2, 5)),
+    ]
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "bad example.bb"
+        for source, message, location in cases:
+            path.write_bytes(source.encode())
+            check(path, error=message, location=location)
+
+
+check_locations()
 check_originals()
 check_examples()
 check("tests/integration/classes.bb", "animal\nMax: woof\n1 0 dog\nMax: woof\n2 Max\nMax: woof\n2\n")

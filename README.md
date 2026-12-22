@@ -66,26 +66,39 @@ There are no verified performance comparisons yet. The previous chart measured h
 ---
 
 ## 🛠️ Build & Run
-Prerequisites
-* Make ≥ 4.3
-* A C++17 (or higher) compiler
 
-### Building
+On Linux, build with GNU Make and a C17 compiler such as GCC. The test
+suite requires Python 3. The clone command below uses Git and GitHub
+CLI (`gh`). The development branch is `dev`.
+
+From a new directory, clone the project with GitHub CLI and run Make
+from the repository root.
 
 ```bash
-git clone https://github.com/LueWasHere/BlueBird.git
+gh repo clone LueWasHere/BlueBird -- --branch dev
 cd BlueBird
-mkdir build && cd build
-make all
+make
+./build/bluebird bluebird/examples/00_minimal.bb
 ```
 
-Upon running ```make all```, the executable will be contained in ```./build/bluebird```
+The example prints `ok`. To run your own program, replace the example
+path with the path to your `.bb` file. If you already have a checkout,
+start with `make` in the project root.
 
-### Running
+### Tests
 
 ```bash
-./<path-to-bluebird>/bluebird <path-to-source-file>.bb
+make test
+make sanitize
+make clean
+make
 ```
+
+`make test` runs the C unit tests and the strict CLI suite, including the
+[examples](bluebird/examples/) and both Fibonacci functions above.
+`make sanitize` rebuilds and runs the suite with GCC's address and
+undefined-behavior sanitizers. The final two commands restore a normal
+build. See the [test guide](tests/) for individual programs.
 
 ---
 
@@ -152,16 +165,16 @@ Checked items describe behavior covered by the [test suite](tests/).
 See the [language notes](docs/language/) for current syntax and the
 [architecture notes](docs/architecture/) for implementation limits.
 
-### 1. Language and compiler — in progress
+### 1. Language and compiler — initial goals complete
 
 - [x] Parse brace and indentation blocks, optional semicolons, expressions and interpolated strings.
 - [x] Resolve local bindings and compile functions, loops, classes and exception handlers.
 - [x] Use the dedicated `init` keyword for constructors and `fn` for ordinary methods.
 - [x] Run all 12 current examples, including 09, 10 and 99, and check deliberate errors separately.
-- [ ] Align the Build & Run section with the C17 Makefile and verify the instructions from a fresh checkout.
+- [x] Verify the C17 build and quick start from a fresh checkout.
 - [x] Test both README Fibonacci examples through term 93 and check the expected error at 94.
-- [ ] Run the example suite in CI.
-- [ ] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
+- [x] Run the strict test suite and sanitizers on pushes and pull requests targeting `dev` or `master`.
+- [x] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
 
 ### 2. C runtime and interpreter — in progress
 

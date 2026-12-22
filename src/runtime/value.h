@@ -12,9 +12,9 @@ typedef struct {
     struct Class *klass;
     const char *error_name;
 } Value;
-void check(Type type, Value value, int line);
+void check(Type type, Value value, int offset);
 void display(Value value);
 Type type_name(const char *name);
-Value constrain(Type type, Value value, int line);
-Value convert(Type type, Value value, int line);
-Value numeric_literal(const char *text, int line);
+Value constrain(Type type, Value value, int offset);
+Value convert(Type type, Value value, int offset);
+Value numeric_literal(const char *text, int offset);

@@ -20,14 +20,14 @@ typedef struct Object {
     Value items[];
 } Object;
 
-Value string_new(const char *a, const char *b, int line);
-Value list_new(const Value *items, size_t count, int line);
+Value string_new(const char *a, const char *b, int offset);
+Value list_new(const Value *items, size_t count, int offset);
 int collection_due(void);
 void mark(Value value);
 size_t sweep(void);
 void heap_shutdown(void);
-Value collection_get(Value v, Value key, int line);
-Value collection_set(Value v, Value key, Value item, int append, int line);
-Value map_new(Value *values, size_t count, int line);
-Object *promote(Cell *slot, int line);
+Value collection_get(Value v, Value key, int offset);
+Value collection_set(Value v, Value key, Value item, int append, int offset);
+Value map_new(Value *values, size_t count, int offset);
+Object *promote(Cell *slot, int offset);
 void mark_cell(Cell *cell);

@@ -14,7 +14,10 @@ python3 tests/run.py --strict
   describes one expected line of standard output, in order.
 - [rejects](rejects/) contains deliberate failures. Each first-line
   `# error: ` comment gives a required diagnostic substring. The runner
-  also checks exit status 1, a line number and empty standard output.
+  also checks exit status 1, the filename, line and display column, the
+  original source line, caret alignment and empty standard output.
+  Location tests exercise truncated files, CRLF, tabs, Unicode,
+  interpolation, semantic errors and VM failures.
 - Both directories are discovered automatically. Every file runs in a
   separate process with a three-second timeout. A crash, sanitizer report,
   timeout or unexpected diagnostic fails the run.

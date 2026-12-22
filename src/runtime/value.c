@@ -23,25 +23,25 @@ Type type_name(const char *name) {
     return ANY;
 }
 
-Value numeric_literal(const char *text, int line) {
+Value numeric_literal(const char *text, int offset) {
     char *end;
     errno = 0;
     if (strpbrk(text, ".eE")) {
         double x = strtod(text, &end);
-        if (errno || *end || end == text || !isfinite(x)) fail(line, "invalid float");
+        if (errno || *end || end == text || !isfinite(x)) fail(offset, "invalid float");
         return (Value){.type=REAL, .real=x};
     }
     uint64_t x = strtoull(text, &end, 10);
-    if (errno || *end || end == text || *text == '-') fail(line, "integer overflow");
+    if (errno || *end || end == text || *text == '-') fail(offset, "integer overflow");
     if (x > INT64_MAX) return (Value){.type=U64, .wide=x};
     return (Value){.type=INT, .number=(int64_t)x};
 }
 
-Value constrain(Type type, Value v, int line) {
+Value constrain(Type type, Value v, int offset) {
     if (type == ANY || type == v.type) return v;
     if (type == CHAR && v.type == STR && strlen(v.string) == 1) return v;
     if (v.type == REAL) {
-        if ((type == UF32 || type == UF64) && v.real < 0) fail(line, "negative unsigned float");
+        if ((type == UF32 || type == UF64) && v.real < 0) fail(offset, "negative unsigned float");
         if (type == UF64) return v;
         if ((type == F32 || type == UF32) && fabs(v.real) <= FLT_MAX) {
             v.real = (float)v.real;
@@ -58,11 +58,11 @@ Value constrain(Type type, Value v, int line) {
         if (type == U32 && x >= 0 && x <= UINT32_MAX) return v;
         if (type == U64 && x >= 0) return (Value){.type=U64, .wide=(uint64_t)x};
     }
-    fail(line, "type mismatch or out of range");
+    fail(offset, "type mismatch or out of range");
 }
 
-void check(Type type, Value v, int line) {
-    (void)constrain(type, v, line);
+void check(Type type, Value v, int offset) {
+    (void)constrain(type, v, offset);
 }
 
 static void show(FILE *out, Value v, unsigned depth) {
@@ -91,15 +91,15 @@ void display(Value v) {
     show(stdout, v, 0);
 }
 
-Value convert(Type type, Value v, int line) {
+Value convert(Type type, Value v, int offset) {
     if (type == STR && v.type != STR) {
         char *buffer = NULL;
         size_t length;
         FILE *out = open_memstream(&buffer, &length);
-        if (!out) fail(line, "cannot format value");
+        if (!out) fail(offset, "cannot format value");
         show(out, v, 0);
-        if (fclose(out)) fail(line, "cannot format value");
-        Value text = string_new(buffer, "", line);
+        if (fclose(out)) fail(offset, "cannot format value");
+        Value text = string_new(buffer, "", offset);
         free(buffer);
         return text;
     }
@@ -108,9 +108,9 @@ Value convert(Type type, Value v, int line) {
             char *end;
             errno = 0;
             int64_t x = strtoll(v.string, &end, 10);
-            if (errno || *end) fail(line, "invalid integer");
+            if (errno || *end) fail(offset, "invalid integer");
             v = (Value){.type=INT, .number=x};
-        } else v = numeric_literal(v.string, line);
+        } else v = numeric_literal(v.string, offset);
     }
     if (type == BOOL && (v.type == INT || v.type == U64 || v.type == REAL))
         return (Value){.type=BOOL, .number=v.type == REAL ? v.real != 0 :
@@ -120,7 +120,7 @@ Value convert(Type type, Value v, int line) {
         if (v.type == REAL) {
             if (type == U64 && v.real >= 0 && v.real < 0x1p64)
                 return (Value){.type=U64, .wide=(uint64_t)v.real};
-            if (v.real < -0x1p63 || v.real >= 0x1p63) fail(line, "out of range");
+            if (v.real < -0x1p63 || v.real >= 0x1p63) fail(offset, "out of range");
             v = (Value){.type=INT, .number=(int64_t)v.real};
         }
         if (type != U64 && v.type == U64 && v.wide <= INT64_MAX)
@@ -128,5 +128,5 @@ Value convert(Type type, Value v, int line) {
     }
     if (type >= REAL && type <= UF64 && (v.type == INT || v.type == U64))
         v = (Value){.type=REAL, .real=v.type == INT ? (double)v.number : (double)v.wide};
-    return constrain(type, v, line);
+    return constrain(type, v, offset);
 }

@@ -1,3 +1,4 @@
+#include "diagnostics/error.h"
 #include <stdio.h>
 #include <string.h>
 #include "bytecode/code.h"
@@ -20,6 +21,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Expected a readable text file up to 64 KiB\n");
         return 1;
     }
+    diagnostic_source(argv[1], source);
     Node *root = parse(lex(source));
     resolve(root);
     run(compile(root));

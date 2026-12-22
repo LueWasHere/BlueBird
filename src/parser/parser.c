@@ -8,7 +8,7 @@ static Node nodes[4096];
 static int used, depth;
 
 static Node *node(Form form, Token *token) {
-    if (used == 4096) fail(token->line, "too many syntax nodes");
+    if (used == 4096) fail(token->offset, "too many syntax nodes");
     Node *n = &nodes[used++];
     *n = (Node){.form=form, .token=token};
     return n;
@@ -25,7 +25,11 @@ static int take(int kind) {
 }
 
 static Token *expect(int kind) {
-    if (!take(kind)) fail(at->line, "unexpected token or end of file");
+    if (!take(kind)) {
+        if (kind == NAME) fail(at->offset, "unexpected token: expected a name");
+        if (kind == END) fail(at->offset, "unexpected token after program");
+        fail(at->offset, "unexpected token: expected '%c'", kind);
+    }
     return at - 1;
 }
 
@@ -106,7 +110,7 @@ static int precedence(void) {
 }
 
 static Node *parse_expr(int minimum) {
-    if (++nesting > 128) fail(at->line, "expression too deep");
+    if (++nesting > 128) fail(at->offset, "expression too deep");
     Node *value;
     if (word("not") || at->kind == '!' || at->kind == '-' || at->kind == '+') {
         int level = word("not") ? 3 : 6;
@@ -142,7 +146,7 @@ static Node *parse_expr(int minimum) {
         Node *choice = node(CONDITIONAL, at++);
         choice->right = value;
         choice->left = parse_expr(1);
-        if (!word("else")) fail(at->line, "expected else in conditional expression");
+        if (!word("else")) fail(at->offset, "expected else in conditional expression");
         at++;
         choice->otherwise = parse_expr(1);
         value = choice;
@@ -158,7 +162,7 @@ static Node *expression(void) {
 static Node *suite(Token *start) {
     if (take('{')) return block(0, 1);
     if (!at->kind || at->kind == '}' || at->line == at[-1].line || at->indent <= start->indent)
-        fail(at->line, "expected indented body");
+        fail(at->offset, "expected indented body");
     return block(at->indent, 0);
 }
 
@@ -169,13 +173,13 @@ static void grouped_integer(void) {
     Token *first = at;
     size_t length = strlen(first->text);
     if (length > 3 || strspn(first->text, "0123456789") != length)
-        fail(first->line, "invalid digit group");
+        fail(first->offset, "invalid digit group");
     while (at[1].kind == ',') {
         Token *group = at + 2;
         if (group->kind != NUMBER || group->line != first->line ||
             strlen(group->text) != 3 || strspn(group->text, "0123456789") != 3)
-            fail(first->line, "invalid digit group");
-        if (length + 3 >= sizeof first->text) fail(first->line, "integer too long");
+            fail(first->offset, "invalid digit group");
+        if (length + 3 >= sizeof first->text) fail(first->offset, "integer too long");
         memcpy(first->text + length, group->text, 4);
         length += 3;
         at = group;
@@ -198,7 +202,7 @@ static Node *statement_body(void) {
             at++;
             n->otherwise = suite(start);
         } else {
-            if (at->kind != '{') fail(at->line, "expected guard else or braces");
+            if (at->kind != '{') fail(at->offset, "expected guard else or braces");
             n->body = suite(start);
         }
         return n;
@@ -215,12 +219,12 @@ static Node *statement_body(void) {
         Node **tail = &n->otherwise;
         do {
             if (!word("catch") || (at->line != at[-1].line && at->indent != start->indent))
-                fail(at->line, "expected catch");
+                fail(at->offset, "expected catch");
             Token *keyword = at++;
             Node *handler = node(CATCH, expect(NAME));
             if (take(':')) {
                 handler->type = expect(NAME);
-                if (!error_name(handler->type->text)) fail(keyword->line, "expected error type");
+                if (!error_name(handler->type->text)) fail(handler->type->offset, "expected error type");
             }
             handler->body = suite(keyword);
             *tail = handler;
@@ -233,7 +237,7 @@ static Node *statement_body(void) {
         int constructor = at->kind == INIT;
         at++;
         if (!constructor && at->kind == INIT)
-            fail(start->line, "declare a constructor with init alone");
+            fail(at->offset, "declare a constructor with init alone");
         Node *n = node(FUNCTION, constructor ? start : expect(NAME));
         n->constructor = constructor;
         if (at->kind == '(') n->args = arguments(1);
@@ -241,7 +245,7 @@ static Node *statement_body(void) {
             n->type = expect(NAME);
             if (take('|')) {
                 expect('!');
-                if (at->kind != NAME || !error_name(at->text)) fail(at->line, "expected error type");
+                if (at->kind != NAME || !error_name(at->text)) fail(at->offset, "expected error type");
                 n->effect = at++;
             }
         }
@@ -305,7 +309,7 @@ static Node *statement_body(void) {
         int wrapped = take('(');
         Node *n = node(LOOP, expect(NAME));
         if (take(':')) n->type = expect(NAME);
-        if (!word("in")) fail(at->line, "expected in");
+        if (!word("in")) fail(at->offset, "expected in");
         at++;
         n->left = expression();
         if (take(RANGE)) n->right = expression();
@@ -321,7 +325,7 @@ static Node *statement_body(void) {
             call->right = expression();
             return call;
         }
-        if (call->form != CALL && call->form != METHOD) fail(start->line, "expected call");
+        if (call->form != CALL && call->form != METHOD) fail(start->offset, "expected call");
         call->discard = 1;
         return call;
     }
@@ -364,22 +368,22 @@ static Node *statement(void) {
     if (visible) at++;
     Node *n = statement_body();
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
-        fail(n->token->line, "invalid visibility modifier");
+        fail(n->token->offset, "invalid visibility modifier");
     n->private_member = priv;
     return n;
 }
 
 static Node *block(int indent, int braces) {
-    if (++depth > 128) fail(at->line, "nesting too deep");
+    if (++depth > 128) fail(at->offset, "nesting too deep");
     Node *head = NULL, **tail = &head;
     while (at->kind && at->kind != '}') {
         if (!braces && at->indent < indent) break;
-        if (!braces && at->indent > indent) fail(at->line, "unexpected indentation");
+        if (!braces && at->indent > indent) fail(at->offset, "unexpected indentation");
         Node *n = statement();
         *tail = n;
         tail = &n->next;
         if (!take(';') && at->kind && at->kind != '}' && at->line == at[-1].line)
-            fail(at->line, "expected newline or semicolon");
+            fail(at->offset, "expected newline or semicolon");
     }
     if (braces) expect('}');
     depth--;

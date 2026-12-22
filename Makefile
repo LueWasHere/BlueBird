@@ -16,7 +16,7 @@ build/heap-test: tests/unit/heap.c build/runtime/value.o build/runtime/heap.o bu
 test: all build/value-test build/heap-test
 	build/heap-test
 	build/value-test
-	python3 tests/run.py
+	python3 tests/run.py --strict
 sanitize:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test

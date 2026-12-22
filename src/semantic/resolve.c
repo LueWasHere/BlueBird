@@ -16,8 +16,8 @@ static Node *find_function(Token *t) {
     return NULL;
 }
 
-static int allocate(int line) {
-    if (next_slot == SLOTS) fail(line, "too many variables");
+static int allocate(int offset) {
+    if (next_slot == SLOTS) fail(offset, "too many variables");
     return next_slot++;
 }
 
@@ -29,9 +29,9 @@ static Node *lookup(Token *t) {
 
 static void expression(Node *n) {
     const char *name = n->token->text;
-    int line = n->token->line;
+    int offset = n->token->offset;
     if (n->form == READ && !strcmp(name, "this")) {
-        if (!current || !current->method) fail(line, "this outside method");
+        if (!current || !current->method) fail(offset, "this outside method");
         current->method->needs_self = 1;
         n->form = THIS;
         return;
@@ -43,26 +43,26 @@ static void expression(Node *n) {
     }
     if (n->form == CALL && !strcmp(name, "super")) {
         if (!current || !current->klass || !n->args || n->args->form != READ)
-            fail(line, "expected super(Base) in a method");
+            fail(offset, "expected super(Base) in a method");
         current->method->needs_self = 1;
         Class *base_class = find_class(n->args->token->text);
-        if (!base_class || base_class == current->klass) fail(line, "invalid base class");
+        if (!base_class || base_class == current->klass) fail(offset, "invalid base class");
         n->args = n->args->next;
         n->klass = base_class;
         if (n->discard) {
             if (!current->constructor || current->klass->parent)
-                fail(line, "super initialization requires a single constructor call");
+                fail(offset, "super initialization requires a single constructor call");
             current->klass->parent = base_class;
             n->form = SUPER_INIT;
             for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
         } else {
-            if (n->args || current->klass->parent != base_class) fail(line, "unknown base class");
+            if (n->args || current->klass->parent != base_class) fail(offset, "unknown base class");
             n->form = SUPER;
         }
         return;
     }
     if (n->form == CALL && error_name(name)) {
-        if (n->discard || !n->args || n->args->next) fail(line, "expected one error message");
+        if (n->discard || !n->args || n->args->next) fail(offset, "expected one error message");
         n->form = MAKE_ERROR;
         n->left = n->args;
         expression(n->left);
@@ -79,21 +79,21 @@ static void expression(Node *n) {
     if (n->form == CALL) {
         if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
             if (!n->args || n->args->next || n->discard)
-                fail(n->token->line, "builtin requires one argument and a result");
+                fail(n->token->offset, "builtin requires one argument and a result");
             n->form = type_name(n->token->text) ? CAST : LENGTH;
             n->left = n->args;
             expression(n->left);
             return;
         }
         n->function = find_function(n->token);
-        if (!n->function) fail(n->token->line, "undefined function");
+        if (!n->function) fail(n->token->offset, "undefined function '%s'", n->token->text);
         Node *param = n->function->args;
         for (Node *arg = n->args; arg; arg = arg->next) {
-            if (!param) fail(n->token->line, "too many arguments");
+            if (!param) fail(n->token->offset, "too many arguments");
             expression(arg);
             param = param->next;
         }
-        if (param) fail(n->token->line, "too few arguments");
+        if (param) fail(n->token->offset, "too few arguments");
     } else if (n->form == ARRAY || n->form == MAP) {
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
     } else if (n->form == READ || n->form == ADDRESS_OF) {
@@ -103,7 +103,7 @@ static void expression(Node *n) {
             n->klass = find_class(name);
             return;
         }
-        if (!binding) fail(n->token->line, "undefined variable");
+        if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
         n->slot = binding->slot;
     } else if (n->form == CONDITIONAL) {
         expression(n->left);
@@ -117,14 +117,14 @@ static void expression(Node *n) {
 
 static void bind(Node *n, int local) {
     Node *old = lookup(n->token);
-    int line = n->token->line;
+    int offset = n->token->offset;
     if (!local && old) {
-        if (n->declaration) fail(line, "duplicate declaration");
-        if (old->immutable && n->form != WRITE) fail(line, "immutable binding");
+        if (n->declaration) fail(offset, "duplicate declaration");
+        if (old->immutable && n->form != WRITE) fail(offset, "immutable binding");
         n->slot = old->slot;
     } else {
-        if (n->form == WRITE) fail(line, "undefined reference");
-        n->slot = allocate(line);
+        if (n->form == WRITE) fail(offset, "undefined reference");
+        n->slot = allocate(offset);
         names[count++] = n;
         n->declaration = 1;
     }
@@ -134,7 +134,7 @@ static void resolve_function(Node *fn) {
     current = fn;
     base = count;
     for (Node *p = fn->args; p; p = p->next) {
-        if (lookup(p->token)) fail(p->token->line, "duplicate parameter");
+        if (lookup(p->token)) fail(p->token->offset, "duplicate parameter");
         bind(p, 1);
         if (fn->method) fn->method->arity++;
     }
@@ -145,31 +145,31 @@ static void resolve_function(Node *fn) {
 }
 
 static void resolve_class(Node *n) {
-    int line = n->token->line;
-    if (depth != 1 || current) fail(line, "classes must be top-level");
-    if (find_function(n->token)) fail(line, "duplicate class name");
-    Class *c = n->klass = declare_class(n->token->text, line);
+    int offset = n->token->offset;
+    if (depth != 1 || current) fail(offset, "classes must be top-level");
+    if (find_function(n->token)) fail(offset, "duplicate class name");
+    Class *c = n->klass = declare_class(n->token->text, offset);
     Node *init = NULL;
     for (Node *m = n->body; m; m = m->next) {
         const char *name = m->token->text;
         m->klass = c;
         if (m->form == FUNCTION) {
-            m->method = declare_method(c, name, m->constructor, m->token->line);
+            m->method = declare_method(c, name, m->constructor, m->token->offset);
             m->method->private_member = m->private_member;
             if (m->constructor) init = m;
         } else if (m->form == ASSIGN && !m->body) {
-            Field *f = declare_field(c, name, m->token->line, 1);
+            Field *f = declare_field(c, name, m->token->offset, 1);
             f->private_member = m->private_member;
             f->immutable = m->immutable;
             if (m->type) {
                 f->annotation = m->type->text;
-                f->type = annotation_type(f->annotation, m->type->line);
+                f->type = annotation_type(f->annotation, m->type->offset);
             }
             // Field defaults run in a fresh constructor frame.
             base = count;
             expression(m->left);
             base = 0;
-        } else fail(m->token->line, "expected class field or method");
+        } else fail(m->token->offset, "expected class field or method");
     }
     if (init) resolve_function(init);
     for (Node *m = n->body; m; m = m->next)
@@ -180,11 +180,11 @@ void resolve(Node *root) {
     int saved = count;
     depth++;
     for (Node *n = root; n; n = n->next) {
-        int line = n->token->line;
+        int offset = n->token->offset;
         if (n->form == BREAK || n->form == CONTINUE) continue;
         if (n->form == UPDATE || n->form == APPEND) {
             Node *binding = lookup(n->token);
-            if (!binding) fail(line, "undefined variable");
+            if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
             n->slot = binding->slot;
             expression(n->left);
             if (n->right) expression(n->right);
@@ -198,9 +198,9 @@ void resolve(Node *root) {
             expression(n->left);
             expression(n->right);
             if (n->left->form == THIS && current->constructor) {
-                Field *f = declare_field(current->klass, n->token->text, line, 0);
+                Field *f = declare_field(current->klass, n->token->text, offset, 0);
                 if (n->private_member) f->private_member = 1;
-            } else if (n->private_member) fail(line, "private field outside initializer");
+            } else if (n->private_member) fail(offset, "private field outside initializer");
             continue;
         }
         if (n->form == TRY) {
@@ -215,21 +215,21 @@ void resolve(Node *root) {
         }
         if (n->form == FUNCTION) {
             const char *name = n->token->text;
-            if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(line, "reserved builtin");
+            if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(offset, "reserved builtin");
             if (current || depth != 1 || n->constructor || n->private_member)
-                fail(line, "invalid function declaration");
-            if (function_count == SLOTS) fail(line, "too many functions");
-            if (find_function(n->token) || find_class(name)) fail(line, "duplicate function");
+                fail(offset, "invalid function declaration");
+            if (function_count == SLOTS) fail(offset, "too many functions");
+            if (find_function(n->token) || find_class(name)) fail(offset, "duplicate function");
             functions[function_count++] = n;
             resolve_function(n);
             continue;
         }
         if (n->form == RETURN) {
-            if (!current) fail(line, "return outside function");
+            if (!current) fail(offset, "return outside function");
             if (current->type) {
                 int expects_value = strcmp(current->type->text, "none") != 0;
                 if (expects_value != (n->left != NULL))
-                    fail(line, "return does not match function signature");
+                    fail(offset, "return does not match function signature");
             }
             if (n->left) expression(n->left);
             continue;
@@ -254,7 +254,7 @@ void resolve(Node *root) {
             int outer = count;
             depth++;
             bind(n, 1);
-            n->limit = allocate(n->token->line);
+            n->limit = allocate(n->token->offset);
             resolve(n->body);
             count = outer;
             depth--;

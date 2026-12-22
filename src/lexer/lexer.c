@@ -5,11 +5,12 @@
 
 static Token tokens[8192];
 static int count;
+static const char *source;
 
-static Token *emit(int kind, int line, int indent) {
-    if (count >= 8191) fail(line, "too many tokens");
+static Token *emit(int kind, int line, int indent, const char *at) {
+    if (count >= 8191) fail(at - source, "too many tokens");
     Token *t = &tokens[count++];
-    *t = (Token){.kind=kind, .line=line, .indent=indent};
+    *t = (Token){.kind=kind, .line=line, .indent=indent, .offset=at - source};
     return t;
 }
 
@@ -18,48 +19,49 @@ static char *scan(char *p, int line, int indent, int depth);
 // Lower interpolations to parenthesized string concatenation. The ordinary
 // expression parser handles each field, including nested calls and indexing.
 static char *quoted(char *p, int line, int indent, int depth, int formatted) {
+    const char *opening = p - formatted;
     char quote = *p++;
-    if (formatted) emit('(', line, indent);
-    Token *part = emit(STRING, line, indent);
+    if (formatted) emit('(', line, indent, opening);
+    Token *part = emit(STRING, line, indent, opening);
     size_t n = 0;
     while (*p && *p != quote && *p != '\n') {
         char c = *p++;
         if (c == '\\') {
-            if (!*p) fail(line, "unfinished escape");
+            if (!*p) fail(p - source - 1, "unfinished escape");
             c = *p++;
             if (c == 'n') c = '\n';
             else if (c == 't') c = '\t';
             else if (c == 'r') c = '\r';
-            else if (c != '\\' && c != '"' && c != '\'') fail(line, "unknown escape");
+            else if (c != '\\' && c != '"' && c != '\'') fail(p - source - 2, "unknown escape");
         } else if (formatted && (c == '{' || c == '}')) {
             if (*p == c) p++;
-            else if (c == '}') fail(line, "unmatched closing brace");
+            else if (c == '}') fail(p - source - 1, "unmatched closing brace");
             else {
-                emit('+', line, indent);
-                strcpy(emit(NAME, line, indent)->text, "string");
-                emit('(', line, indent);
+                emit('+', line, indent, p - 1);
+                strcpy(emit(NAME, line, indent, p - 1)->text, "string");
+                emit('(', line, indent, p - 1);
                 p = scan(p, line, indent, depth + 1);
-                emit(')', line, indent);
-                emit('+', line, indent);
-                part = emit(STRING, line, indent);
+                emit(')', line, indent, p - 1);
+                emit('+', line, indent, p - 1);
+                part = emit(STRING, line, indent, p);
                 n = 0;
                 continue;
             }
         }
-        if (n + 1 >= sizeof part->text) fail(line, "token too long");
+        if (n + 1 >= sizeof part->text) fail(p - source - 1, "token too long");
         part->text[n++] = c;
     }
-    if (*p != quote) fail(line, "unterminated string");
-    if (formatted) emit(')', line, indent);
+    if (*p != quote) fail(opening - source, "unterminated string");
+    if (formatted) emit(')', line, indent, p - 1);
     return p + 1;
 }
 
 static char *scan(char *p, int line, int indent, int depth) {
-    if (depth > 32) fail(line, "interpolation too deep");
+    if (depth > 32) fail(p - source, "interpolation too deep");
     int start = !depth, braces = 0;
     while (*p) {
         if (depth) {
-            if (*p == '\n') fail(line, "unterminated interpolation");
+            if (*p == '\n') fail(p - source, "unterminated interpolation");
             if (*p == '{') braces++;
             if (*p == '}') {
                 if (!braces) return p + 1;
@@ -74,7 +76,7 @@ static char *scan(char *p, int line, int indent, int depth) {
             continue;
         }
         if (!depth && !strncmp(p, "###", 3)) {
-            int opening = line;
+            int opening = p - source;
             p += 3;
             while (*p && strncmp(p, "###", 3)) {
                 if (*p++ == '\n') {
@@ -102,7 +104,7 @@ static char *scan(char *p, int line, int indent, int depth) {
             p = quoted(p + formatted, line, indent, depth, formatted);
             continue;
         }
-        Token *t = emit(0, line, indent);
+        Token *t = emit(0, line, indent, p);
         char *begin = p;
         unsigned char c = *p++;
         if (isalpha(c) || c == '_') {
@@ -130,21 +132,26 @@ static char *scan(char *p, int line, int indent, int depth) {
             t->kind = RANGE;
             p++;
         } else {
-            if (!strchr(".=<>+*/%!|[]-(),:;{}@", c)) fail(line, "unexpected character");
+            if (!strchr(".=<>+*/%!|[]-(),:;{}@", c)) fail(p - source - 1, "unexpected character");
             t->kind = c;
         }
         size_t n = p - begin;
-        if (n >= sizeof t->text) fail(line, "token too long");
+        if (n >= sizeof t->text) fail(t->offset, "token too long");
         memcpy(t->text, begin, n);
         if (t->kind == NAME && !strcmp(t->text, "init")) t->kind = INIT;
     }
-    if (depth) fail(line, "unterminated interpolation");
-    tokens[count] = (Token){.kind=END, .line=line};
+    if (depth) fail(p - source, "unterminated interpolation");
+    // Point incomplete input at the last line of source, even with a final newline.
+    const char *end = p;
+    if (end > source && end[-1] == '\n') end--;
+    if (end > source && end[-1] == '\r') end--;
+    tokens[count] = (Token){.kind=END, .line=line, .offset=end - source};
     return p;
 }
 
-Token *lex(char *source) {
+Token *lex(char *text) {
+    source = text;
     count = 0;
-    scan(source, 1, 0, 0);
+    scan(text, 1, 0, 0);
     return tokens;
 }
