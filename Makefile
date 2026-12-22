@@ -1,6 +1,6 @@
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
-CPPFLAGS += -Isrc
+CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
 engine := build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 runner := build/cli/bbvm.o build/cli/image.o $(engine)
@@ -13,6 +13,14 @@ build/bluebird: $(objects)
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+build/provider.o: tests/extensions/provider.c
+	@mkdir -p $(@D)
+	$(CC) -Iinclude -pthread $(CFLAGS) -MMD -MP -c $< -o $@
+build/extension-errors.bbc: tests/extensions/errors.bb build/bluebird
+	build/bluebird build $< -o $@
+build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | build/extension-errors.bbc
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -pthread -o $@
+-include build/provider.d
 build/%-test: tests/unit/%.c $(engine)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
@@ -21,8 +29,9 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test
+test: bytecode-conformance all build/value-test build/heap-test build/extensions-test
 	build/heap-test
+	build/extensions-test
 	build/value-test
 	python3 tests/run.py --strict
 	python3 tests/phase2.py
