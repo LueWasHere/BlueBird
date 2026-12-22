@@ -8,7 +8,7 @@
 - Baseline commit: `016100b12acb8d151999c4ae9d9f7fc454a0cd7a`
 - Push command when publishing: `git push origin HEAD:refs/heads/optimize`
 - The clone has a repository-local `.git/hooks/pre-push` safeguard that rejects pushes to every ref other than `refs/heads/optimize`.
-- Commit identity: `Adam Duncan <82827429+LueWasHere@users.noreply.github.com>` (`LueWasHere`), with no agent co-author trailers.
+- Commit identity: `LueWasHere <82827429+LueWasHere@users.noreply.github.com>` (author and committer name is literally `LueWasHere`), with no agent co-author trailers.
 - No force pushes, PRs, merges, ruleset changes (ruleset `30206691`), or edits to the read-only reference repository `/home/lue/Desktop/bb_imma_deving_oml/BlueBird/benchmarks`.
 - Historical benchmark files are left untouched. New measurements are stored under `benchmarks/optimization/`.
 
@@ -104,3 +104,50 @@ The benchmark suite was not modified and workloads were not changed.
     - slot_pressure 100000: 259.06 -> 207.91 / 267.73 -> 213.30 (~20% / ~20% faster)
     - sieve 5000: 187.06 -> 175.72 / 182.97 -> 180.02 (~6% / ~2% faster; collection copying still dominates)
   - Peak RSS versus decode: median 0 KB, range -160 to +156 KB. Startup remains noise-level (0.413 / 0.354 ms in this run).
+
+## Optimization 3: Copy-on-write collection ownership and slot fast paths
+
+- Goal: stop deep-copying LIST/DICT values on every mutation and every slot store, and remove redundant slot reads/stores in the compiler output.
+- Observation: baseline `bb_collection` (list/dict op results) always deep-copied its input, so `append`-style loops were O(n^2) in copying; every slot store of a collection value copied it again even when the slot held the only reference. Profiling showed `bb_copy`/`bb_collection` dominating sieve, insertion_sort and array workloads. Separately, the compiler emitted temp-copy slot reads for INDEX/BINARY operands and routed every collection update through the generic store path.
+- Changes (7 files):
+  - `src/vm/slots.h`, `src/vm/objects.c`, `src/vm/slots.c`, `src/vm/members.c`: add an exact-after-GC reference count `HeapObject.refs` for LIST/DICT. `bb_retain` increments; `bb_slot_set` increments on store (with a self-assignment guard so COW fast-path results stored back to the same slot do not double-count); GC resets `refs` to 0 and recomputes it by marking globals, frames and pending/container items, so between GCs `refs` is an upper bound on the true reference count and `refs == 1` soundly implies exclusive ownership. `bb_collection` mutates in place when `refs == 1` (list append grows geometrically, `cap = length < 4 ? 4 : length * 2`, capped by `MAX_MEMORY / sizeof(Scalar)`; dict in-place update requires `x.object->count >= 2 && x.length <= x.object->count - 2`), otherwise it copies as before. `bb_ref` boxes a slot 1:1 without changing the count (the direct reference moves from slot to box); overwriting a boxed slot can only overcount, which the next GC recomputes. Dict keys are always STRING (type 15, enforced by `position()`), so unretained key stores are safe. Shared (global) bindings are gated to the copy path via `!shared`; op 0x13 LINK_GLOBAL boxes the entry local and the global holds the BOX.
+  - `src/ast/node.h`, `src/compiler/portable.c`: compiler `pure()` analysis; INDEX/BINARY with a non-global READ left operand and pure right operand read the slot directly (no temp copy); `update_collection` emits direct 0x73/0x74 ops for bindings that are neither `addressed` nor `shared`.
+  - `src/semantic/resolve.c`: mark bindings `addressed` when ADDRESS_OF is used on them, REF is used (both sides), or they receive a call result (`call_value`) — conservative compiler-level gating; the VM `refs == 1` check remains the actual safety gate.
+- Correctness model (audited, no holes found):
+  - `refs` is exact after each GC and only incremented between GCs, so it is an upper bound on the true count; `refs == 1` therefore soundly implies exclusive ownership for in-place mutation.
+  - All persistent LIST/DICT writes go through `bb_slot_set` (via `assign`/`bb_store_fast`/`bb_store`/direct, including `move` op 0x11); no undercounting path exists.
+  - Function-call semantics: `push()` shares LIST/DICT args into the callee frame but `bb_slot_set` increments refs, so the callee sees refs >= 2 and its mutations copy — the caller is unaffected (verified empirically with probes and `tests/programs/insertion_sort.bb`, whose second output is the ORIGINAL unsorted list).
+  - `bb_copy`/`clone` only deep-copy instances (type >= 256); LIST/DICT values are shared shallowly everywhere, with `bb_retain` added in `clone` for shared fields.
+  - The `item.type < 16` fast-path guard excludes LIST/DICT items from in-place mutation — a conservative performance tradeoff, not a correctness issue.
+  - Baseline semantics confirmed: baseline `bb_collection` always copies on mutation, so the in-place fast paths are observationally equivalent when `refs == 1`.
+- Correctness validation:
+  - New regression test `tests/programs/cow_ownership.bb` (27 print statements, 27 `# out:` expectations) covering: exclusive in-place list append/set, exclusive dict update, aliased list/dict forcing copy, ref-box write-through vs box-local writes, nested collections, function-argument COW, fresh return value, geometric growth, dict growth, copy-then-mutate, snapshot iteration while mutating. Output is byte-identical to a clean-rebuilt baseline (b820439) worktree.
+  - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance 9 valid / 376 malformed vectors / 37 execution cases / 30 heap cases; unit tests; phase-2 10 OK).
+  - `make sanitize` (ASan + UBSan): passed fully (the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
+  - GC stress: `BBVM_GC_STRESS=1 python3 tests/run.py --strict` passed (129 output checks, 150 expected errors, 0 known failures).
+- Benchmark artifacts (controlled back-to-back pair, same machine, ~85 s apart, both `-O3 -DNDEBUG`, rounds 5, warmups 2, memory-runs 1, CPU affinity 4):
+  - Base (b820439 clean): `benchmarks/optimization/opt3-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}`
+  - Candidate (b820439 + this change): `benchmarks/optimization/opt3-cowown-linux-x86_64{...}` (same file set)
+  - Graphs (generated by `tools/plot_optimization_ab.py`, stdlib-only SVG + Pillow PNG, all values read from the CSVs): `benchmarks/optimization/opt3-ab-median-ms.{svg,png}` and `opt3-ab-reduction.{svg,png}`
+  - Historical first-pass WIP artifacts `cowown-linux-x86_64*` are kept for provenance only; the controlled `opt3-*` pair supersedes them for the A/B comparison. Machine state varies ~15-19% between benchmark sessions in absolute times, so relative gains from the controlled pair are the headline.
+- Results (controlled pair, BlueBird source, largest size per workload, median ms base -> candidate):
+  - sieve 5000: 196.88 -> 5.90 (-97.0%, 33.4x; O(n^2) copying eliminated)
+  - insertion_sort 768: 231.29 -> 89.49 (-61.3%, 2.58x)
+  - float_arith 200000: 178.71 -> 113.37 (-36.6%, 1.58x)
+  - int_arith 500000: 338.30 -> 228.35 (-32.5%, 1.48x)
+  - matmul 48: 106.49 -> 71.99 (-32.4%, 1.48x)
+  - rec_fib 26: 140.27 -> 98.03 (-30.1%, 1.43x)
+  - collatz 4000: 171.08 -> 122.35 (-28.5%, 1.40x)
+  - call_overhead 500000: 232.40 -> 177.07 (-23.8%, 1.31x)
+  - iter_fib 20000: 332.86 -> 260.13 (-21.9%, 1.28x)
+  - nested_loops 600: 147.94 -> 116.48 (-21.3%, 1.27x)
+  - slot_pressure 100000: 224.69 -> 179.22 (-20.2%, 1.25x)
+  - array_ops 800: 185.18 -> 149.45 (-19.3%, 1.24x)
+  - string_build 20000: 36.20 -> 31.53 (-12.9%, 1.15x)
+  - object_alloc 200000: 254.01 -> 260.68 (+2.6% slower, 0.97x; the only regression, from `refs` bookkeeping on instance allocation)
+  - Across all 60 non-startup cells (both implementations): median runtime reduction 24.0%, mean 28.5%, range -4.6% to 97.1%; geometric-mean speedup 1.56x. BlueBird source: median 24.3%; BBVM: median 23.8%.
+  - The ~20-36% gains on pure-scalar workloads (int_arith, rec_fib, float_arith, call_overhead, ...) come from the compiler `pure()`/direct-slot-read fast paths bundled in the same diff, not from COW itself; COW drives the collection workloads (sieve, insertion_sort, array_ops, gc_pressure).
+  - Peak RSS versus base: median +28 KB, mean +49 KB, range -348 to +308 KB (the `refs` field plus retained boxes). Startup is noise-level (0.450 -> 0.495 ms BlueBird in this run).
+- Notes:
+  - The earlier "Adam Duncan" author name on commits 6abac56/b820439 was a mislabel; the required identity is literally `LueWasHere <82827429+LueWasHere@users.noreply.github.com>` (author and committer). Existing commits are not rewritten.
+  - Rejected experiment (carried over from Optimization 2): inlining the `bb_read` unbox loop into the dispatch loop regressed several workloads and remains reverted.

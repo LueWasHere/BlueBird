@@ -25,7 +25,9 @@ static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
             b->source->function = fn;
             b->source->parameter = i+1;
         }
-        frame->slots[i] = bb_copy(b, bb_constrain(b, f->slot[i].type, bb_read(caller->slots[base + i])));
+        Scalar v = bb_constrain(b, f->slot[i].type, bb_read(caller->slots[base + i]));
+        if (v.type >= 256) v = bb_copy(b, v);
+        bb_slot_set(frame->slots + i, v);
         if (b->source) b->source->declaration = false;
     }
     return frame;
@@ -88,7 +90,7 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
             }
             // Each handler entry introduces a new binding. A previous
             // caught error may still be reachable through an escaped cell.
-            frame->slots[h->dest] = error;
+            bb_slot_set(frame->slots + h->dest, error);
             frame->pending = (Scalar){0};
             frame->stage = 0;
             frame->pc = h->target;
@@ -122,7 +124,7 @@ static Frame *dispatch(BBImage *b, Frame *caller, Scalar self, Id fn, Id dest, I
     if (count != method.arity) reject(b, "wrong argument count");
     if (method.result == NONE && dest != ABSENT) reject(b, "capture of none");
     Frame *frame = push(b, caller, fn, dest, base);
-    if (method.flags & 1) frame->slots[method.arity] = self;
+    if (method.flags & 1) bb_slot_set(frame->slots + method.arity, self);
     return frame;
 }
 
@@ -133,7 +135,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
     Class c = b->class[id];
     if (!frame->stage) {
         if (parent && parent->type) reject(b, "base already initialized");
-        frame->pending = (Scalar){.type=c.type, .object=bb_object(b, c.fields+c.count, 0)};
+        bb_slot_set(&frame->pending, (Scalar){.type=c.type, .object=bb_object(b, c.fields+c.count, 0)});
     }
     while (frame->stage < 2) {
         bool init = frame->stage++ == 1;
@@ -159,7 +161,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         }
         reject(b, "base not initialized");
     }
-    if (parent) *parent = frame->pending;
+    if (parent) bb_slot_set(parent, frame->pending);
     else assign(b, frame, dest, frame->pending);
     frame->pending = (Scalar){0};
     frame->stage = 0;
@@ -198,9 +200,10 @@ static void run_frames(BBImage *b) {
         Scalar x = {0}, y = {0};
         if (in->nsrc) x = source(b, frame, globals, in->src_mode[0], in->src[0]);
         if (in->nsrc > 1) y = source(b, frame, globals, in->src_mode[1], in->src[1]);
-        Scalar link = slot ? bb_target(*slot) : (Scalar){0};
-        Scalar target = bb_read(link);
+        Scalar link = {0}, target = {0};
         if (slot) {
+            link = bb_target(*slot);
+            target = bb_read(link);
             target.readonly |= binding.flags & 1;
             if (link.type == ALIAS) target.readonly |= link.readonly;
         }
@@ -222,7 +225,7 @@ static void run_frames(BBImage *b) {
         case 0x13:
             if (globals[d].type) reject(b, "global already initialized");
             bb_ref(b, slot, binding);
-            globals[d] = *slot;
+            bb_slot_set(globals + d, *slot);
             break;
         case 0x40:
             frame->ip = in->jump;
@@ -265,14 +268,14 @@ static void run_frames(BBImage *b) {
         case 0x66:
             // The verifier requires a fresh temporary. Ordinary assignment
             // would clone the receiver and lose both mutations and permissions.
-            frame->slots[d] = bb_field(b, target, fields[2], NULL);
+            bb_slot_set(frame->slots + d, bb_field(b, target, fields[2], NULL));
             break;
         case 0x67:
             // Capture the resolved instance (including inherited permissions)
             // before an argument can replace its binding.
             if (target.type != CLASS && !bb_instance(b, target.type))
                 reject(b, "expected instance");
-            frame->slots[d] = target;
+            bb_slot_set(frame->slots + d, target);
             break;
         case 0x70: case 0x71:
             assign(b, frame, d, bb_collection(b, op, frame->slots+fields[1], count, x, y, x));

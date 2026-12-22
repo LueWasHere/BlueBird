@@ -20,11 +20,25 @@ void bb_print(BBImage *b, Scalar value);
 typedef struct HeapObject {
     struct HeapObject *next, *gray;
     size_t bytes;
-    Id count, trace_depth;
+    Id count, trace_depth, refs;
     Binding binding;
     bool marked;
     Scalar items[];
 } HeapObject;
+
+/* Only collections participate in copy-on-write ownership. Counts are exact
+   after each collection and only increase between collections, so refs==1
+   proves that no other persistent binding or container shares the object. */
+static inline void bb_retain(Scalar v) {
+    if ((v.type == LIST || v.type == DICT) && v.object) v.object->refs++;
+}
+
+static inline void bb_slot_set(Scalar *slot, Scalar value) {
+    if ((value.type == LIST || value.type == DICT) && value.object &&
+        !(slot->type == value.type && slot->object == value.object))
+        value.object->refs++;
+    *slot = value;
+}
 
 typedef struct Frame {
     struct Frame *caller;
@@ -52,7 +66,7 @@ static inline void bb_store_fast(BBImage *b, Scalar *slot, Binding binding, Scal
         bb_store(b, slot, binding, value);
         return;
     }
-    *slot = value;
+    bb_slot_set(slot, value);
 }
 Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z);
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y);

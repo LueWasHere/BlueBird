@@ -131,6 +131,7 @@ static void resolve_expression(Node *n) {
         }
         if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
         n->slot = binding->slot;
+        if (n->form == ADDRESS_OF) binding->addressed = 1;
     } else if (n->form == CONDITIONAL) {
         expression(n->left);
         expression(n->right);
@@ -305,7 +306,14 @@ int resolve(Node *root) {
             depth--;
         } else {
             if (n->body) expression(n->body->left);
+            int call_value = n->left && (n->left->form == CALL || n->left->form == METHOD) &&
+                             n->form == ASSIGN;
             bind(n, 0);
+            if (n->form == REF) {
+                if (n->left && n->left->binding) n->left->binding->addressed = 1;
+                n->binding->addressed = 1;
+            }
+            if (call_value) n->binding->addressed = 1;
             if (n->body) bind(n->body, 0);
         }
     }

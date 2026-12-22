@@ -227,6 +227,25 @@ static Id binary(Node *n) {
     }
 }
 
+/* True when evaluating n cannot call user code or mutate a binding. Used to
+   avoid copying a plain variable into a temporary before a pure operand. */
+static bool pure(Node *n) {
+    if (!n) return true;
+    switch (n->form) {
+    case LITERAL: case READ: case THIS: case CLASS_NAME: return true;
+    case UNARY: case LENGTH: case CAST: return pure(n->left);
+    case BINARY: case INDEX: return pure(n->left) && pure(n->right);
+    case MEMBER: return pure(n->left);
+    case CONDITIONAL: return pure(n->left) && pure(n->right) && pure(n->otherwise);
+    case AND: case OR: return pure(n->left) && pure(n->right);
+    case ARRAY: case MAP:
+        for (Node *arg = n->args; arg; arg = arg->next)
+            if (!pure(arg)) return false;
+        return true;
+    default: return false;
+    }
+}
+
 /* Each expression owns its temporaries until its destination is complete.
    Argument windows are reserved before lowering any nested calls. */
 static void expression(Node *n, Id d) {
@@ -291,7 +310,9 @@ static void expression(Node *n, Id d) {
         arg(d); arg(x);
         break;
     case INDEX: case BINARY:
-        x = evaluate(n->left);
+        if (n->left->form == READ && !n->left->global && pure(n->right))
+            x = slot(n->left);
+        else x = evaluate(n->left);
         y = evaluate(n->right);
         line(t);
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
@@ -427,6 +448,12 @@ static void update_collection(Node *n) {
 
     // Legacy PUT and APPEND follow aliases. Update a value temporary and
     // replace the named binding only after the collection operation succeeds.
+    // Bindings that can never hold a reference cell update in place.
+    if (!n->binding->addressed && !n->binding->shared) {
+        op(n->right ? 0x73 : 0x74, 0); arg(dest); arg(first);
+        if (n->right) arg(second);
+        return;
+    }
     Id copy = temps(1);
     move(copy, dest, 0);
     op(n->right ? 0x73 : 0x74, 0); arg(copy); arg(first);

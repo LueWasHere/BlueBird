@@ -33,8 +33,11 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
     if (!bb_instance(b, v.type)) return v;
     if (depth >= 128) reject(b, "instance nesting limit");
     HeapObject *o = bb_object(b, v.object->count, 0);
-    for (Id i = 0; i < o->count; i++)
-        o->items[i] = clone(b, v.object->items[i], depth+1);
+    for (Id i = 0; i < o->count; i++) {
+        Scalar item = clone(b, v.object->items[i], depth+1);
+        bb_retain(item);
+        o->items[i] = item;
+    }
     v.object = o;
     v.readonly = false;
     return v;
