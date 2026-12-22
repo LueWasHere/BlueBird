@@ -211,9 +211,9 @@ static void declarations(BBImage *b) {
         for (Id j = 0; j < i; j++)
             if (same(b, t->name, b->named[j].name)) reject(b, "duplicate type");
         if (t->kind == 1) {
-            if (t->owner >= b->classes || b->class[t->owner].typed)
+            if (t->owner >= b->classes || b->class[t->owner].type)
                 reject(b, "invalid class descriptor");
-            b->class[t->owner].typed = true;
+            b->class[t->owner].type = 256 + i;
         } else {
             Constant c = b->pool[t->name];
             if (t->kind != 2 || t->owner != ABSENT || c.length < 5 ||
@@ -292,7 +292,7 @@ static void classes(BBImage *b) {
     for (Id i = 0; i < b->classes; i++) {
         Class *c = &b->class[i];
         Id name = name_id(b, word(b, &r));
-        if (!c->typed) reject(b, "missing class descriptor");
+        if (!c->type) reject(b, "missing class descriptor");
         charge(b, b->types);
         for (Id j = 0; j < b->types; j++)
             if (b->named[j].owner == i && !same(b, name, b->named[j].name))
@@ -306,17 +306,19 @@ static void classes(BBImage *b) {
             for (Id k = 0; k < j; k++)
                 if (base == c->bases[k]) reject(b, "duplicate base");
         }
-        Id fields = count(b, &r, 12);
-        Id *names = allocate(b, fields, sizeof(Id));
+        Id fields = c->fields = count(b, &r, 12);
+        c->field = allocate(b, fields, sizeof(Binding));
+        Id *names = c->names = allocate(b, fields, sizeof(Id));
         for (Id j = 0; j < fields; j++) {
             names[j] = name_id(b, word(b, &r));
             for (Id k = 0; k < j; k++)
                 if (same(b, names[j], names[k])) reject(b, "duplicate field");
-            binding(b, &r, 3);
+            c->field[j] = binding(b, &r, 3);
         }
-        Id methods = count(b, &r, 4);
+        Id methods = c->methods = count(b, &r, 4);
+        c->functions = allocate(b, methods, sizeof(Id));
         for (Id j = 0; j < methods; j++) {
-            Id id = word(b, &r);
+            Id id = c->functions[j] = word(b, &r);
             if (id >= b->functions || b->fn[id].owner != i || b->fn[id].listed)
                 reject(b, "invalid method membership");
             b->fn[id].listed = true;

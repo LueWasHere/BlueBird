@@ -65,6 +65,19 @@ There are no verified performance comparisons yet. The previous chart measured h
 
 ---
 
+### Language Breakdown
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://bluebird-stats.the-gawage.com/api/v1/languages.svg?repo=LueWasHere/BlueBird&amp;branch=master&amp;theme=dark">
+  <img alt="BlueBird language statistics" src="https://bluebird-stats.the-gawage.com/api/v1/languages.svg?repo=LueWasHere/BlueBird&amp;branch=master&amp;theme=light">
+</picture>
+
+[View raw statistics](https://bluebird-stats.the-gawage.com/api/v1/languages.json?repo=LueWasHere/BlueBird&branch=master)
+
+These statistics are generated independently from `master` because GitHub Linguist doesn’t yet recognize BlueBird.
+
+---
+
 ## 🛠️ Build & Run
 
 On Linux, build with GNU Make and a C17 compiler such as GCC. The test
@@ -163,7 +176,7 @@ BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
 emits instructions in memory and the VM executes them in the same process.
 Phase 3 targets the [BBVM 0.1 draft](docs/bytecode/). Verify a portable file with
 `build/bluebird verify tests/bytecode/print.bbc`. Success is silent. Invalid
-images produce a diagnostic and a nonzero exit status. Both runners execute the scalar subset
+images produce a diagnostic and a nonzero exit status. Both runners execute scalar and heap operations
 without a source file. Each command below prints `42`.
 
 ```sh
@@ -198,7 +211,7 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — scalar execution
+### 3. Portable bytecode and C VM — heap and object execution
 
 The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
 
@@ -208,7 +221,9 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [ ] Build and disassemble `.bbc` files with debug information enabled by default.
 - [x] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
 - [x] Execute scalar images with calls, branches, globals and error handlers in a fresh process.
-- [ ] Implement heap-backed references, collections, classes, casts and string operations on the slot VM.
+- [x] Trace escaped references, collections, strings and instances with nonmoving mark-and-sweep GC.
+- [x] Execute field initialization, constructors, inheritance and method dispatch in both runners.
+- [ ] Implement checked scalar casts in the slot VM.
 - [ ] Emit portable bytecode from source and test source-free round trips.
 - [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.

@@ -72,21 +72,38 @@ update. Dictionary lookup currently scans alternating keys and values.
 The [BBVM 0.1 draft](../bytecode/) specifies the Phase 3 transition from
 the current operand stack to indexed frame slots. Both `bluebird FILE.bbc` and
 `bbvm FILE.bbc` verify before calling the same slot engine. The standalone
-binary links the loader, verifier, scalar operations and frame loop only.
+binary links the loader, verifier, portable heap and slot engine.
 The source compiler and existing stack interpreter remain in `bluebird`.
 
-The executable subset covers NOP, RET_NONE, RET, RESET, MOV, STORE_GLOBAL,
-arithmetic, comparison, jumps, CALL, ERROR, THROW, PANIC and print.
-Verification accepts the broader specification. Execution rejects any
-image containing an unimplemented opcode before entering its first frame.
-The runners do not sandbox programs or limit loop iterations.
+The slot engine handles scalar operations, calls, errors, references,
+strings, lists, dictionaries and class instances. CAST remains pending.
+The verifier accepts its encoding, but both runners reject images containing
+it before execution. The runners do not sandbox programs or limit loop iterations.
 
-Each invocation creates fresh globals and an explicit frame chain capped
-at 4,096 active calls. Calls copy arguments into constrained slots. Normal
-returns restore the continuation. Throws search handlers at the saved
-call site. Image-owned strings and errors survive frame release. The
-runtime releases frame storage on return, unwinding and fatal errors.
-Heap-backed objects and references remain future work.
+Each invocation creates fresh globals and an explicit chain capped at
+4,096 active frames. Calls copy arguments into constrained slots. Throws
+search handlers at the saved call site. Constructors resume the same
+instruction after field initialization and after `init`. The result becomes
+visible only after all direct bases have been constructed.
+
+### Portable heap
+
+A reference promotes a binding to a stable heap cell. The cell retains
+the original type and immutability checks after the frame disappears.
+Reads follow aliases. WRITE updates the target and ordinary assignment
+replaces the alias. RESET detaches a slot without destroying escaped cells.
+
+Collection updates allocate replacement storage. Instance copies include
+fields and separate base state. Method calls borrow their receiver. Member
+lookup, instance copying and formatting have a nesting limit of 128.
+
+The nonmoving mark-and-sweep collector runs between instructions. Its
+iterative worklist traces globals, frame slots and pending constructors
+through cells, collections, instances and heap-owned string bytes.
+Image constants borrow the loaded bytes. Temporary C values must be
+stored in roots before the next instruction. A separate 128 MiB heap
+limit includes transient allocations within an instruction. All remaining
+objects are freed on normal completion or a fatal diagnostic.
 
 `bluebird verify FILE.bbc` loads a complete image through `bb_load` and
 releases it through `bb_free` without executing code. The loader owns

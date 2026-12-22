@@ -34,6 +34,7 @@ Scalar bb_constant(BBImage *b, Id id) {
 }
 
 Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
+    if (bb_subclass(b, v.type, t)) return v;
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
     if (t == 14 && v.type == STRING && v.length == 1) return v;
     if (t >= 2 && t <= 5 && v.type == SIGNED) {
@@ -124,14 +125,58 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         op == 0x22 ? a*d : op == 0x23 ? a/d : a%d};
 }
 
-void bb_print(BBImage *b, Scalar v) {
+typedef struct { unsigned char *data; size_t length; } Output;
+
+static void emit(BBImage *b, Output *out, const void *data, size_t n) {
+    if (n > MAX_MEMORY - out->length) reject(b, "formatted string too large");
+    if (out->data) memcpy(out->data + out->length, data, n);
+    out->length += n;
+}
+
+static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
+    char text[64];
+    int n;
     switch (v.type) {
-    case SIGNED: printf("%" PRId64, v.i); break;
-    case UNSIGNED: printf("%" PRIu64, v.u); break;
-    case BOOLEAN: fputs(v.i ? "true" : "false", stdout); break;
-    case FLOATING: printf("%.15g", v.real); break;
+    case SIGNED: n = snprintf(text, sizeof text, "%" PRId64, v.i); break;
+    case UNSIGNED: n = snprintf(text, sizeof text, "%" PRIu64, v.u); break;
+    case BOOLEAN: n = snprintf(text, sizeof text, "%s", v.i ? "true" : "false"); break;
+    case FLOATING: n = snprintf(text, sizeof text, "%.15g", v.real); break;
+    case LIST: case DICT:
+        if (depth >= 128) reject(b, "format nesting limit");
+        emit(b, out, v.type == LIST ? "[" : "{", 1);
+        for (Id i = 0; i < v.length; i++) {
+            if (i) emit(b, out, v.type == DICT && i%2 ? ": " : ", ", 2);
+            format(b, out, v.object->items[i], depth+1);
+        }
+        emit(b, out, v.type == LIST ? "]" : "}", 1);
+        return;
     default:
-        if (v.type != STRING && !is_error(b, v.type)) reject(b, "invalid print operand");
-        fwrite(v.text, 1, v.length, stdout);
+        if (v.type == CLASS || bb_instance(b, v.type)) {
+            Id t = v.type == CLASS ? b->class[v.length].type : v.type;
+            Scalar name = bb_constant(b, b->named[t-256].name);
+            emit(b, out, "<", 1);
+            emit(b, out, name.text, name.length);
+            emit(b, out, ">", 1);
+        } else if (v.type == STRING || is_error(b, v.type)) emit(b, out, v.text, v.length);
+        else reject(b, "invalid print operand");
+        return;
     }
+    if (n < 0 || (size_t)n >= sizeof text) reject(b, "format failed");
+    emit(b, out, text, n);
+}
+
+Scalar bb_format(BBImage *b, Scalar v) {
+    if (v.type == STRING) return v;
+    Output out = {0};
+    format(b, &out, v, 0);
+    HeapObject *o = bb_object(b, 0, out.length);
+    out.data = (unsigned char *)o->items;
+    out.length = 0;
+    format(b, &out, v, 0);
+    return (Scalar){.type=STRING,.text=out.data,.object=o,.length=out.length};
+}
+
+void bb_print(BBImage *b, Scalar v) {
+    Scalar s = bb_format(b, v);
+    fwrite(s.text, 1, s.length, stdout);
 }

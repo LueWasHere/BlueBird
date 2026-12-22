@@ -18,7 +18,10 @@ typedef struct {
 } Function;
 typedef struct { Id fn, start, end, target, type, dest; } Handler;
 typedef struct { Id name, kind, owner; } Named;
-typedef struct { Id count, *bases; bool typed; } Class;
+typedef struct {
+    Id count, *bases, type, fields, *names, methods, *functions;
+    Binding *field;
+} Class;
 typedef struct { Id tag, start, length; } Constant;
 typedef struct Block Block;
 
@@ -33,6 +36,9 @@ struct BBImage {
     Class *class;
     Handler *handler;
     Block *blocks;
+    struct HeapObject *heap;
+    size_t live, threshold;
+    bool stress;
     size_t allocated, offset, budget;
     Id current;
     Id unsupported_fn, unsupported_pc;

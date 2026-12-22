@@ -14,6 +14,12 @@ exit with no stdout. A timeout, signal or sanitizer failure fails the test.
 Additional images cover checked arithmetic, recursive calls, globals,
 typed slots, error propagation and unsupported instructions.
 
+[`heap.py`](heap.py) builds source-free tests for reference lifetimes,
+immutable bindings, strings, collection copies and instance dispatch.
+Setting `BBVM_GC_STRESS=1` forces collection before every instruction.
+A separate test uses normal collection thresholds and allocates 160 MiB
+of short-lived strings while retaining an escaped cell.
+
 `make bytecode-conformance` adds compiler round trips. This target is
 expected to fail until portable emission is implemented. The source cases compare output and status, including panic details,
 after two identical builds in each mode and deletion of the source copy.

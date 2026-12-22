@@ -1,0 +1,154 @@
+#include "vm/slots.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* Collection only runs between instructions. C temporaries never cross
+   that boundary, so allocations within one instruction need no root stack. */
+HeapObject *bb_object(BBImage *b, Id count, size_t bytes) {
+    if (count > MAX_MEMORY / sizeof(Scalar) || bytes > MAX_MEMORY)
+        reject(b, "object too large");
+    size_t size = sizeof(HeapObject) + count * sizeof(Scalar) + bytes;
+    if (size > MAX_MEMORY - b->live) reject(b, "heap limit exceeded");
+    HeapObject *o = calloc(1, size);
+    if (!o) reject(b, "out of memory");
+    o->bytes = size;
+    o->count = count;
+    o->next = b->heap;
+    b->heap = o;
+    b->live += size;
+    return o;
+}
+
+static void mark(HeapObject **gray, Scalar v) {
+    HeapObject *o = v.object;
+    if (!o || o->marked) return;
+    o->marked = true;
+    o->gray = *gray;
+    *gray = o;
+}
+
+void bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
+    HeapObject *gray = NULL;
+    if (globals)
+        for (Id i = 0; i < b->globals; i++) mark(&gray, globals[i]);
+    for (Frame *f = frame; f; f = f->caller) {
+        mark(&gray, f->pending);
+        for (Id i = 0; i < b->fn[f->fn].slots; i++) mark(&gray, f->slots[i]);
+    }
+    while (gray) {
+        HeapObject *o = gray;
+        gray = o->gray;
+        for (Id i = 0; i < o->count; i++) mark(&gray, o->items[i]);
+    }
+    HeapObject **link = &b->heap;
+    while (*link) {
+        HeapObject *o = *link;
+        if (o->marked) {
+            o->marked = false;
+            link = &o->next;
+        } else {
+            *link = o->next;
+            b->live -= o->bytes;
+            free(o);
+        }
+    }
+    size_t headroom = (MAX_MEMORY - b->live) / 2;
+    size_t growth = b->live / 2 + 65536;
+    b->threshold = b->live + (growth < headroom ? growth : headroom);
+}
+
+Scalar bb_read(Scalar v) {
+    if (v.type == BOX) v = v.object->items[0];
+    if (v.type == ALIAS) v = v.object->items[0];
+    return v;
+}
+
+Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding) {
+    Scalar raw = slot->type == BOX ? slot->object->items[0] : *slot;
+    if (raw.type == ALIAS) {
+        raw.readonly |= binding.flags & 1;
+        return raw;
+    }
+    if (slot->type != BOX) {
+        HeapObject *o = bb_object(b, 1, 0);
+        o->binding = binding;
+        o->items[0] = *slot;
+        *slot = (Scalar){.type=BOX, .object=o};
+    }
+    return (Scalar){.type=ALIAS, .object=slot->object};
+}
+
+/* Ordinary stores replace aliases. An escaped cell survives rebinding
+   to an alias, just as it survives RESET and frame destruction. */
+void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
+    if (slot->type && (binding.flags & 1)) reject(b, "immutable binding");
+    if (slot->type == BOX && value.type != ALIAS) slot = slot->object->items;
+    if (value.type == ALIAS && binding.type) reject(b, "typed reference");
+    *slot = bb_copy(b, bb_constrain(b, binding.type, value));
+}
+
+static bool equal(Scalar a, Scalar d) {
+    return a.length == d.length && !memcmp(a.text, d.text, a.length);
+}
+
+static Id position(BBImage *b, Scalar v, Scalar key) {
+    if (v.type == DICT) {
+        if (key.type != STRING) reject(b, "expected string key");
+        for (Id i = 0; i < v.length; i += 2)
+            if (equal(v.object->items[i], key)) return i + 1;
+        return v.length;
+    }
+    if (v.type != LIST && v.type != STRING) reject(b, "expected collection");
+    if (key.type != SIGNED || key.i < 0 || (uint64_t)key.i >= v.length)
+        reject(b, "index out of range");
+    return (Id)key.i;
+}
+
+Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z) {
+    if (op == 0x70 || op == 0x71) {
+        Scalar v = {.type=op == 0x70 ? LIST : DICT, .object=bb_object(b, count, 0)};
+        for (Id i = 0; i < count; i++) {
+            Scalar item = bb_read(args[i]);
+            if (v.type == DICT && !(i % 2) && position(b, v, item) != i)
+                reject(b, "duplicate key");
+            v.object->items[i] = bb_copy(b, item);
+            v.length++;
+        }
+        return v;
+    }
+    if (x.type != LIST && x.type != DICT && x.type != STRING) reject(b, "expected collection");
+    if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};
+    if (op == 0x76) {
+        if (x.type != DICT) reject(b, "expected dictionary");
+        Scalar keys = {.type=LIST, .length=x.length/2, .object=bb_object(b, x.length/2, 0)};
+        for (Id i = 0; i < keys.length; i++) keys.object->items[i] = x.object->items[i*2];
+        return keys;
+    }
+    Id at = op == 0x74 ? x.length : position(b, x, y);
+    if (op == 0x72) {
+        if (at == x.length) reject(b, "missing dictionary key");
+        if (x.type == STRING) {
+            x.text += at;
+            x.length = 1;
+            return x;
+        }
+        return x.object->items[at];
+    }
+    if (x.type == STRING || (op == 0x74 && x.type != LIST)) reject(b, "invalid collection write");
+    Id size = x.length + (at < x.length ? 0 : x.type == LIST ? 1 : 2);
+    HeapObject *o = bb_object(b, size, 0);
+    memcpy(o->items, x.object->items, x.length * sizeof(Scalar));
+    if (at == x.length && x.type == DICT) o->items[at++] = y;
+    o->items[at] = bb_copy(b, op == 0x74 ? y : z);
+    return (Scalar){.type=x.type, .length=size, .object=o};
+}
+
+Scalar bb_concat(BBImage *b, Scalar x, Scalar y) {
+    if (x.type != STRING || y.type != STRING) reject(b, "expected strings");
+    size_t size = (size_t)x.length + y.length;
+    HeapObject *o = bb_object(b, 0, size);
+    unsigned char *p = (unsigned char *)o->items;
+    memcpy(p, x.text, x.length);
+    memcpy(p + x.length, y.text, y.length);
+    return (Scalar){.type=STRING, .length=size, .text=p, .object=o};
+}

@@ -1,5 +1,6 @@
 """Run fixture integrity checks now and the portable runner contract with --vm."""
 import argparse
+import os
 from pathlib import Path
 from struct import unpack_from
 from subprocess import run
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from fixtures import valid, invalid, execution
+from heap import cases as heap_cases, pressure
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parents[1] / "build"
@@ -25,8 +27,8 @@ SOURCES = {
 
 
 class Cases(unittest.TestCase):
-    def invoke(self, *args, failure=False, stdout=b""):
-        p = run(args, cwd=self.tmp, capture_output=True, timeout=5)
+    def invoke(self, *args, failure=False, stdout=b"", env=None):
+        p = run(args, cwd=self.tmp, env=env, capture_output=True, timeout=5)
         info = (args, p.returncode, p.stdout[:200], p.stderr[:300])
         if failure:
             self.assertIn(p.returncode, range(1, 126), info)
@@ -92,6 +94,26 @@ class Integrity(Cases):
 
 
 class Runners(Cases):
+    def test_heap_pressure(self):
+        path = self.tmp / "pressure.bbc"
+        path.write_bytes(pressure())
+        env = os.environ.copy()
+        env.pop("BBVM_GC_STRESS", None)
+        for runner in (CLI, VM):
+            self.invoke(runner, path, stdout=b"42\n", env=env)
+
+    def test_heap(self):
+        path = self.tmp / "heap.bbc"
+        for name, data, out, diagnostic in heap_cases():
+            path.write_bytes(data)
+            with self.subTest(vector=name):
+                self.invoke(CLI, "verify", path)
+                for runner in (CLI, VM):
+                    p = self.invoke(runner, path, failure=bool(diagnostic), stdout=out,
+                                    env={**os.environ, "BBVM_GC_STRESS": "1"})
+                    if diagnostic:
+                        self.assertIn(diagnostic, p.stderr)
+
     def test_verify_and_execute(self):
         path = self.tmp / "case.bbc"
         for group, reject in [(GOOD, False), (BAD, True)]:
@@ -143,7 +165,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--vm", action="store_true")
     args = parser.parse_args()
-    print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors, {len(list(execution()))} execution cases", flush=True)
+    print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors, {len(list(execution()))} execution cases, {len(list(heap_cases()))} heap cases", flush=True)
     if args.vm and not VM.is_file():
         parser.error("build/bbvm is required for Phase 3 execution tests")
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cls)
