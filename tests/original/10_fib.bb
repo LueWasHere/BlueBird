@@ -1,0 +1,47 @@
+fn fib_rec( nth: Uint8 ) -> Uint64 | !ValuePanic {
+    ###
+    Recursive function to calculate the nth Fibonacci number.
+    ###
+    
+    if ( nth > 93 ) { throw ValuePanic( "Computing past 93rd Fibonacci number will result in a number greater than the unsigned 64-bit integer limit." ); }
+
+    if (n == 0) { return 0; }
+    elif (n == 1) { return 1; }
+    else { return fib_rec(n - 1) + fib_rec(n - 2); }
+}
+
+fn fib_naive( nth: Uint8 ) -> Uint64 | !ValuePanic {
+    ###
+    Naive loop-based function to calculate the nth Fibonacci number.
+    ###
+
+    guard ( nth > 93 ) { panic ValuePanic( "Computing past 93rd Fibonacci number will result in a number greater than the unsigned 64-bit integer limit." ); }
+
+    if (nth == 0) { return 0; }
+
+    mut a: Uint64 = 0;
+    mut b: Uint64 = 1;
+
+    for ( i: Uint64 in 0..nth ) {
+        if (a < b) { a = a + b; }
+        else { b = a + b; }
+    }
+
+    return a if (a > b) else b; # Alot like python, perenthesis also not necessary (included for readability)
+}
+
+fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValuePanic
+    guard nth <= 93 else
+        panic ValuePanic("nth > 93 overflows Uint64")
+
+    mut a: Uint64 = 0
+    mut b: Uint64 = 1
+
+    for _ in 0..nth
+        a, b = b, a + b
+
+    return a
+
+fib_red(92);
+fib_naive(92);
+fib_idiomatic(92);

@@ -2,31 +2,220 @@
 
 ## Executable subset
 
-Run examples 00, 05 and 06 with the CLI. Example 06 intentionally fails.
-The other numbered examples are design sketches.
+All 12 files in [examples](../../bluebird/examples/) run in the CLI. Examples 06 and 07 intentionally fail on their final statements.
 
 - Use one statement per line or separate statements with semicolons.
-  A single # starts a line comment. Tabs count as four spaces.
+  A single # starts a line comment. Paired `###` delimit block comments.
+  Tabs count as four spaces.
 - Assignments create mutable bindings. Use mut for clarity or imut to
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
-- Values include booleans, single- or double-quoted strings without escapes,
-  and decimal integers. Arithmetic supports checked addition and subtraction.
-  Type names are bool, string, int32, int64, Uint8, Uint32 and Uint64.
-  All integers currently use signed 64-bit storage, limiting Uint64 to
-  0 through 9223372036854775807.
+- Values include booleans, single- or double-quoted strings with escapes,
+  and decimal integers. Integer arithmetic is checked for overflow.
+  Use int8, int16, int32, int64 or their Uint counterparts. Smaller widths
+  are checked on binding and conversion. Default arithmetic is signed 64-bit.
+  Uint64 supports 0 through 18446744073709551615. Its arithmetic requires
+  nonnegative integer operands. Use float32, float64, Ufloat32 or Ufloat64
+  for finite decimals. Unsigned floats reject negative values. Float32
+  rounds on binding. Integer and floating arithmetic require explicit
+  conversions between families, e.g. `float64(4) / 2.0`. Converting a
+  float to an integer truncates toward zero. A char is a one-byte string.
+  Numeric string casts accept leading ASCII whitespace, an optional sign,
+  and decimal digits with an optional decimal point and exponent. At least
+  one digit is required before the exponent. An exponent begins with
+  `e` or `E`, optionally followed by a sign, then one or more digits.
+  For example, `.25`, `1.` and `-1.2e3` are valid. Base prefixes,
+  separators, trailing whitespace and nonfinite values are rejected.
+  See [numeric examples](../../tests/integration/numbers.bb).
 - Assignment copies the current value. Use r = ref x to alias a binding,
   print(r) to read it and @r = 3 to write through it. Plain r = 3
   replaces the alias. Typed bindings cannot hold references yet.
+- At the start of a single-target assignment, integers may group digits
+  in threes, as in `x = 2,147,483,647`. Commas still separate arguments,
+  list elements and values in parallel assignments.
 - Two-target assignment evaluates both expressions before storing.
-  print accepts one expression.
+  print accepts comma-separated expressions and separates results with spaces.
 - for i in start..end evaluates both bounds once and excludes end.
+  Parentheses and iterator annotations are optional. For example,
+  `for (i: Uint64 in 1..n)` checks each iteration value against the annotation.
   Each loop chooses braces or indentation independently. A brace must
   close with a brace. See tests/integration/mixed.bb.
 
-## Planned semantics
+- Top-level functions use fn with optional parameter lists and optional
+  parameter and result types. Calls require parentheses. Declare functions
+  before use. Direct recursion works. Functions can read previously
+  declared top-level variables. A bare assignment inside a function
+  creates or updates a local. Use `global x = expression` to update an
+  existing mutable top-level binding. To update global collection or
+  instance state, modify a copy and write it back explicitly.
+  Arguments and results normally pass by value.
+- A zero-argument free function named `main` runs after top-level code.
+  An explicit call also runs at its written location.
+- A bare return or fallthrough produces no value. A function declared
+  -> none cannot return a value. A typed result must be present on the
+  executed path. A statement call discards any result.
+- if, elif and else accept the same blocks as loops. Conditions require
+  bool. Equality (== and !=) compares scalar values of the same type. Ordering
+  (<, <=, >, >=) compares numbers. Addition and subtraction bind more
+  tightly than comparison. Parentheses group expressions. The conditional
+  expression `a if condition else b` evaluates only the selected branch.
 
-Apply the same block rules to functions, classes and conditionals.
-A panic terminates execution. A throw can be caught. Neither construct
-is currently parsed. Functions, none, guards, classes, inheritance,
-formatted strings and the full numeric model remain future work.
+See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
+
+## Operators and collections
+
+From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
+`*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then
+`or`. Boolean operators require booleans. Both `and` and `or` short-circuit.
+Integer division truncates toward zero. Remainders follow the dividend.
+Division by zero and arithmetic overflow terminate execution.
+
+Strings concatenate with `+`. Single and double quotes support escaped
+quotes, backslashes, tabs, carriage returns and newlines. Prefix a string
+with `f` to interpolate expressions. Double braces print literal braces.
+
+Lists can mix types. Index from zero. Dictionaries use unique string keys.
+`len` counts string bytes, list elements or dictionary entries. Update a
+single index or key on a mutable binding. Updating a copy leaves the original
+unchanged. An ordinary indexed assignment or `append(r, value)` replaces
+the named binding with the updated collection. If `r` is an alias, this
+detaches it and leaves its old target unchanged. Use `@r[index] = value`
+or `append(@r, value)` to update the target. Both explicit forms require
+a reference and respect immutability along the entire reference chain.
+
+```bluebird
+items = [1]
+r = ref items
+append(@r, 2)
+r[0] = 9
+print(items, r)  # [1, 2] [9, 2]
+```
+
+```bluebird
+items = [1, 2]
+append(items, 3)
+items[0] = 4
+counts: dict = {"total": 0}
+for item in items
+    counts["total"] = counts["total"] + item
+for key in counts
+    print(f"{key}: {counts[key]}")
+```
+
+Collection loops visit a snapshot of the list or dictionary keys in
+insertion order. A while loop checks a boolean condition before each
+iteration. Use break and continue to exit or advance the innermost loop.
+Each range, list or dictionary iteration creates a fresh iterator binding.
+A reference to the first iteration keeps that binding when the loop advances.
+
+## References across scopes
+
+A direct assignment captures a reference returned from an unannotated
+function. Other expressions read its value. The original binding retains
+its type and immutability checks even after its frame exits.
+
+```bluebird
+fn make(n)
+    local: int32 = n
+    return ref local
+
+r = make(1)
+@r = 2
+print(r)
+```
+
+## Guards and exceptions
+
+```bluebird
+fn require_positive(n: int32) -> int32 | !ValueError
+    guard n > 0 else
+        throw ValueError("expected a positive number")
+    return n
+
+try
+    print(require_positive(0))
+catch reason
+    print(reason)
+```
+
+`guard condition else` runs its block when false. The alternative
+`guard (condition) { ... }` runs its block when true, matching the two
+README examples. Neither form implicitly exits the function.
+
+Use names beginning with a capital letter and ending in `Error` for
+error types. Construct an error with one string argument. Its read-only
+fields are `.type` and `.message`. Printing an error displays its message.
+
+```bluebird
+try
+    throw InputError("empty name")
+catch err: InputError
+    print(err.message)
+catch other
+    print(other.type)
+```
+
+Each entry into a catch clause creates a fresh binding. An escaped reference
+keeps the original error and trace even when the same handler runs again.
+
+Handlers are tested in order. A typed catch matches the exact name.
+An untyped catch or `catch err: Error` matches any error. An unmatched
+throw propagates to the next enclosing handler, including across calls.
+Throwing a plain string wraps it in `Error`. Rethrowing the caught
+value preserves its type. A function annotated with `| !InputError`
+can handle other errors locally. If a different error escapes, the VM
+reports a contract violation. Omit the annotation or use `| !Error`
+to permit any error.
+
+`panic` always terminates execution, even inside a matching try block.
+Ordinary VM diagnostics remain fatal. Error types currently carry one
+message and support no custom fields or error subclass hierarchy.
+
+## Classes and methods
+
+```bluebird
+class Counter
+    priv count: int32 = 0
+    init(start) { this.count = start }
+    fn step
+        this.count = this.count + 1
+        return this.count
+    fn description { return "counter" }
+
+print(Counter.description())
+c = Counter(4)
+print(c.step())
+```
+
+Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. Constructors run through the class call and cannot be called as ordinary methods.
+
+Declare a class before using it. Each construction evaluates field defaults,
+then calls `init` if present. Calling the class produces the instance.
+A class without a constructor accepts zero arguments. A constructor can
+also introduce fields by assigning to `this.name`. Names are public unless
+marked `priv`. Private access is restricted to the declaring class.
+
+Methods using `this` or `super` require an instance. Other methods can
+be called on either the class or an instance. A call on a class alias
+works the same way. Ordinary assignment copies an instance, including
+its base state. Use `r = ref c` to share the binding. A method that
+writes to an immutable receiver fails at the write.
+
+A method selects its receiver before evaluating arguments. Reassigning
+the variable in an argument cannot redirect the call. Nested field
+assignments select the containing instance before evaluating the right
+side, then update only the named field. Other changes made during
+evaluation remain visible, including those made before a throw.
+
+### Inheritance
+
+Use `super(Base, arg)` inside the constructor to initialize one previously
+declared base class. Omit the comma and argument for a zero-argument
+base constructor. Each successful construction must initialize the base
+exactly once. A subclass method with the same name overrides the base
+method. Lookup starts at the receiver and falls back to its base.
+`super(Base).method()` selects the base implementation and its own field
+state. A parameter annotated with the base class accepts a subclass.
+
+See [the original inheritance example](../../bluebird/examples/08_inheritance_override.bb)
+and [the class integration test](../../tests/integration/classes.bb).

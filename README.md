@@ -1,147 +1,398 @@
-<img id="bluebird logo" style="align: center;">![BlueBird Logo](BlueBird.png)</img>
+<p align="center">
+  <img src="BlueBird.png" width="156" alt="BlueBird logo">
+</p>
 
-# 🕊️ BlueBird Language
+<h1 align="center">BlueBird</h1>
 
-BlueBird is a modern, lightweight programming language focused on **clarity, speed, and expressive syntax**.  
-It blends the elegance of high-level scripting with the precision and structure of systems programming.
+<p align="center">
+  <strong>No macros. No magic. Just flight.</strong>
+</p>
 
-> **"No macros. No magic. Just flight."**
+<p align="center">
+  <a href="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml"><img src="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml/badge.svg?branch=master" alt="C17 build and tests on master"></a>
+  <br>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#the-language">Language</a> ·
+  <a href="#portable-bytecode">Bytecode</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
 
----
+BlueBird is a lightweight programming language for people who like scripting
+syntax and want to say exactly when a value is copied, shared, or constrained
+to a type. Run a single source file directly or compile it once and take the
+same bytecode from an x86-64 laptop to a Raspberry Pi.
 
-## ✨ Features
-
-- **Simple, readable syntax** — indentation and explicit keywords make code natural to write and easy to read.  
-- **No macros** — BlueBird favors keywords (`panic`, `throw`, `guard`) over hidden metaprogramming.  
-- **Strong typing** with flexible inference and explicit conversions.  
-- **Graceful error handling** with exceptions and panics as first-class citizens.  
-- **Multi-paradigm** — write imperative, object-oriented, or functional code freely.  
-- **Portable runtime** — designed for small, efficient binaries.
-
----
-
-## 🧩 Example
-
-### "Clean" Example
 ```BlueBird
-fn fib_naive( nth: Uint8 ) -> Uint64 | !ValuePanic {
-    guard ( nth > 93 ) { panic ValuePanic("Fibonacci overflow beyond 93rd term."); }
+fn make(n)
+    local: int32 = n
+    return ref local
+
+counter = make(10)
+@counter = 20
+print(f"Value: {counter}")  # Value: 20
+```
+
+The reference keeps `local` alive after `make` returns. The `int32` constraint
+travels with it. An out-of-range write still fails.
+
+> **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
+> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) starts with modules
+> and the standard library.
+
+## Quick start
+
+On Linux, install GNU Make and a C17 compiler such as GCC. The clone command
+uses Git and GitHub CLI. Python 3 is needed for tests.
+
+```sh
+gh repo clone LueWasHere/BlueBird
+cd BlueBird
+make
+./build/bluebird bluebird/examples/00_minimal.bb
+```
+
+You should see `ok`. Already cloned the repository? Start with `make` in the
+project root. The default branch is `master`. For development, clone with
+`gh repo clone LueWasHere/BlueBird -- --branch dev`.
+
+| From the repository root | What happens |
+|---|---|
+| `./build/bluebird main.bb` | Compile, verify and run in memory. No file is written. |
+| `./build/bluebird run main.bb` | Explicit form of the same command. |
+| `./build/bluebird check main.bb` | Compile and verify without executing or saving an image. |
+| `./build/bluebird build main.bb` | Write a verified `main.bbc` beside the source. |
+
+## The language
+
+BlueBird aims for readable, expressive code and predictable execution.
+The compiler supports imperative programs, classes and function-based
+composition. Its design favors visible decisions at the point of use.
+
+| Decision | How it reads |
+|---|---|
+| Block style | Choose indentation or braces for each block. Close a braced block with `}`. Semicolons are optional. |
+| Types | Untyped bindings can change type. An annotation fixes the type. Use explicit conversions between numeric families. |
+| Memory | Assignment copies a value. `ref` shares a binding and `@` writes through it. A nonmoving mark-and-sweep collector reclaims unreachable objects. |
+| Failure | `guard` states a precondition. `throw` can be caught. `panic` terminates execution. These are language keywords, with no macro expansion. |
+| Objects | `init` constructs an instance. Methods use `this` to access it and `super` to work with a base class. |
+
+### Two ways to write Fibonacci
+
+Both functions calculate the same value. The largest Fibonacci number
+that fits in a `Uint64` is F(93). The test suite checks both versions at
+that boundary and checks the panic at 94.
+
+**Indentation and a guard with `else`**
+
+```BlueBird
+fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
+    guard nth <= 93 else
+        panic ValueError("nth > 93 overflows Uint64")
+
+    if nth == 0 { return 0 }
+
+    mut a: Uint64 = 0
+    mut b: Uint64 = 1
+
+    for _ in 1..nth
+        a, b = b, a + b
+
+    return b
+```
+
+<details>
+<summary><strong>Show the equivalent version with braces and semicolons</strong></summary>
+
+```BlueBird
+fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
+    guard ( nth > 93 ) { panic ValueError("Fibonacci overflow beyond 93rd term."); }
 
     if (nth == 0) { return 0; }
 
     mut a: Uint64 = 0;
     mut b: Uint64 = 1;
 
-    for ( i: int64 in 0..nth ) {
+    for ( i: int64 in 1..nth ) {
         a, b = b, a + b;
     }
 
-    return a;
+    return b;
 }
 ```
 
-### Idiomatic Syntax Example
-```BlueBird
-fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValuePanic
-    guard nth <= 93 else
-        panic ValuePanic("nth > 93 overflows Uint64")
+</details>
 
-    mut a: Uint64 = 0
-    mut b: Uint64 = 1
+Explore the [language guide](docs/language/), [all 12 examples](bluebird/examples/)
+or the [complete Fibonacci program](bluebird/examples/10_fib.bb).
+Examples 06 and 07 deliberately end in errors to demonstrate diagnostics.
 
-    for _ in 0..nth
-        a, b = b, a + b
+## Portable bytecode
 
-    return a
+The compiler and standalone runner share the same verifier and slot VM.
+The compiler verifies output before replacing the destination.
+
+```sh
+./build/bluebird build bluebird/examples/10_fib.bb -o build/fib.bbc
+./build/bluebird verify build/fib.bbc
+./build/bbvm build/fib.bbc
 ```
 
----
+A successful verification is silent. Invalid images produce a diagnostic
+and a nonzero exit status. Copy just the `.bbc` file to another machine with
+a compatible `bbvm`. Both scalar and heap operations run without the source.
+The developer CLI also accepts `./build/bluebird build/fib.bbc`.
 
-### Program Speeds
+### Inspect a program
 
-There are no verified performance comparisons yet. The previous chart measured hand-written bytecode and has been retired. See [benchmarks](benchmarks/) for the source workload and measurement procedure.
-
----
-
-## 🛠️ Build & Run
-Prerequisites
-* Make ≥ 4.3
-* A C++17 (or higher) compiler
-
-### Building
-
-```bash
-git clone https://github.com/LueWasHere/BlueBird.git
-cd BlueBird
-mkdir build && cd build
-make all
+```sh
+./build/bluebird inspect build/fib.bbc
+./build/bluebird disasm build/fib.bbc -o build/fib.bba
 ```
 
-Upon running ```make all```, the executable will be contained in ```./build/bluebird```
+Both commands verify the image without executing it. `inspect` summarizes
+sections, functions, types and debug metadata. Omit `-o` from `disasm` to
+print the listing. Compare the [small example](tests/bytecode/print.bba)
+with the [listing syntax](docs/bytecode/#reading-a-bba-listing).
 
-### Running
+<details>
+<summary><strong>Build options and runtime diagnostics</strong></summary>
 
-```bash
-./<path-to-bluebird>/bluebird <path-to-source-file>.bb
+Debug builds include project-relative source locations and local names.
+Without `-o`, the compiler writes a sibling `.bbc` file.
+
+| Build option | Effect |
+|---|---|
+| `--release` | Encode small integer literals directly in instructions. Debug data stays enabled by default. |
+| `--no-source-map` | Keep local symbols while omitting paths and source locations. |
+| `--strip` | Omit the debug section and debug-only constants. |
+| `--embed-source` | Include the full source text, including comments, in the image. |
+| `--absolute-paths` | Record the absolute source path instead of a project-relative path. |
+
+Choose at most one of `--strip` and `--no-source-map`. Both conflict
+with embedding source or recording absolute paths. Use `--release` with
+any valid combination.
+
+A runtime trace lists the function and bytecode program counter for each
+frame, with source locations when available. Rethrowing a caught error
+preserves its original trace. Verification checks the structure of a
+program. Only run code you trust.
+
+</details>
+
+## Performance
+
+**Four of eight programs finished in under a millisecond from BlueBird
+source.** CPython finished the four longer workloads faster. The difference
+matters when choosing between a short command and a computation that spends
+most of its time in a loop.
+
+Median wall time in **milliseconds** for a fresh process, from launch to
+exit. Lower is faster. Bold marks the faster of the two default source
+commands. The other columns show how precompiling BlueBird and disabling
+Python's `site` initialization affect the comparison.
+
+| Workload | BlueBird source | CPython | Prebuilt BBVM | CPython `-S` |
+|:--|--:|--:|--:|--:|
+| Hello World | **0.536** | 8.134 | 0.473 | 5.149 |
+| Iterative Fibonacci · 47 | **0.566** | 8.325 | 0.526 | 5.222 |
+| FizzBuzz · 100 lines | **0.684** | 8.316 | 0.613 | 5.272 |
+| ISBN-13 · 4 codes | **0.644** | 8.267 | 0.545 | 5.323 |
+| Recursive Fibonacci · 22 | 32.793 | **10.104** | 32.219 | 6.901 |
+| Sum of squares · 100,000 | 59.973 | **16.144** | 59.838 | 12.731 |
+| Euclidean GCD · 10,000 pairs | 57.181 | **12.280** | 57.648 | 8.720 |
+| Count primes · 10,000 | 107.817 | **13.142** | 107.321 | 9.954 |
+
+On the four ISBNs, the BlueBird script took **0.644 ms** and CPython took
+**8.267 ms**. Counting primes through 10,000 reversed the result. CPython
+took **13.142 ms** and BlueBird took **107.817 ms**. The short runs include
+interpreter startup, so they tell us little about arithmetic throughput.
+
+<sub>Linux x86-64 · Intel Core i7-12700H · GCC 15.2 · CPython 3.14.4 ·
+24 timed launches per cell after three warmups · output checked every time</sub>
+
+[Paired programs and methodology](benchmarks/) ·
+[Raw timings](benchmarks/linux-x86_64.json) ·
+[Benchmark runner](tools/compare.py)
+
+## Verified platforms
+
+| Platform | Phase 3 verification |
+|---|---|
+| Linux x86-64 | Built the C17 toolchain and recorded the reference images, output, diagnostics and exit status. |
+| Linux ARM64 · Raspberry Pi 5 | Rebuilt all **848 images** byte for byte and ran the transferred files with both runners. |
+
+The comparison covers default and release builds, each with and without
+debug information. Both architectures produced matching results.
+[Repeat the cross-architecture checks](tests/bytecode/#cross-architecture-verification)
+or read the [BBVM 0.1 specification](docs/bytecode/).
+
+## Testing and development
+
+```sh
+make test
+make sanitize
+make clean
+make
 ```
 
----
+`make test` runs C unit tests, strict CLI checks, examples, both README
+functions and bytecode conformance. `make sanitize` rebuilds and tests with
+GCC's address and undefined behavior sanitizers. The last two commands
+restore a normal build. See the [test guide](tests/) and
+[architecture notes](docs/architecture/#portable-bytecode) for limits.
 
-## 📜 Philosophy
+<details>
+<summary><strong>Run the smallest hand-assembled bytecode fixture</strong></summary>
 
-BlueBird rejects the trend of hidden abstraction layers and cryptic macro magic.
-It aims for explicitness, intentional design, and error transparency.
-Every construct should say what it means - no more, no less.
+```sh
+build/bluebird verify tests/bytecode/print.bbc
+build/bluebird tests/bytecode/print.bbc
+build/bbvm tests/bytecode/print.bbc
+```
 
----
+The verifier is silent and each runner prints `42`.
 
-## 🧠 Design Principles
-| Principle                | Description                                                      |
-| ------------------------ | ---------------------------------------------------------------- |
-| **Readability First**    | Code should read like a statement of intent, not an incantation. |
-| **No Hidden Behavior**   | No automatic memory juggling, no implicit conversions.           |
-| **Native Safety**        | You can touch memory, but you’ll *know* when you do.             |
-| **Keywords over Macros** | `panic`, `throw`, `guard` - simple, clear, and visible.          |
+</details>
 
----
+<details>
+<summary><strong>Project structure</strong></summary>
 
-## 🧰 Project Structure
-
-```bash
+```text
 .
-├── 
-├── src/                # Compiler and runtime source
-├── bluebird/           # BlueBird files
-|   ├─── std/           # Standard library modules
-|   └─── examples/      # Example BlueBird programs
-└── docs/               # Language documentation
+├── Makefile             # Build from the repository root with make (C17)
+├── src/
+│   ├── core/            # Checked growable storage
+│   ├── cli/             # File loading and command-line entry point
+│   ├── lexer/           # Tokens and indentation
+│   ├── parser/          # Statements and expressions
+│   ├── ast/             # Syntax tree definitions
+│   ├── semantic/        # Name resolution and scope checks
+│   ├── compiler/        # Bytecode generation
+│   ├── bytecode/        # Instructions, BBVM loader and verifier
+│   ├── vm/              # Slot execution, call frames and managed heap
+│   ├── runtime/         # Source types, literals and class metadata
+│   └── diagnostics/     # Error reporting
+├── bluebird/
+│   ├── examples/        # Runnable examples and language sketches
+│   └── std/             # Reserved for the standard library
+├── tests/
+│   ├── stress/          # Runtime and memory workloads
+│   ├── unit/            # C runtime checks
+│   ├── integration/     # End-to-end BlueBird programs
+│   ├── bytecode/        # Portable image fixtures and conformance
+│   ├── programs/        # Source programs with expected output
+│   ├── rejects/         # Expected errors
+│   └── regression/      # Reproductions of past bugs
+├── benchmarks/          # Source workloads
+├── tools/               # Measurement scripts
+└── docs/
+    ├── bytecode/        # Experimental BBVM file and instruction specification
+    ├── language/        # Supported syntax and planned semantics
+    └── architecture/    # Build, execution and bootstrap plans
 ```
 
----
+</details>
 
-## 🐦 Roadmap
-#### ☑ Syntax and language design
-#### ☐ Core compiler and lexer
-#### ☐ Bytecode interpreter
-#### ☐ Standard library
-#### ☐ Package manager (bbpkg)
-#### ☐ IDE syntax highlighting + LSP
+## Language Breakdown
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://bluebird-stats.the-gawage.com/api/v1/languages.svg?repo=LueWasHere/BlueBird&amp;branch=master&amp;theme=dark">
+  <img alt="BlueBird language statistics" src="https://bluebird-stats.the-gawage.com/api/v1/languages.svg?repo=LueWasHere/BlueBird&amp;branch=master&amp;theme=light">
+</picture>
 
-## 🤝 Contributing
+[View raw statistics](https://bluebird-stats.the-gawage.com/api/v1/languages.json?repo=LueWasHere/BlueBird&branch=master)
 
-Pull requests are welcome!
-For major changes, open an issue first to discuss what you'd like to change.
-Make sure to update tests as appropriate.
+These statistics are generated independently from `master` because GitHub Linguist doesn’t yet recognize BlueBird.
 
----
+## Roadmap
 
-## ⚖️ License
-MIT License © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
+The [test suite](tests/) covers the completed milestones. The
+[language guide](docs/language/) describes what runs today.
 
----
+<details>
+<summary><strong>Phase 1 complete · Language and compiler</strong></summary>
 
-## 🧭 Motto
+- [x] Parse brace and indentation blocks, optional semicolons, expressions and interpolated strings.
+- [x] Resolve local bindings and compile functions, loops, classes and exception handlers.
+- [x] Use the dedicated `init` keyword for constructors and `fn` for ordinary methods.
+- [x] Run all 12 current examples, including 09, 10 and 99, and check deliberate errors separately.
+- [x] Verify the C17 build and quick start from a fresh checkout.
+- [x] Test both README Fibonacci examples through term 93 and check the expected error at 94.
+- [x] Run the strict test suite and sanitizers on pushes and pull requests targeting `dev` or `master`.
+- [x] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
 
-> “Let your programs fly free as a bluebird”
+</details>
+
+<details>
+<summary><strong>Phase 2 complete · C runtime and interpreter</strong></summary>
+
+- [x] Execute recursive calls, checked arithmetic, control flow and typed exception handlers.
+- [x] Support object construction, inheritance, visibility, value copies and explicit references.
+- [x] Trace live values through frames, collections and escaped bindings with a nonmoving mark-and-sweep collector.
+- [x] Replace program-wide slot numbering with per-function layouts. Run a program with more than 256 bindings across functions.
+- [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
+- [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
+
+</details>
+
+<details>
+<summary><strong>Phase 3 complete · Portable bytecode and C VM</strong></summary>
+
+The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
+
+- [x] Add [golden images, malformed inputs and source parity tests](tests/bytecode/).
+- [x] Pass `make bytecode-conformance` with the portable compiler and both runners.
+- [x] Lower expressions to frame slots and implement global reads and explicit global writes.
+- [x] Build `.bbc` files with debug information enabled by default.
+- [x] Inspect verified images and summarize their sections and declarations.
+- [x] Disassemble `.bbc` files into readable `.bba` listings.
+- [x] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
+- [x] Execute scalar images with calls, branches, globals and error handlers in a fresh process.
+- [x] Trace escaped references, collections, strings and instances with nonmoving mark-and-sweep GC.
+- [x] Execute field initialization, constructors, inheritance and method dispatch in both runners.
+- [x] Implement checked scalar casts in the slot VM.
+- [x] Emit portable bytecode from source and test source-free round trips.
+- [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
+- [x] Verify direct source parity and retire the stack interpreter.
+- [x] Compare runtime errors across source, debug and stripped execution. Check expression locations for failed casts.
+- [x] Run the same bytecode on two architectures and compare output and errors with direct source execution.
+- [x] Automate clean builds, conformance tests and sanitizer runs for the C VM.
+- [x] Preserve original throw locations through catch and rethrow, with function names and PCs in stripped builds.
+- [x] Separate release optimization from source mapping, source embedding and symbol stripping.
+- [x] Check decimal string conversions consistently across all four build profiles.
+- [x] Test explicit collection writes, receiver evaluation order and escaped loop and catch bindings.
+- [x] Complete the Phase 3 audit and verify the corrected release candidate on x86-64 and ARM64.
+
+</details>
+
+### Phase 4 · Modules, libraries and tooling
+
+- [ ] Define imports, exports and name resolution. Compile a multi-file program and diagnose missing or cyclic imports.
+- [ ] Ship tested string, math and file I/O modules under `bluebird/std/`.
+- [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
+- [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
+
+#### Long-term compiler diagnostics
+
+- [ ] Report multiple independent problems in one compilation, recovering after errors without flooding the user with follow-on messages.
+- [ ] Highlight related source locations, explain why the code failed and suggest concrete corrections. Distinguish safe edits from suggestions that depend on intent.
+- [ ] Test diagnostic quality against real mistakes, including misspelled names, incompatible types and missing delimiters.
+
+### Phase 5 · Native execution and self-hosting
+
+- [ ] Run the VM conformance suite against a native backend using the same compiler front end.
+- [ ] Port the compiler to BlueBird in stages, starting with token-for-token lexer comparisons.
+- [ ] Bootstrap the compiler from a documented seed, rebuild it with itself and compare outputs.
+- [ ] Move the runtime and VM to BlueBird while preserving the C extension interface.
+
+## Contributing
+
+Pull requests are welcome on `dev`. Open an issue before a major change
+so we can discuss the design. Include tests for the behavior you change.
+
+## License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
+
+<p align="center"><em>“Let your programs fly free as a bluebird”</em></p>

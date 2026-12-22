@@ -1,0 +1,2 @@
+# error: outside loop
+break

@@ -1,5 +1,5 @@
 class C
-    fn &init(n) { this.n = n }
+    init(n) { this.n = n }
     fn speak  { print(f"n={this.n}") }
     fn ping   { print("static-like") }  # no this usage
 

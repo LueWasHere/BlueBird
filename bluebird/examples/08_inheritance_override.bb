@@ -1,9 +1,9 @@
 class Base
-    fn &init { this.tag = "base" }
+    init { this.tag = "base" }
     fn who   { print(this.tag) }
 
 class Sub {
-    fn &init {
+    init {
         super(Base);
         this.tag = "sub"
     }

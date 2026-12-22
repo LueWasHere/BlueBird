@@ -1,73 +1,315 @@
+#include <limits.h>
+#include "core/storage.h"
+#include "runtime/class.h"
 #include <string.h>
 #include "ast/node.h"
 #include "runtime/value.h"
 #include "diagnostics/error.h"
 
-static Node *names[SLOTS];
-static int scope[SLOTS], depth;
-static int count, next_slot;
+static Buffer bindings, declarations;
+static Node **names;
+static int depth;
+static int count, next_slot, base;
+static Node **functions, *current;
+static int function_count;
 
-static int allocate(int line) {
-    if (next_slot == SLOTS) fail(line, "too many variables");
+static Node *find_function(Token *t) {
+    for (int i = 0; i < function_count; i++)
+        if (!strcmp(functions[i]->token->text, t->text)) return functions[i];
+    return NULL;
+}
+
+static int allocate(int offset) {
+    if (next_slot == INT_MAX) fail(offset, "too many variables");
     return next_slot++;
 }
 
 static Node *lookup(Token *t) {
-    for (int i = count - 1; i >= 0; i--)
+    for (int i = count - 1; i >= base; i--)
         if (!strcmp(names[i]->token->text, t->text)) return names[i];
     return NULL;
 }
 
+static Node *global_binding(Node *n) {
+    if (!current) return NULL;
+    for (int i = base-1; i >= 0; i--) {
+        if (strcmp(names[i]->token->text, n->token->text)) continue;
+        n->global = 1;
+        names[i]->shared = 1;
+        return names[i];
+    }
+    return NULL;
+}
+
+static void resolve_expression(Node *n);
+
 static void expression(Node *n) {
-    if (n->form == READ) {
+    // Long left-associative chains bypass the parser's parentheses depth limit.
+    static int nesting;
+    if (++nesting > 256) fail(n->token->offset, "expression too deep");
+    resolve_expression(n);
+    nesting--;
+}
+
+static void resolve_expression(Node *n) {
+    const char *name = n->token->text;
+    int offset = n->token->offset;
+    if (n->form == READ && !strcmp(name, "this")) {
+        if (!current || !current->method) fail(offset, "this outside method");
+        current->method->needs_self = 1;
+        n->form = THIS;
+        return;
+    }
+    if (n->form == METHOD || n->form == MEMBER) {
+        expression(n->left);
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        return;
+    }
+    if (n->form == CALL && !strcmp(name, "super")) {
+        if (!current || !current->klass || !n->args || n->args->form != READ)
+            fail(offset, "expected super(Base) in a method");
+        current->method->needs_self = 1;
+        Class *base_class = find_class(n->args->token->text);
+        if (!base_class || base_class == current->klass) fail(offset, "invalid base class");
+        n->args = n->args->next;
+        n->klass = base_class;
+        if (n->discard) {
+            if (!current->constructor || current->klass->parent)
+                fail(offset, "super initialization requires a single constructor call");
+            current->klass->parent = base_class;
+            n->form = SUPER_INIT;
+            for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        } else {
+            if (n->args || current->klass->parent != base_class) fail(offset, "unknown base class");
+            n->form = SUPER;
+        }
+        return;
+    }
+    if (n->form == CALL && error_name(name)) {
+        if (n->discard || !n->args || n->args->next) fail(offset, "expected one error message");
+        n->form = MAKE_ERROR;
+        n->left = n->args;
+        expression(n->left);
+        return;
+    }
+    if (n->form == CALL && (find_class(name) || lookup(n->token))) {
+        n->form = CONSTRUCT;
+        if (lookup(n->token)) n->slot = lookup(n->token)->slot;
+        else n->klass = find_class(name);
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        return;
+    }
+
+    if (n->form == CALL) {
+        if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
+            if (!n->args || n->args->next || n->discard)
+                fail(n->token->offset, "builtin requires one argument and a result");
+            n->form = type_name(n->token->text) ? CAST : LENGTH;
+            n->left = n->args;
+            expression(n->left);
+            return;
+        }
+        n->function = find_function(n->token);
+        if (!n->function) fail(n->token->offset, "undefined function '%s'", n->token->text);
+        Node *param = n->function->args;
+        for (Node *arg = n->args; arg; arg = arg->next) {
+            if (!param) fail(n->token->offset, "too many arguments");
+            expression(arg);
+            param = param->next;
+        }
+        if (param) fail(n->token->offset, "too few arguments");
+    } else if (n->form == ARRAY || n->form == MAP) {
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+    } else if (n->form == READ || n->form == ADDRESS_OF) {
         Node *binding = lookup(n->token);
-        if (!binding) fail(n->token->line, "undefined variable");
+        if (!binding && n->form == READ) binding = global_binding(n);
+        n->binding = binding;
+        if (!binding && n->form == READ && find_class(name)) {
+            n->form = CLASS_NAME;
+            n->klass = find_class(name);
+            return;
+        }
+        if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
         n->slot = binding->slot;
-    } else if (n->form != LITERAL) {
+    } else if (n->form == CONDITIONAL) {
         expression(n->left);
         expression(n->right);
+        expression(n->otherwise);
+    } else if (n->form != LITERAL) {
+        expression(n->left);
+        if (n->right) expression(n->right);
     }
 }
 
 static void bind(Node *n, int local) {
-    Node *old = lookup(n->token);
-    int line = n->token->line;
+    Node *old = n->global ? global_binding(n) : lookup(n->token);
+    if (n->global && !old) fail(n->token->offset, "expected an existing global in a function");
+    n->binding = !local && old ? old : n;
+    int offset = n->token->offset;
     if (!local && old) {
-        if (n->declaration) fail(line, "duplicate declaration");
-        if (old->immutable && n->form != WRITE) fail(line, "immutable binding");
+        if (n->declaration) fail(offset, "duplicate declaration");
+        if (old->immutable && n->form != WRITE) fail(offset, "immutable binding");
         n->slot = old->slot;
     } else {
-        if (n->form == WRITE) fail(line, "undefined reference");
-        n->slot = allocate(line);
-        scope[n->slot] = depth;
+        if (n->form == WRITE) fail(offset, "undefined reference");
+        n->slot = allocate(offset);
+        names = reserve(&bindings, (size_t)count + 1, sizeof *names, offset);
         names[count++] = n;
         n->declaration = 1;
     }
 }
 
-void resolve(Node *root) {
+static void resolve_function(Node *fn) {
+    int enclosing_slots = next_slot;
+    next_slot = 0;
+    current = fn;
+    base = count;
+    for (Node *p = fn->args; p; p = p->next) {
+        if (lookup(p->token)) fail(p->token->offset, "duplicate parameter");
+        bind(p, 1);
+    }
+    resolve(fn->body);
+    count = base;
+    base = 0;
+    fn->slot_count = next_slot;
+    next_slot = enclosing_slots;
+    current = NULL;
+}
+
+static void resolve_class(Node *n) {
+    int offset = n->token->offset;
+    if (depth != 1 || current) fail(offset, "classes must be top-level");
+    if (find_function(n->token)) fail(offset, "duplicate class name");
+    Class *c = n->klass = declare_class(n->token->text, offset);
+    Node *init = NULL;
+    for (Node *m = n->body; m; m = m->next) {
+        const char *name = m->token->text;
+        m->klass = c;
+        if (m->form == FUNCTION) {
+            m->method = declare_method(c, name, m->token->offset);
+            if (m->constructor) init = m;
+        } else if (m->form == ASSIGN && !m->body) {
+            Field *f = declare_field(c, name, m->token->offset, 1);
+            f->private_member = m->private_member;
+            f->immutable = m->immutable;
+            if (m->type) {
+                f->annotation = m->type->text;
+                validate_type(f->annotation, m->type->offset);
+            }
+            // Field defaults run in a fresh constructor frame.
+            base = count;
+            expression(m->left);
+            base = 0;
+        } else fail(m->token->offset, "expected class field or method");
+    }
+    if (init) resolve_function(init);
+    for (Node *m = n->body; m; m = m->next)
+        if (m->form == FUNCTION && m != init) resolve_function(m);
+}
+
+int resolve(Node *root) {
     int saved = count;
     depth++;
     for (Node *n = root; n; n = n->next) {
-        expression(n->left);
-        if (n->form == PRINT) continue;
-        if (n->form == LOOP) {
+        int offset = n->token->offset;
+        if (n->form == BREAK || n->form == CONTINUE) continue;
+        if (n->form == UPDATE || n->form == APPEND) {
+            Node *binding = lookup(n->token);
+            if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
+            if (!n->through_ref && binding->immutable) fail(offset, "immutable binding");
+            n->binding = binding;
+            n->slot = binding->slot;
+            expression(n->left);
+            if (n->right) expression(n->right);
+            continue;
+        }
+        if (n->form == CLASS) {
+            resolve_class(n);
+            continue;
+        }
+        if (n->form == FIELD_SET) {
+            expression(n->left);
             expression(n->right);
+            Node *object = n->left;
+            while (object->form == MEMBER) object = object->left;
+            if (object->global) fail(offset, "write a local copy back with global");
+            if (n->left->form == THIS && current->constructor) {
+                Field *f = declare_field(current->klass, n->token->text, offset, 0);
+                if (n->private_member) f->private_member = 1;
+            } else if (n->private_member) fail(offset, "private field outside initializer");
+            continue;
+        }
+        if (n->form == TRY) {
+            resolve(n->body);
+            for (Node *h = n->otherwise; h; h = h->next) {
+                int outer = count;
+                bind(h, 1);
+                resolve(h->body);
+                count = outer;
+            }
+            continue;
+        }
+        if (n->form == FUNCTION) {
+            const char *name = n->token->text;
+            if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(offset, "reserved builtin");
+            if (current || depth != 1 || n->constructor || n->private_member)
+                fail(offset, "invalid function declaration");
+            functions = reserve(&declarations, (size_t)function_count + 1, sizeof *functions, offset);
+            if (find_function(n->token) || find_class(name)) fail(offset, "duplicate function");
+            functions[function_count++] = n;
+            resolve_function(n);
+            continue;
+        }
+        if (n->form == RETURN) {
+            if (!current) fail(offset, "return outside function");
+            if (current->type) {
+                int expects_value = strcmp(current->type->text, "none") != 0;
+                if (expects_value != (n->left != NULL))
+                    fail(offset, "return does not match function signature");
+            }
+            if (n->left) expression(n->left);
+            continue;
+        }
+        if (n->form == CALL || n->form == METHOD) {
+            expression(n);
+            continue;
+        }
+        if (n->form == PRINT) {
+            for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+            continue;
+        }
+        expression(n->left);
+        if (n->form == REF && n->left->global)
+            fail(offset, "cannot reference a global from a function");
+        if (n->form == THROW || n->form == PANIC) continue;
+        if (n->form == IF || n->form == WHILE) {
+            resolve(n->body);
+            // A flat elif chain is represented as nested single IF nodes.
+            Node *rest = n->otherwise;
+            while (rest && rest->form == IF && !rest->next) {
+                expression(rest->left);
+                resolve(rest->body);
+                rest = rest->otherwise;
+            }
+            if (rest) resolve(rest);
+            continue;
+        }
+        if (n->form == LOOP || n->form == EACH) {
+            if (n->right) expression(n->right);
             int outer = count;
             depth++;
             bind(n, 1);
-            n->limit = allocate(n->token->line);
+            n->limit = allocate(n->token->offset);
             resolve(n->body);
             count = outer;
             depth--;
         } else {
             if (n->body) expression(n->body->left);
             bind(n, 0);
-            if (n->form == REF && scope[n->slot] < scope[n->left->slot])
-                fail(n->token->line, "reference escapes block");
             if (n->body) bind(n->body, 0);
         }
     }
     count = saved;
     depth--;
+    return next_slot;
 }

@@ -1,22 +1,33 @@
-#include <inttypes.h>
-#include <stdio.h>
+#include <errno.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include "runtime/value.h"
 #include "diagnostics/error.h"
 
-void check(Type type, Value v, int line) {
-    if (type == ANY || type == v.type) return;
-    int64_t x = v.number;
-    if (v.type == INT) {
-        if (type == I32 && x >= INT32_MIN && x <= INT32_MAX) return;
-        if (type == U8 && x >= 0 && x <= UINT8_MAX) return;
-        if (type == U32 && x >= 0 && x <= UINT32_MAX) return;
-        if (type == U64 && x >= 0) return;
-    }
-    fail(line, "type mismatch or out of range");
+Type type_name(const char *name) {
+    static const char *names[] = {
+        [INT]="int64", [BOOL]="bool", [STR]="string", [LIST]="list",
+        [I8]="int8", [I16]="int16", [I32]="int32", [U8]="Uint8",
+        [U16]="Uint16", [U32]="Uint32", [U64]="Uint64", [REAL]="float64",
+        [F32]="float32", [UF32]="Ufloat32", [UF64]="Ufloat64",
+        [CHAR]="char", [DICT]="dict"
+    };
+    for (int i = INT; i <= DICT; i++)
+        if (!strcmp(names[i], name)) return (Type)i;
+    return ANY;
 }
 
-void display(Value v) {
-    if (v.type == STR) puts(v.string);
-    else if (v.type == BOOL) puts(v.number ? "true" : "false");
-    else printf("%" PRId64 "\n", v.number);
+Number numeric_literal(const char *text, int offset) {
+    char *end;
+    errno = 0;
+    if (strpbrk(text, ".eE")) {
+        double x = strtod(text, &end);
+        if (errno || *end || end == text || !isfinite(x)) fail(offset, "invalid float");
+        return (Number){.type=REAL, .real=x};
+    }
+    uint64_t x = strtoull(text, &end, 10);
+    if (errno || *end || end == text || *text == '-') fail(offset, "integer overflow");
+    if (x > INT64_MAX) return (Number){.type=U64, .wide=x};
+    return (Number){.type=INT, .number=(int64_t)x};
 }
