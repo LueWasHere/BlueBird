@@ -53,6 +53,16 @@ class Cases(unittest.TestCase):
 
 
 class Integrity(Cases):
+    def test_verifier(self):
+        path = self.tmp / "case.bbc"
+        for group, reject in [(GOOD, False), (BAD, True)]:
+            for name, data in group:
+                with self.subTest(vector=name):
+                    path.write_bytes(data)
+                    p = self.invoke(CLI, "verify", path, failure=reject)
+                    if reject:
+                        self.assertIn(b"BBVM: byte ", p.stderr)
+
     def test_vectors(self):
         vectors = GOOD + BAD
         self.assertEqual(len(dict(vectors)), len(vectors))

@@ -1,8 +1,10 @@
 # BBVM 0.1 conformance
 
 Run `make bytecode-fixtures` or `make test` from the repository root.
-These check fixture integrity and current C source behavior. They do
-not certify a loader. The explicit global assignment in `global.bb`
+These check fixture integrity, current C source behavior and acceptance
+or rejection of every image by `build/bluebird verify`. To try one failure,
+run `build/bluebird verify tests/bytecode/join.bbc` and look for the
+uninitialized slot read at PC 30. The explicit global assignment in `global.bb`
 is reserved for Phase 3.
 
 Run `make bytecode-conformance` with a built `build/bbvm` and a portable

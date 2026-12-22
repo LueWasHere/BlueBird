@@ -72,6 +72,20 @@ update. Dictionary lookup currently scans alternating keys and values.
 The [BBVM 0.1 draft](../bytecode/) specifies the Phase 3 transition from
 the current operand stack to indexed frame slots. File execution is pending.
 
+`bluebird verify FILE.bbc` loads a complete image through `bb_load` and
+releases it through `bb_free` without executing code. The loader owns
+the bytes and parsed tables. It bounds files at 16 MiB, auxiliary
+allocations at 128 MiB and frames at 4,096 slots. A 64-million-unit
+work budget bounds repeated comparisons, handler scans and dataflow
+propagation. These implementation limits can reject large valid programs.
+
+The verifier decodes even unreachable functions, checks instruction
+boundaries and intersects slot facts at joins. Exception edges use the
+state before a call commits its result. Late dispatch, dynamic binding
+types, runtime value ranges and global initialization still require
+execution-time checks. Structural verification alone cannot establish
+that a program is safe to run.
+
 The in-memory instruction struct contains host pointers. Never serialize
 it directly. A portable format needs versioned opcodes, fixed-width
 operands, specified byte order, a constant pool and validation before

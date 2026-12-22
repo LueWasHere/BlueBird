@@ -1,0 +1,380 @@
+#include "bytecode/internal.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct Block { Block *previous; size_t bytes; max_align_t alignment; };
+
+_Noreturn void reject(BBImage *b, const char *message) {
+    if (b->current == ABSENT)
+        snprintf(b->error, b->capacity, "byte %zu: %s", b->offset, message);
+    else
+        snprintf(b->error, b->capacity, "byte %zu, function %u, pc %zu: %s",
+                 b->offset, (unsigned)b->current,
+                 b->offset - b->sections[6].pos - b->fn[b->current].start, message);
+    longjmp(b->failure, 1);
+}
+
+void charge(BBImage *b, size_t work) {
+    if (work > b->budget) reject(b, "verification work limit exceeded");
+    b->budget -= work;
+}
+
+void *allocate(BBImage *b, size_t count, size_t size) {
+    if (count > (MAX_MEMORY - sizeof(Block)) / size)
+        reject(b, "table too large");
+    size_t bytes = sizeof(Block) + count * size;
+    if (bytes > MAX_MEMORY - b->allocated) reject(b, "image memory limit exceeded");
+    Block *p = calloc(1, bytes);
+    if (!p) reject(b, "out of memory");
+    p->previous = b->blocks;
+    p->bytes = bytes;
+    b->blocks = p;
+    b->allocated += bytes;
+    return p + 1;
+}
+
+void release_until(BBImage *b, Block *mark) {
+    while (b->blocks != mark) {
+        Block *p = b->blocks;
+        b->blocks = p->previous;
+        b->allocated -= p->bytes;
+        free(p);
+    }
+}
+
+void bb_free(BBImage *b) {
+    if (!b) return;
+    release_until(b, NULL);
+    free(b->bytes);
+    free(b);
+}
+
+static size_t take(BBImage *b, Reader *r, size_t n) {
+    b->offset = r->pos;
+    if (n > r->end - r->pos) reject(b, "truncated record");
+    r->pos += n;
+    return b->offset;
+}
+
+Id read_le(BBImage *b, Reader *r, unsigned width) {
+    size_t at = take(b, r, width);
+    Id value = 0;
+    for (unsigned i = 0; i < width; i++)
+        value |= (Id)b->bytes[at + i] << (8 * i);
+    return value;
+}
+
+Id word(BBImage *b, Reader *r) { return read_le(b, r, 4); }
+
+static uint64_t wide(BBImage *b, Reader *r) {
+    uint64_t lo = word(b, r);
+    return lo | ((uint64_t)word(b, r) << 32);
+}
+
+static Id count(BBImage *b, Reader *r, unsigned minimum) {
+    Id n = word(b, r);
+    if (n > (r->end - r->pos) / minimum) reject(b, "invalid record count");
+    return n;
+}
+
+static void finish(BBImage *b, Reader r) {
+    b->offset = r.pos;
+    if (r.pos != r.end) reject(b, "trailing section data");
+}
+
+static void directory(BBImage *b, size_t length) {
+    Reader r = {0, length};
+    if (word(b, &r) != 0x4d564242) reject(b, "invalid BBVM magic");
+    if (word(b, &r) != 0x00010000) reject(b, "unsupported BBVM version");
+    if (word(b, &r)) reject(b, "unsupported feature");
+    Id n = word(b, &r);
+    if (word(b, &r) != 32) reject(b, "invalid directory offset");
+    b->entry = word(b, &r);
+    if (wide(b, &r) != length || n < 7 || n > (length - 32) / 24)
+        reject(b, "invalid file or directory size");
+    size_t pos = 32 + 24 * n;
+    Id previous = 0;
+    for (Id i = 0; i < n; i++) {
+        Id id = word(b, &r);
+        Id flags = word(b, &r);
+        if (id <= previous || (i < 7 && id != i + 1) || flags != (id <= 7))
+            reject(b, "invalid or unsupported section");
+        previous = id;
+        if (wide(b, &r) != pos) reject(b, "noncontiguous section");
+        uint64_t size = wide(b, &r);
+        if (size > length - pos) reject(b, "invalid section length");
+        if (id <= 8) b->sections[id] = (Reader){pos, pos + size};
+        pos += size;
+    }
+    if (pos != length) reject(b, "incorrect file extent");
+}
+
+static void utf8(BBImage *b, Reader r) {
+    while (r.pos < r.end) {
+        Id c = read_le(b, &r, 1);
+        if (c < 128) continue;
+        if (c < 194 || c > 244) reject(b, "invalid UTF-8");
+        unsigned n = c < 224 ? 1 : c < 240 ? 2 : 3;
+        Id v = c & (63u >> n);
+        for (unsigned j = 0; j < n; j++) {
+            Id next = read_le(b, &r, 1);
+            if ((next & 192) != 128) reject(b, "invalid UTF-8 continuation");
+            v = (v << 6) | (next & 63);
+        }
+        if ((n == 2 && v < 2048) || (n == 3 && v < 65536) ||
+            (v >= 0xd800 && v <= 0xdfff) || v > 0x10ffff)
+            reject(b, "invalid UTF-8 scalar");
+    }
+}
+
+static void constants(BBImage *b) {
+    Reader r = b->sections[1];
+    b->constants = count(b, &r, 2);
+    b->pool = allocate(b, b->constants, sizeof(Constant));
+    for (Id i = 0; i < b->constants; i++) {
+        Constant *c = &b->pool[i];
+        Id tag = c->tag = read_le(b, &r, 1);
+        if (tag == 15) {
+            c->length = word(b, &r);
+            c->start = take(b, &r, c->length);
+            utf8(b, (Reader){c->start, r.pos});
+        } else if (tag == 1 || tag == 14) {
+            if (read_le(b, &r, 1) > 1 && tag == 1) reject(b, "invalid boolean");
+        } else if (tag >= 2 && tag <= 9) {
+            take(b, &r, 1u << ((tag - 2) % 4));
+        } else if (tag >= 10 && tag <= 13) {
+            uint64_t bits = tag & 1 ? wide(b, &r) : word(b, &r);
+            uint64_t sign = UINT64_C(1) << (tag & 1 ? 63 : 31);
+            uint64_t exp = tag & 1 ? UINT64_C(0x7ff0000000000000) : 0x7f800000;
+            if ((bits & exp) == exp || (tag >= 12 && bits > sign))
+                reject(b, "invalid floating constant");
+        } else reject(b, "unknown constant tag");
+    }
+    finish(b, r);
+}
+
+Id name_id(BBImage *b, Id id) {
+    if (id >= b->constants || b->pool[id].tag != 15) reject(b, "expected string name");
+    Constant c = b->pool[id];
+    charge(b, c.length);
+    if (!c.length || memchr(b->bytes + c.start, 0, c.length)) reject(b, "invalid name");
+    return id;
+}
+
+static bool same(BBImage *b, Id x, Id y) {
+    Constant a = b->pool[x], c = b->pool[y];
+    charge(b, 1);
+    if (a.length != c.length) return false;
+    charge(b, a.length);
+    return !memcmp(b->bytes + a.start, b->bytes + c.start, a.length);
+}
+
+static bool literal(BBImage *b, Id id, const char *text) {
+    Constant c = b->pool[id];
+    return c.length == strlen(text) && !memcmp(b->bytes + c.start, text, c.length);
+}
+
+bool is_error(BBImage *b, Id t) {
+    return t == 18 || (t >= 256 && t - 256 < b->types && b->named[t - 256].kind == 2);
+}
+
+static void descriptor(BBImage *b, Id t) {
+    if (t > 19 && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
+}
+
+static Binding binding(BBImage *b, Reader *r, Id mask) {
+    Id type = word(b, r);
+    descriptor(b, type);
+    Id flags = word(b, r);
+    if (flags & ~mask) reject(b, "invalid binding flags");
+    return (Binding){type, flags};
+}
+
+static void declarations(BBImage *b) {
+    Reader r = b->sections[2], classes = b->sections[5];
+    b->classes = count(b, &classes, 16);
+    b->class = allocate(b, b->classes, sizeof(Class));
+    b->types = count(b, &r, 9);
+    b->named = allocate(b, b->types, sizeof(Named));
+    for (Id i = 0; i < b->types; i++) {
+        Named *t = &b->named[i];
+        t->name = name_id(b, word(b, &r));
+        t->kind = read_le(b, &r, 1);
+        t->owner = word(b, &r);
+        static const char *reserved[] = {"bool","int8","int16","int32","int64",
+            "Uint8","Uint16","Uint32","Uint64","float32","float64","Ufloat32",
+            "Ufloat64","char","string","list","dict","dictionary","Error","class","none"};
+        for (size_t j = 0; j < sizeof reserved / sizeof *reserved; j++)
+            if (literal(b, t->name, reserved[j])) reject(b, "reserved type name");
+        for (Id j = 0; j < i; j++)
+            if (same(b, t->name, b->named[j].name)) reject(b, "duplicate type");
+        if (t->kind == 1) {
+            if (t->owner >= b->classes || b->class[t->owner].typed)
+                reject(b, "invalid class descriptor");
+            b->class[t->owner].typed = true;
+        } else {
+            Constant c = b->pool[t->name];
+            if (t->kind != 2 || t->owner != ABSENT || c.length < 5 ||
+                memcmp(b->bytes + c.start + c.length - 5, "Error", 5))
+                reject(b, "invalid named error");
+        }
+    }
+    finish(b, r);
+    r = b->sections[3];
+    b->globals = count(b, &r, 12);
+    b->global = allocate(b, b->globals, sizeof(Binding));
+    Id *names = allocate(b, b->globals, sizeof(Id));
+    for (Id i = 0; i < b->globals; i++) {
+        names[i] = name_id(b, word(b, &r));
+        for (Id j = 0; j < i; j++)
+            if (same(b, names[i], names[j])) reject(b, "duplicate global");
+        b->global[i] = binding(b, &r, 1);
+    }
+    finish(b, r);
+}
+
+static void functions(BBImage *b) {
+    Reader r = b->sections[4];
+    b->functions = count(b, &r, 32);
+    if (b->entry >= b->functions) reject(b, "invalid entry ID");
+    b->fn = allocate(b, b->functions, sizeof(Function));
+    size_t pos = 0, size = b->sections[6].end - b->sections[6].pos;
+    for (Id i = 0; i < b->functions; i++) {
+        Function *f = &b->fn[i];
+        f->name = name_id(b, word(b, &r));
+        f->owner = word(b, &r);
+        f->flags = read_le(b, &r, 2);
+        f->arity = read_le(b, &r, 2);
+        f->slots = word(b, &r);
+        f->result = word(b, &r);
+        if (f->result != NONE) descriptor(b, f->result);
+        f->effect = word(b, &r);
+        if (f->effect && !is_error(b, f->effect)) reject(b, "invalid effect");
+        f->start = word(b, &r);
+        f->length = word(b, &r);
+        if (f->start != pos || !f->length || f->length > size - pos)
+            reject(b, "invalid function range");
+        pos += f->length;
+        if (i == b->entry && (f->owner != ABSENT || f->arity || f->result != NONE))
+            reject(b, "invalid entry signature");
+        Id flags = f->flags;
+        if ((f->owner == ABSENT ? flags != 0 : f->owner >= b->classes) ||
+            flags > 15 || (flags & 12) == 12 ||
+            ((flags & 12) && (!(flags & 1) || f->result != NONE)) ||
+            ((flags & 8) && f->arity) ||
+            (f->owner != ABSENT && literal(b, f->name, "init") != !!(flags & 4)))
+            reject(b, "invalid function flags or owner");
+        charge(b, i);
+        for (Id j = 0; j < i; j++) {
+            Function *g = &b->fn[j];
+            if (g->owner == f->owner && ((g->flags & flags & 12) || same(b, g->name, f->name)))
+                reject(b, "duplicate function or initializer");
+        }
+        if (f->slots < f->arity + (flags & 1) || f->slots > MAX_SLOTS)
+            reject(b, "invalid frame size");
+        f->slot = allocate(b, f->slots, sizeof(Binding));
+        for (Id j = 0; j < f->slots; j++) f->slot[j] = binding(b, &r, 1);
+        if (flags & 1) {
+            Id t = f->slot[f->arity].type;
+            if (t < 256 || b->named[t - 256].owner != f->owner)
+                reject(b, "invalid receiver type");
+        }
+    }
+    if (pos != size) reject(b, "unclaimed code");
+    finish(b, r);
+}
+
+static void classes(BBImage *b) {
+    Reader r = b->sections[5];
+    word(b, &r);
+    for (Id i = 0; i < b->classes; i++) {
+        Class *c = &b->class[i];
+        Id name = name_id(b, word(b, &r));
+        if (!c->typed) reject(b, "missing class descriptor");
+        charge(b, b->types);
+        for (Id j = 0; j < b->types; j++)
+            if (b->named[j].owner == i && !same(b, name, b->named[j].name))
+                reject(b, "class name mismatch");
+        c->count = count(b, &r, 4);
+        c->bases = allocate(b, c->count, sizeof(Id));
+        for (Id j = 0; j < c->count; j++) {
+            Id base = c->bases[j] = word(b, &r);
+            if (base >= i) reject(b, "invalid base");
+            charge(b, j);
+            for (Id k = 0; k < j; k++)
+                if (base == c->bases[k]) reject(b, "duplicate base");
+        }
+        Id fields = count(b, &r, 12);
+        Id *names = allocate(b, fields, sizeof(Id));
+        for (Id j = 0; j < fields; j++) {
+            names[j] = name_id(b, word(b, &r));
+            for (Id k = 0; k < j; k++)
+                if (same(b, names[j], names[k])) reject(b, "duplicate field");
+            binding(b, &r, 3);
+        }
+        Id methods = count(b, &r, 4);
+        for (Id j = 0; j < methods; j++) {
+            Id id = word(b, &r);
+            if (id >= b->functions || b->fn[id].owner != i || b->fn[id].listed)
+                reject(b, "invalid method membership");
+            b->fn[id].listed = true;
+        }
+    }
+    for (Id i = 0; i < b->functions; i++)
+        if (b->fn[i].owner != ABSENT && !b->fn[i].listed) reject(b, "missing method");
+    finish(b, r);
+    r = b->sections[7];
+    b->handlers = count(b, &r, 24);
+    b->handler = allocate(b, b->handlers, sizeof(Handler));
+    for (Id i = 0; i < b->handlers; i++) {
+        Handler *h = &b->handler[i];
+        h->fn = word(b, &r);
+        h->start = word(b, &r);
+        h->end = word(b, &r);
+        h->target = word(b, &r);
+        h->type = word(b, &r);
+        h->dest = word(b, &r);
+        if (h->fn >= b->functions || !is_error(b, h->type)) reject(b, "invalid handler");
+    }
+    finish(b, r);
+}
+
+static bool parse_image(BBImage *b, size_t length) {
+    if (setjmp(b->failure)) return false;
+    directory(b, length);
+    constants(b);
+    declarations(b);
+    functions(b);
+    classes(b);
+    verify_code(b);
+    return true;
+}
+
+BBImage *bb_load(const char *path, char *error, size_t capacity) {
+    BBImage *b = calloc(1, sizeof *b);
+    if (!b || !(b->bytes = malloc(MAX_FILE + 1))) {
+        snprintf(error, capacity, "out of memory");
+        bb_free(b);
+        return NULL;
+    }
+    FILE *file = fopen(path, "rb");
+    size_t length = file ? fread(b->bytes, 1, MAX_FILE + 1, file) : 0;
+    bool failed = !file || ferror(file);
+    if (file) fclose(file);
+    if (failed || length > MAX_FILE) {
+        snprintf(error, capacity, "%s", failed ? "cannot read image" : "image exceeds 16 MiB");
+        bb_free(b);
+        return NULL;
+    }
+    b->error = error;
+    b->capacity = capacity;
+    b->current = ABSENT;
+    b->budget = 64000000;
+    if (!parse_image(b, length)) {
+        bb_free(b);
+        return NULL;
+    }
+    b->error = NULL;
+    return b;
+}

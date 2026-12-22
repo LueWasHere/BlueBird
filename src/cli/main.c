@@ -1,3 +1,4 @@
+#include "bytecode/image.h"
 #include "core/storage.h"
 #include "diagnostics/error.h"
 #include <stdio.h>
@@ -5,8 +6,18 @@
 #include "bytecode/code.h"
 
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "verify")) {
+        char error[256];
+        BBImage *image = bb_load(argv[2], error, sizeof error);
+        if (!image) {
+            fprintf(stderr, "%s: BBVM: %s\n", argv[2], error);
+            return 1;
+        }
+        bb_free(image);
+        return 0;
+    }
     if (argc != 2 || !strcmp(argv[1], "--help")) {
-        fprintf(stderr, "Usage: bluebird FILE.bb\n");
+        fprintf(stderr, "Usage: bluebird FILE.bb\n       bluebird verify FILE.bbc\n");
         return argc == 2 ? 0 : 2;
     }
     FILE *file = fopen(argv[1], "rb");

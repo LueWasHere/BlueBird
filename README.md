@@ -133,7 +133,7 @@ Every construct should say what it means - no more, no less.
 │   ├── ast/             # Syntax tree definitions
 │   ├── semantic/        # Name resolution and scope checks
 │   ├── compiler/        # Bytecode generation
-│   ├── bytecode/        # Instruction definitions
+│   ├── bytecode/        # Instructions, BBVM loader and verifier
 │   ├── vm/              # Execution, operand stack and call frames
 │   ├── runtime/         # Values and type checks
 │   └── diagnostics/     # Error reporting
@@ -161,8 +161,10 @@ See the [build and test instructions](docs/architecture/) and [current language 
 
 BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
 emits instructions in memory and the VM executes them in the same process.
-Phase 3 targets the [BBVM 0.1 draft](docs/bytecode/). The current stack interpreter
-does not yet read or write portable files. The standard library is still ahead.
+Phase 3 targets the [BBVM 0.1 draft](docs/bytecode/). Verify a portable file with
+`build/bluebird verify tests/bytecode/print.bbc`. Success is silent. Invalid
+images produce a diagnostic and a nonzero exit status. Portable emission
+and execution are pending. The standard library is still ahead.
 
 Checked items describe behavior covered by the [test suite](tests/).
 See the [language notes](docs/language/) for current syntax and the
@@ -188,9 +190,9 @@ See the [language notes](docs/language/) for current syntax and the
 - [x] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
 - [x] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
 
-### 3. Portable bytecode and C VM — specification drafted
+### 3. Portable bytecode and C VM — loader and verifier
 
-The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. Implementation is pending.
+The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine and file format. The verifier runs against the fixture corpus in CI.
 
 - [x] Add [golden images, malformed inputs and source parity tests](tests/bytecode/).
 - [ ] Pass `make bytecode-conformance` with the portable compiler and both runners.
@@ -198,7 +200,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [ ] Build and disassemble `.bbc` files with debug information enabled by default.
 - [ ] Share the verifier and execution engine between `bluebird` and standalone `bbvm`.
 - [ ] Emit bytecode without host pointers. Load and execute it in a fresh process without the source file.
-- [ ] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
+- [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
 - [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.
 

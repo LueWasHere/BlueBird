@@ -13,7 +13,7 @@ def words(*values):
     return pack("<" + "I" * len(values), *values)
 
 
-def image(code=CODE, handlers=(), extra=(), second=b""):
+def image(code=CODE, handlers=(), extra=(), second=b"", tables=None):
     def function(name, start, size):
         return (pack("<IIHHIIIII", name, ABSENT, 0, 0, 1, NONE, 0, start, size)
                 + words(0, 0))
@@ -26,6 +26,8 @@ def image(code=CODE, handlers=(), extra=(), second=b""):
         functions += function(1, len(code), len(second))
     bodies = [constants, words(0), words(0), functions, words(0),
               code + second, words(len(handlers)) + b"".join(handlers)]
+    for section, payload in (tables or {}).items():
+        bodies[section - 1] = payload
     sections = [(i, 1, body) for i, body in enumerate(bodies, 1)] + list(extra)
     offset = 32 + 24 * len(sections)
     directory = b""
@@ -36,7 +38,21 @@ def image(code=CODE, handlers=(), extra=(), second=b""):
     return header + directory + b"".join(body for _, _, body in sections)
 
 
+def declarations():
+    # Entry name doubles as class and global name in separate namespaces.
+    return {2: words(1, 0) + b"\x01" + words(0),
+            3: words(1, 0, 256, 0),
+            5: words(1, 0, 0, 1, 0, 5, 0, 0)}
+
+
 def valid():
+    yield "class", image(tables=declarations())
+    wide = (b"\x11\x0c" + words(64, 42) + b"\xc0\0\0\0" + words(64) +
+            b"\x01\0" + RET)
+    yield "wide", image(wide, tables={
+        4: words(1, 0, ABSENT, 0, 65, NONE, 0, 0, len(wide)) + words(0, 0) * 65})
+    yield "loop", image(MOVE + PRINT + b"\x30\x3c" + words(0, 1, 2) +
+                        b"\x41\x00" + words(0, 10) + RET)
     yield "print", image()
     yield "optional", image(extra=[(999, 0, b"unknown")])
     debug = words(1, 0, ABSENT, 1, 0, 0, 0, 1, 1, 0)
@@ -92,3 +108,31 @@ def invalid():
         ("slot", (0, 0, 10, 10, 18, 1)),
     ]:
         yield "handler-" + label, image(handlers=[words(*fields)])
+
+    for label, section, data in [
+        ("class-descriptor", 2, words(0)),
+        ("duplicate-global", 3, words(2, 0, 256, 0, 0, 256, 1)),
+        ("unknown-global-type", 3, words(1, 0, 257, 0)),
+        ("self-base", 5, words(1, 0, 1, 0, 0, 0)),
+        ("wrong-owner", 5, words(1, 0, 0, 0, 1, 0)),
+        ("field-flags", 5, words(1, 0, 0, 1, 0, 5, 4, 0)),
+    ]:
+        yield label, image(tables={**declarations(), section: data})
+    # Back edge removes the first iteration's initialized slot.
+    yield "loop-reset", image(MOVE + PRINT + b"\x10\x00" + words(0) +
+                              b"\x40\x00" + words(10))
+    # The call's normal result never reaches the catch block.
+    call = b"\x50\x00" + words(0, 1, 0) + b"\0\0"
+    code = call + RET + PRINT + RET
+    functions = (words(2, 0, ABSENT, 0, 2, NONE, 0, 0, len(code), 0, 0, 0, 0) +
+                 words(1, ABSENT, 0, 0, 0, 0, len(code), 6))
+    yield "exception-result", image(code, [words(0, 0, 16, 18, 18, 1)],
+                                    second=b"\x91\x02" + words(0), tables={4: functions})
+    for name, data in [("nan", b"\x0a" + words(0x7fc00000)),
+                       ("negative-ufloat", b"\x0c" + words(0xbf800000)),
+                       ("surrogate", b"\x0f" + words(3) + bytes.fromhex("eda080")),
+                       ("bool", b"\x01\x02")]:
+        yield name, image(tables={1: words(2) + golden[204:216] + data})
+    yield "ref-overwrite", image(MOVE + b"\x80\x00" + words(0, 0) + RET)
+    yield "immutable-rewrite", image(MOVE + MOVE + RET, tables={
+        4: words(1, 0, ABSENT, 0, 1, NONE, 0, 0, 22, 0, 1)})
