@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include "runtime/heap.h"
 #include <stdio.h>
 #include <string.h>
 #include <stddef.h>
@@ -50,6 +52,31 @@ static Value compare(Value a, Value b, int op, int line) {
     return (Value){.type=BOOL, .number=result};
 }
 
+static Value binary(Value a, Value b, int op, int line) {
+    if (op == '+' && a.type == STR && b.type == STR)
+        return string_new(a.string, b.string, line);
+    if (op == EQ || op == NE || op == '<' || op == '>' || op == LE || op == GE) {
+        if (a.type == LIST) fail(line, "list comparison unsupported");
+        return compare(a, b, op, line);
+    }
+    int64_t x = integer(a, line), y = integer(b, line);
+    if (op == '+' || op == '-') return add(x, y, op == '-', line);
+    if (op == '*') {
+        if ((x > 0 && (y > INT64_MAX / x || y < INT64_MIN / x)) ||
+            (x < 0 && ((y > 0 && x < INT64_MIN / y) ||
+                       (y < 0 && x < INT64_MAX / y))))
+            fail(line, "integer overflow");
+        return (Value){.type=INT, .number=x * y};
+    }
+    if (!y) fail(line, "division by zero");
+    if (x == INT64_MIN && y == -1) fail(line, "integer overflow");
+    return (Value){.type=INT, .number=op == '/' ? x / y : x % y};
+}
+
+typedef struct {
+    int depth, sp, resume, slot;
+} Handler;
+
 enum { MAX_FRAMES = 256, MAX_VALUES = 8192 };
 typedef struct {
     Cell slots[SLOTS];
@@ -59,18 +86,30 @@ typedef struct {
 void run(const Instruction *code) {
     static Frame frames[MAX_FRAMES];
     static Value stack[MAX_VALUES];
+    static Handler handlers[MAX_VALUES];
+    int active = 0;
+    if (atexit(heap_shutdown)) fail(0, "cannot register heap cleanup");
     int depth = 0;
     int sp = 0, pc = 0;
     for (;;) {
+        // Only collect between instructions. No temporary C values need rooting.
+        if (collection_due()) {
+            for (int j = 0; j < sp; j++) mark(stack[j]);
+            for (int f = 0; f <= depth; f++)
+                for (int j = 0; j < SLOTS; j++) mark(frames[f].slots[j].value);
+            sweep();
+        }
         const Instruction *i = &code[pc++];
         Cell *slots = frames[depth].slots;
-        if ((i->op == PUSH || i->op == LOAD) && sp == MAX_VALUES)
+        if ((i->op == PUSH || i->op == LOAD || (i->op == LIST_NEW && !i->other)) && sp == MAX_VALUES)
             fail(i->line, "operand stack overflow");
         Cell *c = &slots[i->slot];
         int line = i->line;
         if (i->declare) *c = (Cell){.type=i->constraint};
         switch (i->op) {
-        case PUSH: stack[sp++] = i->value; break;
+        case PUSH:
+            stack[sp++] = i->value.type == STR ? string_new(i->value.string, "", line) : i->value;
+            break;
         case LOAD: stack[sp++] = target(c, line)->value; break;
         case STORE:
             assign(c, stack[--sp], line);
@@ -82,14 +121,74 @@ void run(const Instruction *code) {
             break;
         case LINK:
             if (c->type != ANY) fail(line, "typed references unsupported");
+            c->value = (Value){0};
             c->ref = &slots[i->other];
             c->immutable = i->immutable;
             target(c, line);
             break;
-        case PLUS: case MINUS: {
-            int64_t b = integer(stack[--sp], line);
-            int64_t a = integer(stack[--sp], line);
-            stack[sp++] = add(a, b, i->op == MINUS, line);
+        case BINARY_OP: {
+            Value right = stack[--sp];
+            stack[sp-1] = binary(stack[sp-1], right, i->other, line);
+            break;
+        }
+        case UNARY_OP: {
+            Value *v = &stack[sp-1];
+            if (i->other == '-') *v = add(0, integer(*v, line), 1, line);
+            else if (i->other == '+') check(INT, *v, line);
+            else {
+                check(BOOL, *v, line);
+                v->number = !v->number;
+            }
+            break;
+        }
+        case SHORT:
+            check(BOOL, stack[sp-1], line);
+            if (stack[sp-1].number == i->other) pc = i->jump;
+            else sp--;
+            break;
+        case REQUIRE_BOOL:
+            check(BOOL, stack[sp-1], line);
+            break;
+        case LIST_NEW:
+            sp -= i->other;
+            stack[sp] = list_new(stack + sp, i->other, line);
+            sp++;
+            break;
+        case SIZE: {
+            Value v = stack[sp-1];
+            if (v.type != STR && v.type != LIST) fail(line, "expected list or string");
+            stack[sp-1] = (Value){.type=INT, .number=(int64_t)v.object->length};
+            break;
+        }
+        case GET: {
+            int64_t index = integer(stack[--sp], line);
+            Value v = stack[sp-1];
+            check(LIST, v, line);
+            if (index < 0 || (uint64_t)index >= v.object->length)
+                fail(line, "index out of range");
+            stack[sp-1] = v.object->items[index];
+            break;
+        }
+        case HANDLER:
+            if (active == MAX_VALUES) fail(line, "too many handlers");
+            handlers[active++] = (Handler){depth, sp, i->jump, i->slot};
+            break;
+        case POP_HANDLER:
+            active--;
+            break;
+        case RAISE: case ABORT_VM: {
+            Value error = stack[--sp];
+            check(STR, error, line);
+            if (i->op == ABORT_VM || !active) {
+                fprintf(stderr, "line %d: %s: %s\n", line,
+                        i->op == ABORT_VM ? "panic" : "uncaught throw", error.string);
+                exit(1);
+            }
+            Handler h = handlers[--active];
+            depth = h.depth;
+            sp = h.sp;
+            pc = h.resume;
+            frames[depth].slots[h.slot] = (Cell){.value=error};
             break;
         }
         case OUTPUT:
@@ -108,11 +207,6 @@ void run(const Instruction *code) {
             assign(c, add(integer(target(c,line)->value,line), 1, 0, line), line);
             pc = i->jump;
             break;
-        case CMP: {
-            Value right = stack[--sp];
-            stack[sp-1] = compare(stack[sp-1], right, i->other, line);
-            break;
-        }
         case JUMP: pc = i->jump; break;
         case BRANCH_FALSE:
             check(BOOL, stack[--sp], line);
@@ -120,12 +214,14 @@ void run(const Instruction *code) {
             break;
         case INVOKE:
             if (++depth == MAX_FRAMES) fail(line, "call stack overflow");
-            // Parameters and locals are initialized by their declaring STORE.
+            // A reused frame must not expose dead heap pointers to the collector.
+            memset(frames[depth].slots, 0, sizeof frames[depth].slots);
             frames[depth].resume = pc;
             frames[depth].discard = i->discard;
             pc = i->jump;
             break;
         case RET:
+            while (active && handlers[active-1].depth == depth) active--;
             if (i->has_value) {
                 check(i->constraint, stack[sp-1], line);
                 if (frames[depth].discard) sp--;

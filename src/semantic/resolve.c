@@ -28,6 +28,14 @@ static Node *lookup(Token *t) {
 
 static void expression(Node *n) {
     if (n->form == CALL) {
+        if (!strcmp(n->token->text, "len")) {
+            if (!n->args || n->args->next || n->discard)
+                fail(n->token->line, "len requires one argument and a result");
+            n->form = LENGTH;
+            n->left = n->args;
+            expression(n->left);
+            return;
+        }
         n->function = find_function(n->token);
         if (!n->function) fail(n->token->line, "undefined function");
         Node *param = n->function->args;
@@ -37,13 +45,15 @@ static void expression(Node *n) {
             param = param->next;
         }
         if (param) fail(n->token->line, "too few arguments");
+    } else if (n->form == ARRAY) {
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
     } else if (n->form == READ) {
         Node *binding = lookup(n->token);
         if (!binding) fail(n->token->line, "undefined variable");
         n->slot = binding->slot;
     } else if (n->form != LITERAL) {
         expression(n->left);
-        expression(n->right);
+        if (n->right) expression(n->right);
     }
 }
 
@@ -68,7 +78,18 @@ void resolve(Node *root) {
     depth++;
     for (Node *n = root; n; n = n->next) {
         int line = n->token->line;
+        if (n->form == TRY) {
+            resolve(n->body);
+            int outer = count;
+            depth++;
+            bind(n->left, 1);
+            resolve(n->otherwise);
+            depth--;
+            count = outer;
+            continue;
+        }
         if (n->form == FUNCTION) {
+            if (!strcmp(n->token->text, "len")) fail(line, "reserved builtin");
             if (depth != 1) fail(line, "functions must be top-level");
             if (function_count == SLOTS) fail(line, "too many functions");
             if (find_function(n->token)) fail(line, "duplicate function");
@@ -103,6 +124,7 @@ void resolve(Node *root) {
             continue;
         }
         expression(n->left);
+        if (n->form == THROW || n->form == PANIC) continue;
         if (n->form == IF) {
             resolve(n->body);
             resolve(n->otherwise);

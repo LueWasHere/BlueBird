@@ -16,6 +16,7 @@ static Instruction *emit(Op op, Node *n) {
 
 static Type constraint(Token *t) {
     if (!t) return ANY;
+    if (!strcmp(t->text, "list")) return LIST;
     if (!strcmp(t->text, "string")) return STR;
     if (!strcmp(t->text, "bool")) return BOOL;
     if (!strcmp(t->text, "int64")) return INT;
@@ -43,11 +44,28 @@ static void expr(Node *n) {
             *v = (Value){.type=INT, .number=strtoll(t->text, NULL, 10)};
             if (errno) fail(t->line, "integer overflow");
         }
+    } else if (n->form == ARRAY) {
+        int count = 0;
+        for (Node *item = n->args; item; item = item->next) {
+            expr(item);
+            count++;
+        }
+        emit(LIST_NEW, n)->other = count;
     } else {
         expr(n->left);
-        expr(n->right);
-        if (n->form == COMPARE) emit(CMP, n)->other = t->kind;
-        else emit(n->form == ADD ? PLUS : MINUS, n);
+        if (n->form == AND || n->form == OR) {
+            Instruction *skip = emit(SHORT, n);
+            skip->other = n->form == OR;
+            expr(n->right);
+            emit(REQUIRE_BOOL, n);
+            skip->jump = pc;
+        } else if (n->form == UNARY) emit(UNARY_OP, n)->other = t->kind;
+        else if (n->form == LENGTH) emit(SIZE, n);
+        else {
+            expr(n->right);
+            if (n->form == INDEX) emit(GET, n);
+            else emit(BINARY_OP, n)->other = t->kind;
+        }
     }
 }
 
@@ -64,6 +82,21 @@ static Type result_type;
 
 static void statements(Node *root) {
     for (Node *n = root; n; n = n->next) {
+        if (n->form == TRY) {
+            Instruction *handler = emit(HANDLER, n->left);
+            statements(n->body);
+            emit(POP_HANDLER, n);
+            Instruction *skip = emit(JUMP, n);
+            handler->jump = pc;
+            statements(n->otherwise);
+            skip->jump = pc;
+            continue;
+        }
+        if (n->form == THROW || n->form == PANIC) {
+            expr(n->left);
+            emit(n->form == THROW ? RAISE : ABORT_VM, n);
+            continue;
+        }
         if (n->form == FUNCTION) {
             Instruction *skip = emit(JUMP, n);
             n->entry = pc;

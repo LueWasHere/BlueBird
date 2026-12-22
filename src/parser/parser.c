@@ -50,6 +50,18 @@ static Node *arguments(int parameters) {
 
 static Node *atom(void) {
     Token *t = at;
+    if (take('[')) {
+        Node *list = node(ARRAY, t);
+        Node **tail = &list->args;
+        if (!take(']')) {
+            do {
+                *tail = expression();
+                tail = &(*tail)->next;
+            } while (take(','));
+            expect(']');
+        }
+        return list;
+    }
     if (take('(')) {
         Node *value = expression();
         expect(')');
@@ -67,30 +79,46 @@ static Node *atom(void) {
     return n;
 }
 
-static Node *sum(void) {
-    Node *value = atom();
-    while (at->kind == '+' || at->kind == '-') {
-        Token *op = at++;
-        Node *binary = node(op->kind == '+' ? ADD : SUB, op);
+static int precedence(void) {
+    if (word("or")) return 1;
+    if (word("and")) return 2;
+    switch (at->kind) {
+    case EQ: case NE: case '<': case '>': case LE: case GE: return 3;
+    case '+': case '-': return 4;
+    case '*': case '/': case '%': return 5;
+    default: return 0;
+    }
+}
+
+static Node *parse_expr(int minimum) {
+    if (++nesting > 128) fail(at->line, "expression too deep");
+    Node *value;
+    if (word("not") || at->kind == '!' || at->kind == '-' || at->kind == '+') {
+        int level = word("not") ? 3 : 6;
+        value = node(UNARY, at++);
+        value->left = parse_expr(level);
+    } else value = atom();
+    while (at->kind == '[' && at->line == at[-1].line) {
+        Node *index = node(INDEX, at++);
+        index->left = value;
+        index->right = expression();
+        expect(']');
+        value = index;
+    }
+    while (precedence() >= minimum) {
+        int level = precedence();
+        Form form = level == 1 ? OR : level == 2 ? AND : BINARY;
+        Node *binary = node(form, at++);
         binary->left = value;
-        binary->right = atom();
+        binary->right = parse_expr(level + 1);
         value = binary;
     }
+    nesting--;
     return value;
 }
 
 static Node *expression(void) {
-    if (++nesting > 128) fail(at->line, "expression too deep");
-    Node *value = sum();
-    int k = at->kind;
-    if (k == EQ || k == NE || k == '<' || k == '>' || k == LE || k == GE) {
-        Node *comparison = node(COMPARE, at++);
-        comparison->left = value;
-        comparison->right = sum();
-        value = comparison;
-    }
-    nesting--;
-    return value;
+    return parse_expr(1);
 }
 
 static Node *suite(Token *start) {
@@ -102,11 +130,50 @@ static Node *suite(Token *start) {
 
 static Node *statement(void) {
     Token *start = at;
+    if (word("guard")) {
+        Node *n = node(IF, at++);
+        n->left = expression();
+        if (word("else")) {
+            at++;
+            n->otherwise = suite(start);
+        } else {
+            if (at->kind != '{') fail(at->line, "expected guard else or braces");
+            n->body = suite(start);
+        }
+        return n;
+    }
+    if (word("panic") || word("throw")) {
+        Node *n = node(word("panic") ? PANIC : THROW, start);
+        at++;
+        if (word("ValuePanic") && at[1].kind == '(') {
+            at += 2;
+            n->left = expression();
+            expect(')');
+        } else n->left = expression();
+        return n;
+    }
+    if (word("try")) {
+        Node *n = node(TRY, at++);
+        n->body = suite(start);
+        if (!word("catch") || (at->line != at[-1].line && at->indent != start->indent))
+            fail(at->line, "expected catch");
+        Token *keyword = at++;
+        n->left = node(ASSIGN, expect(NAME));
+        n->otherwise = suite(keyword);
+        return n;
+    }
     if (word("fn")) {
         at++;
         Node *n = node(FUNCTION, expect(NAME));
         if (at->kind == '(') n->args = arguments(1);
-        if (take(ARROW)) n->type = expect(NAME);
+        if (take(ARROW)) {
+            n->type = expect(NAME);
+            if (take('|')) {
+                expect('!');
+                if (!word("ValuePanic")) fail(at->line, "expected ValuePanic");
+                at++;
+            }
+        }
         n->body = suite(start);
         return n;
     }

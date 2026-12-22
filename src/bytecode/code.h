@@ -2,8 +2,8 @@
 #include "runtime/value.h"
 #include "ast/node.h"
 
-typedef enum { PUSH, LOAD, STORE, LINK, INDIRECT, PLUS, MINUS, OUTPUT,
-               TEST, NEXT, STOP, CMP, BRANCH_FALSE, JUMP, INVOKE, RET } Op;
+typedef enum { PUSH, LOAD, STORE, LINK, INDIRECT, BINARY_OP, UNARY_OP, SHORT, REQUIRE_BOOL, LIST_NEW, GET, SIZE, OUTPUT,
+               TEST, NEXT, STOP, HANDLER, POP_HANDLER, RAISE, ABORT_VM, BRANCH_FALSE, JUMP, INVOKE, RET } Op;
 typedef struct {
     Op op;
     int line, slot, other, jump, declare, immutable;

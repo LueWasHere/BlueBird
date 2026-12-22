@@ -1,0 +1,22 @@
+fn positive(x: int32) -> int32 | !ValuePanic
+    guard x > 0 else
+        throw ValuePanic("expected " + "positive")
+    guard (x > 100) { panic ValuePanic("too large") }
+    return x
+
+fn nested(n)
+    if n == 0 { return positive(0) }
+    return n + nested(n - 1)
+
+fn early {
+    try { return 5 }
+    catch e { return 0 }
+}
+
+try
+    print(early(), positive(1))
+    try { print("discard", nested(6)) }
+    catch reason { throw "inner: " + reason }
+catch reason
+    print(reason)
+print("resumed")

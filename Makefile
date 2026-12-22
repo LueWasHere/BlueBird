@@ -11,7 +11,10 @@ build/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 build/value-test: tests/unit/value.c build/runtime/value.o build/diagnostics/error.o
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
-test: all build/value-test
+build/heap-test: tests/unit/heap.c build/runtime/heap.o build/diagnostics/error.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
+test: all build/value-test build/heap-test
+	build/heap-test
 	build/value-test
 	python3 tests/run.py
 sanitize:

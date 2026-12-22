@@ -19,8 +19,7 @@ bytecode loader.
 
 ## Memory and portability
 
-For now all cells live for the run. Strings borrow storage from the token
-array. The resolver rejects references from outer bindings to inner locals.
+Bindings live in frame slots. The resolver rejects references from outer bindings to inner locals.
 Limits are 64 KiB per file, 8191 tokens, 127 bytes per token, 4096 nodes,
 128 block levels including the root, 256 slots including loop bounds and
 8192 instructions including STOP. The VM has 8192 operand entries and
@@ -36,11 +35,23 @@ in its own frame. RET checks the result, leaves it on the shared operand
 stack if requested, and resumes the caller. Earlier operands stay intact
 during nested calls.
 
-The planned collector will manage escaping cells on the heap. Start
-with a nonmoving mark-and-sweep collector rooted in live frames, operand
-stacks and globals. Trace references and object fields so cycles can be
-collected. Keep ordinary locals in frames. File handles and other external
-resources need explicit close operations regardless of collection timing.
+## Exceptions and collection
+
+A try block records the current frame, operand stack height, handler
+address and catch slot. A throw pops the nearest handler and restores
+that state before binding its message. Returning normally discards any
+handlers belonging to the departing frame. Panic bypasses handlers.
+
+Strings and immutable lists use a nonmoving mark-and-sweep heap.
+At instruction boundaries the VM checks an allocation threshold,
+initially 64 KiB and then twice the surviving bytes plus 64 KiB.
+It marks operand stack values and all binding slots in active frames,
+including the main frame. A work list traces list elements without C
+recursion. Sweep frees unreachable objects. Out-of-scope slots can keep
+values alive until overwritten or their frame exits. Escaping references
+still need heap-allocated binding cells.
+
+## Portable bytecode
 
 The in-memory instruction struct contains host pointers. Never serialize
 it directly. A portable format needs versioned opcodes, fixed-width

@@ -1,6 +1,6 @@
 #include <inttypes.h>
 #include <stdio.h>
-#include "runtime/value.h"
+#include "runtime/heap.h"
 #include "diagnostics/error.h"
 
 void check(Type type, Value v, int line) {
@@ -15,8 +15,25 @@ void check(Type type, Value v, int line) {
     fail(line, "type mismatch or out of range");
 }
 
-void display(Value v) {
+static void show(Value v, unsigned depth) {
+    if (v.type == LIST) {
+        if (depth >= 128) {
+            fputs("[...]", stdout);
+            return;
+        }
+        putchar('[');
+        for (size_t j = 0; j < v.object->length; j++) {
+            if (j) fputs(", ", stdout);
+            show(v.object->items[j], depth + 1);
+        }
+        putchar(']');
+        return;
+    }
     if (v.type == STR) fputs(v.string, stdout);
     else if (v.type == BOOL) fputs(v.number ? "true" : "false", stdout);
     else printf("%" PRId64, v.number);
+}
+
+void display(Value v) {
+    show(v, 0);
 }

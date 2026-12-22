@@ -11,8 +11,8 @@ The other numbered examples are design sketches.
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
 - Values include booleans, single- or double-quoted strings without escapes,
-  and decimal integers. Arithmetic supports checked addition and subtraction.
-  Type names are bool, string, int32, int64, Uint8, Uint32 and Uint64.
+  and decimal integers. Integer arithmetic is checked for overflow.
+  Type names are bool, string, list, int32, int64, Uint8, Uint32 and Uint64.
   All integers currently use signed 64-bit storage, limiting Uint64 to
   0 through 9223372036854775807.
 - Assignment copies the current value. Use r = ref x to alias a binding,
@@ -32,14 +32,53 @@ The other numbered examples are design sketches.
   -> none cannot return a value. A typed result must be present on the
   executed path. A statement call discards any result.
 - if, elif and else accept the same blocks as loops. Conditions require
-  bool. Equality (== and !=) compares values of the same type. Ordering
+  bool. Equality (== and !=) compares scalar values of the same type. Ordering
   (<, <=, >, >=) compares integers. Addition and subtraction bind more
   tightly than comparison. Parentheses group expressions.
 
 See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
 
-## Planned semantics
+## Operators and collections
 
-A panic terminates execution. A throw can be caught. Neither construct
-is currently parsed. Guards, classes, inheritance, formatted strings and
-the full numeric model remain future work.
+From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
+`*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then
+`or`. Boolean operators require booleans. Both `and` and `or` short-circuit.
+Integer division truncates toward zero. Remainders follow the dividend.
+Division by zero and arithmetic overflow terminate execution.
+
+Strings concatenate with `+`. Lists are immutable and can mix types.
+`len` counts string bytes or list elements. Indexing accepts a zero-based
+integer and a list. List comparison and element assignment are unsupported.
+
+```bluebird
+items: list = ["blue" + "bird", [2, 3]]
+print(items[0], len(items), items[1][0])
+```
+
+## Guards and exceptions
+
+```bluebird
+fn require_positive(n: int32) -> int32 | !ValuePanic
+    guard n > 0 else
+        throw ValuePanic("expected a positive number")
+    return n
+
+try
+    print(require_positive(0))
+catch reason
+    print(reason)
+```
+
+`guard condition else` runs its block when false. The alternative
+`guard (condition) { ... }` runs its block when true, matching the two
+README examples. Neither form implicitly exits the function.
+
+`throw` delivers a string to the nearest active catch, including across
+function calls. The catch variable is local to the handler. A handler
+can throw again. `panic` always terminates execution. Ordinary VM
+diagnostics remain fatal. `ValuePanic(message)` is shorthand for a string
+payload in panic and throw statements. The optional `| !ValuePanic`
+annotation is accepted but does not yet enforce a typed effect.
+
+Classes, inheritance, formatted strings and the full numeric model
+remain future work.

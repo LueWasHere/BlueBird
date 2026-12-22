@@ -16,6 +16,10 @@ check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
 check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
 check("bluebird/examples/03_none_reinforcement.bb", "pong\n")
 check("bluebird/examples/04_scoping.bb", "inner 10\nouter 0\n")
+check("tests/integration/operators.bb",
+      "14 20 -2 -1 2\ntrue true\nfalse true\nbluebird 8\n[1, [2, three], true] three 3 0\n")
+check("tests/integration/errors.bb", "5 1\ninner: expected positive\nresumed\n")
+check("tests/regression/heap_roots.bb", "live! 2 operand! 3 frame\ncaught\n")
 check("tests/integration/functions.bb", "55\n8\n7\ntrue\nfalse\ntrue\ntrue\n")
 check("benchmarks/fib.bb", "2971215073\n")
 check("bluebird/examples/00_minimal.bb", "ok\n")
@@ -32,6 +36,20 @@ with TemporaryDirectory() as directory:
                     "for i in 0..9000 { step(i) }\nprint(step(4), step(0))")
     check(file, "5 1\n")
     for source, message in [
+        ('try { panic "stop" } catch e { print(e) }', "panic: stop"),
+        ('throw "lost"', "uncaught throw: lost"),
+        ('try { print(1) }', "expected catch"),
+        ('try { throw "x" } catch e {}\nprint(e)', "undefined variable"),
+        ('fn f { try { return 1 } catch e {} }\nf()\nthrow "out"', "uncaught throw: out"),
+        ("print(3 / 0)", "division by zero"),
+        ("print(3 % 0)", "division by zero"),
+        ("print(9223372036854775807 * 2)", "overflow"),
+        ("print((-9223372036854775807 - 1) / -1)", "overflow"),
+        ("print(-9223372036854775807 * -2)", "overflow"),
+        ("print(true and 1)", "type mismatch"),
+        ("print([1][-1])", "index out of range"),
+        ("print([][0])", "index out of range"),
+        ("print(len(2))", "expected list or string"),
         ("fn f { f() }\nf()", "call stack overflow"),
         ("fn f(x) {}\nf()", "too few arguments"),
         ("fn f() {}\nf(1)", "too many arguments"),
