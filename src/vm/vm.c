@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdlib.h>
 #include "runtime/heap.h"
 #include <stdio.h>
@@ -23,7 +24,7 @@ static Cell *target(Cell *cell, int line) {
 
 static void assign(Cell *cell, Value v, int line) {
     if (cell->immutable) fail(line, "immutable binding");
-    check(cell->type, v, line);
+    v = constrain(cell->type, v, line);
     cell->ref = NULL;
     cell->value = v;
 }
@@ -42,9 +43,11 @@ static Value add(int64_t a, int64_t b, int subtract, int line) {
 
 static Value compare(Value a, Value b, int op, int line) {
     if (a.type != b.type) fail(line, "comparison type mismatch");
-    if (op != EQ && op != NE && a.type != INT)
+    if (op != EQ && op != NE && a.type != INT && a.type != REAL && a.type != U64)
         fail(line, "ordering requires integers");
-    int order = a.type == STR ? strcmp(a.string, b.string)
+    int order = a.type == REAL ? (a.real > b.real) - (a.real < b.real)
+              : a.type == U64 ? (a.wide > b.wide) - (a.wide < b.wide)
+              : a.type == STR ? strcmp(a.string, b.string)
                               : (a.number > b.number) - (a.number < b.number);
     int result = op == EQ ? order == 0 : op == NE ? order != 0 :
                  op == LE ? order <= 0 : op == GE ? order >= 0 :
@@ -53,11 +56,31 @@ static Value compare(Value a, Value b, int op, int line) {
 }
 
 static Value binary(Value a, Value b, int op, int line) {
+    if (a.type == U64 || b.type == U64) {
+        a = constrain(U64, a, line);
+        b = constrain(U64, b, line);
+    }
     if (op == '+' && a.type == STR && b.type == STR)
         return string_new(a.string, b.string, line);
     if (op == EQ || op == NE || op == '<' || op == '>' || op == LE || op == GE) {
         if (a.type == LIST) fail(line, "list comparison unsupported");
         return compare(a, b, op, line);
+    }
+    if (a.type == REAL && b.type == REAL) {
+        if (op == '%') fail(line, "remainder requires integers");
+        if (op == '/' && b.real == 0) fail(line, "division by zero");
+        double r = op == '+' ? a.real + b.real : op == '-' ? a.real - b.real :
+                   op == '*' ? a.real * b.real : a.real / b.real;
+        if (!isfinite(r)) fail(line, "float overflow");
+        return (Value){.type=REAL, .real=r};
+    }
+    if (a.type == U64) {
+        uint64_t x = a.wide, y = b.wide;
+        if ((op == '+' && x > UINT64_MAX - y) || (op == '-' && x < y) ||
+            (op == '*' && y && x > UINT64_MAX / y)) fail(line, "integer overflow");
+        if ((op == '/' || op == '%') && !y) fail(line, "division by zero");
+        return (Value){.type=U64, .wide=op == '+' ? x+y : op == '-' ? x-y :
+                    op == '*' ? x*y : op == '/' ? x/y : x%y};
     }
     int64_t x = integer(a, line), y = integer(b, line);
     if (op == '+' || op == '-') return add(x, y, op == '-', line);
@@ -107,6 +130,9 @@ void run(const Instruction *code) {
         int line = i->line;
         if (i->declare) *c = (Cell){.type=i->constraint};
         switch (i->op) {
+        case CONVERT:
+            stack[sp-1] = convert(i->constraint, stack[sp-1], line);
+            break;
         case PUSH:
             stack[sp++] = i->value.type == STR ? string_new(i->value.string, "", line) : i->value;
             break;
@@ -133,8 +159,13 @@ void run(const Instruction *code) {
         }
         case UNARY_OP: {
             Value *v = &stack[sp-1];
-            if (i->other == '-') *v = add(0, integer(*v, line), 1, line);
-            else if (i->other == '+') check(INT, *v, line);
+            if (i->other == '-' && v->type == REAL) v->real = -v->real;
+            else if (i->other == '-' && v->type == U64 && v->wide == (UINT64_C(1) << 63))
+                *v = (Value){.type=INT, .number=INT64_MIN};
+            else if (i->other == '-') *v = add(0, integer(*v, line), 1, line);
+            else if (i->other == '+') {
+                if (v->type != REAL && v->type != U64) check(INT, *v, line);
+            }
             else {
                 check(BOOL, *v, line);
                 v->number = !v->number;
@@ -223,7 +254,7 @@ void run(const Instruction *code) {
         case RET:
             while (active && handlers[active-1].depth == depth) active--;
             if (i->has_value) {
-                check(i->constraint, stack[sp-1], line);
+                stack[sp-1] = constrain(i->constraint, stack[sp-1], line);
                 if (frames[depth].discard) sp--;
             } else if (!frames[depth].discard || i->constraint != ANY) {
                 fail(line, "missing return value");

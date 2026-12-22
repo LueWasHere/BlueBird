@@ -28,10 +28,10 @@ static Node *lookup(Token *t) {
 
 static void expression(Node *n) {
     if (n->form == CALL) {
-        if (!strcmp(n->token->text, "len")) {
+        if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
             if (!n->args || n->args->next || n->discard)
-                fail(n->token->line, "len requires one argument and a result");
-            n->form = LENGTH;
+                fail(n->token->line, "builtin requires one argument and a result");
+            n->form = type_name(n->token->text) ? CAST : LENGTH;
             n->left = n->args;
             expression(n->left);
             return;
@@ -89,7 +89,7 @@ void resolve(Node *root) {
             continue;
         }
         if (n->form == FUNCTION) {
-            if (!strcmp(n->token->text, "len")) fail(line, "reserved builtin");
+            if (type_name(n->token->text) || !strcmp(n->token->text, "len")) fail(line, "reserved builtin");
             if (depth != 1) fail(line, "functions must be top-level");
             if (function_count == SLOTS) fail(line, "too many functions");
             if (find_function(n->token)) fail(line, "duplicate function");

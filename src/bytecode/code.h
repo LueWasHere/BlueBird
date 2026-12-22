@@ -2,7 +2,7 @@
 #include "runtime/value.h"
 #include "ast/node.h"
 
-typedef enum { PUSH, LOAD, STORE, LINK, INDIRECT, BINARY_OP, UNARY_OP, SHORT, REQUIRE_BOOL, LIST_NEW, GET, SIZE, OUTPUT,
+typedef enum { PUSH, CONVERT, LOAD, STORE, LINK, INDIRECT, BINARY_OP, UNARY_OP, SHORT, REQUIRE_BOOL, LIST_NEW, GET, SIZE, OUTPUT,
                TEST, NEXT, STOP, HANDLER, POP_HANDLER, RAISE, ABORT_VM, BRANCH_FALSE, JUMP, INVOKE, RET } Op;
 typedef struct {
     Op op;

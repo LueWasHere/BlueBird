@@ -35,6 +35,15 @@ Token *lex(char *p) {
         } else if (isdigit(c)) {
             t->kind = NUMBER;
             while (isdigit((unsigned char)*p)) p++;
+            if (*p == '.' && isdigit((unsigned char)p[1])) {
+                p++;
+                while (isdigit((unsigned char)*p)) p++;
+            }
+            if (*p == 'e' || *p == 'E') {
+                p++;
+                if (*p == '+' || *p == '-') p++;
+                while (isdigit((unsigned char)*p)) p++;
+            }
         } else if (c == '"' || c == 39) {
             t->kind = STRING;
             begin++;

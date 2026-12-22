@@ -9,7 +9,7 @@ build/bluebird: $(objects)
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
-build/value-test: tests/unit/value.c build/runtime/value.o build/diagnostics/error.o
+build/value-test: tests/unit/value.c build/runtime/value.o build/runtime/heap.o build/diagnostics/error.o
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
 build/heap-test: tests/unit/heap.c build/runtime/heap.o build/diagnostics/error.o
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@

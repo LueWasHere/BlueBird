@@ -12,9 +12,15 @@ The other numbered examples are design sketches.
   fixes the type and every write must satisfy it. No implicit conversions.
 - Values include booleans, single- or double-quoted strings without escapes,
   and decimal integers. Integer arithmetic is checked for overflow.
-  Type names are bool, string, list, int32, int64, Uint8, Uint32 and Uint64.
-  All integers currently use signed 64-bit storage, limiting Uint64 to
-  0 through 9223372036854775807.
+  Use int8, int16, int32, int64 or their Uint counterparts. Smaller widths
+  are checked on binding and conversion. Default arithmetic is signed 64-bit.
+  Uint64 supports 0 through 18446744073709551615. Its arithmetic requires
+  nonnegative integer operands. Use float32, float64, Ufloat32 or Ufloat64
+  for finite decimals. Unsigned floats reject negative values. Float32
+  rounds on binding. Integer and floating arithmetic require explicit
+  conversions between families, e.g. `float64(4) / 2.0`. Converting a
+  float to an integer truncates toward zero. A char is a one-byte string.
+  See [numeric examples](../../tests/integration/numbers.bb).
 - Assignment copies the current value. Use r = ref x to alias a binding,
   print(r) to read it and @r = 3 to write through it. Plain r = 3
   replaces the alias. Typed bindings cannot hold references yet.

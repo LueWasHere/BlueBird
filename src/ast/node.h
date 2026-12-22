@@ -1,7 +1,7 @@
 #pragma once
 #include "lexer/token.h"
 
-typedef enum { LITERAL, READ, BINARY, UNARY, AND, OR, ARRAY, INDEX, LENGTH, ASSIGN, PRINT, LOOP, REF, WRITE,
+typedef enum { LITERAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, INDEX, LENGTH, ASSIGN, PRINT, LOOP, REF, WRITE,
                FUNCTION, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
 typedef struct Node Node;
 struct Node {

@@ -16,14 +16,8 @@ static Instruction *emit(Op op, Node *n) {
 
 static Type constraint(Token *t) {
     if (!t) return ANY;
-    if (!strcmp(t->text, "list")) return LIST;
-    if (!strcmp(t->text, "string")) return STR;
-    if (!strcmp(t->text, "bool")) return BOOL;
-    if (!strcmp(t->text, "int64")) return INT;
-    if (!strcmp(t->text, "int32")) return I32;
-    if (!strcmp(t->text, "Uint8")) return U8;
-    if (!strcmp(t->text, "Uint32")) return U32;
-    if (!strcmp(t->text, "Uint64")) return U64;
+    Type type = type_name(t->text);
+    if (type != ANY) return type;
     fail(t->line, "unknown type");
 }
 
@@ -39,11 +33,10 @@ static void expr(Node *n) {
         Value *v = &emit(PUSH, n)->value;
         if (t->kind == STRING) *v = (Value){.type=STR, .string=t->text};
         else if (t->kind == NAME) *v = (Value){.type=BOOL, .number=!strcmp(t->text,"true")};
-        else {
-            errno = 0;
-            *v = (Value){.type=INT, .number=strtoll(t->text, NULL, 10)};
-            if (errno) fail(t->line, "integer overflow");
-        }
+        else *v = numeric_literal(t->text, t->line);
+    } else if (n->form == CAST) {
+        expr(n->left);
+        emit(CONVERT, n)->constraint = type_name(t->text);
     } else if (n->form == ARRAY) {
         int count = 0;
         for (Node *item = n->args; item; item = item->next) {

@@ -16,6 +16,9 @@ check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
 check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
 check("bluebird/examples/03_none_reinforcement.bb", "pong\n")
 check("bluebird/examples/04_scoping.bb", "inner 10\nouter 0\n")
+check("tests/integration/numbers.bb",
+      "-128 32767 65535 18446744073709551615\n-9223372036854775808 42 3 false\n"
+      "0.375 -200 18446744073709551615\n")
 check("tests/integration/operators.bb",
       "14 20 -2 -1 2\ntrue true\nfalse true\nbluebird 8\n[1, [2, three], true] three 3 0\n")
 check("tests/integration/errors.bb", "5 1\ninner: expected positive\nresumed\n")
@@ -36,6 +39,13 @@ with TemporaryDirectory() as directory:
                     "for i in 0..9000 { step(i) }\nprint(step(4), step(0))")
     check(file, "5 1\n")
     for source, message in [
+        ("print(int8(128))", "out of range"),
+        ("print(Uint16(-1))", "out of range"),
+        ("print(Uint64(0) - 1)", "overflow"),
+        ("print(18446744073709551615 + 1)", "overflow"),
+        ("print(int64(1e50))", "out of range"),
+        ("print(Ufloat32(-0.5))", "negative unsigned"),
+        ("print(1.0 + 2)", "type mismatch"),
         ('try { panic "stop" } catch e { print(e) }', "panic: stop"),
         ('throw "lost"', "uncaught throw: lost"),
         ('try { print(1) }', "expected catch"),
