@@ -141,7 +141,7 @@ message and support no custom fields or error subclass hierarchy.
 ```bluebird
 class Counter
     priv count: int32 = 0
-    fn &init(start) { this.count = start }
+    init(start) { this.count = start }
     fn step
         this.count = this.count + 1
         return this.count
@@ -152,8 +152,10 @@ c = Counter(4)
 print(c.step())
 ```
 
+Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. Constructors run through the class call and cannot be called as ordinary methods.
+
 Declare a class before using it. Each construction evaluates field defaults,
-then calls `&init` if present. Calling the class produces the instance.
+then calls `init` if present. Calling the class produces the instance.
 A class without a constructor accepts zero arguments. A constructor can
 also introduce fields by assigning to `this.name`. Names are public unless
 marked `priv`. Private access is restricted to the declaring class.

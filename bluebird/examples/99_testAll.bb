@@ -15,7 +15,7 @@ fn bar() { # Defining return value is also not required
 }
 
 class Animal
-    fn &init() -> none { # none is technically not a type nor a value, simply a descriptor stating absence. 
+    init() -> none { # none is technically not a type nor a value, simply a descriptor stating absence.
         # This is a keyword automatically given to any class and always accessible when in it's space.
         this.name = "Animal";
         
@@ -25,7 +25,7 @@ class Animal
     fn speak -> none { print("...") } # Brackets required on sameline definintion
 
 class Dog {
-    fn &init(name)
+    init(name)
         super(Animal);
 
         this.name = "Dog";
@@ -42,8 +42,8 @@ Animal.speak() # Class function does not require class data so can be called
 
 # Dog.speak_name() # Error, requires data
 
-# doggy = Dog() # Error, &init expects a value.
-doggy = Dog("Max") # Create class, invokes the &init method and returns the resulting object
+# doggy = Dog() # Error, init expects a value.
+doggy = Dog("Max") # Create class, invokes the init method and returns the resulting object
 d = Dog # Alias
 
 foo()
@@ -82,7 +82,7 @@ class PrivatesAndPublics
     pub epicValue = "Super rad value"; # Variables are always infered as public, even when pub keyword isn't used
     priv superSecretValue = "Nuh uh"; # Explicitly defined as private
     
-    fn &init {
+    init {
         pub this.pubValue = "some value"; # Usage of "this" to assign new variables to the class is required inside a function
         throwAwayValue = 0; # this keyword not used, this value is tossed after the function is complete
     }

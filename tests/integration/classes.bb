@@ -1,12 +1,12 @@
 class Animal
     priv name: string = "unnamed"
-    fn &init(name: string) { this.name = name }
+    init(name: string) { this.name = name }
     fn speak { print("animal") }
     fn label { return this.name }
 
 class Dog {
     pub count: int32 = 0
-    fn &init(name)
+    init(name)
         super(Animal, name)
         priv this.sound = "woof"
     priv fn bark { return this.sound }

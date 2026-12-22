@@ -199,12 +199,13 @@ static Node *statement_body(void) {
         } while (word("catch") && (at->line == at[-1].line || at->indent == start->indent));
         return n;
     }
-    if (word("fn")) {
+    if (word("fn") || at->kind == INIT) {
+        int constructor = at->kind == INIT;
         at++;
-        int constructor = take('&');
-        Node *n = node(FUNCTION, expect(NAME));
+        if (!constructor && at->kind == INIT)
+            fail(start->line, "declare a constructor with init alone");
+        Node *n = node(FUNCTION, constructor ? start : expect(NAME));
         n->constructor = constructor;
-        if (constructor && strcmp(n->token->text, "init")) fail(start->line, "expected &init");
         if (at->kind == '(') n->args = arguments(1);
         if (take(ARROW)) {
             n->type = expect(NAME);

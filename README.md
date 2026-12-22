@@ -154,7 +154,7 @@ See the [language notes](docs/language/) for current syntax and the
 
 - [x] Parse brace and indentation blocks, optional semicolons, expressions and interpolated strings.
 - [x] Resolve local bindings and compile functions, loops, classes and exception handlers.
-- [ ] Decide constructor syntax and document how constructors differ from ordinary methods.
+- [x] Use the dedicated `init` keyword for constructors and `fn` for ordinary methods.
 - [ ] Reconcile the syntax sketches in examples 09, 10 and 99 with the grammar. Split deliberate errors into negative tests.
 - [ ] Align the Build & Run section with the C17 Makefile and verify the instructions from a fresh checkout.
 - [ ] Run both README Fibonacci examples in CI. Cover the typed loop header and verify results at 0, 1, 92 and 93, plus the expected error at 94.

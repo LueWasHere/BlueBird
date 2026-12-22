@@ -1,5 +1,5 @@
 class Box
-    fn &init(text)
+    init(text)
         this.text = text
     fn read
         for i in 0..3000

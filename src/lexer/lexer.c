@@ -116,12 +116,13 @@ static char *scan(char *p, int line, int indent, int depth) {
             t->kind = RANGE;
             p++;
         } else {
-            if (!strchr(".&=<>+*/%!|[]-(),:;{}@", c)) fail(line, "unexpected character");
+            if (!strchr(".=<>+*/%!|[]-(),:;{}@", c)) fail(line, "unexpected character");
             t->kind = c;
         }
         size_t n = p - begin;
         if (n >= sizeof t->text) fail(line, "token too long");
         memcpy(t->text, begin, n);
+        if (t->kind == NAME && !strcmp(t->text, "init")) t->kind = INIT;
     }
     if (depth) fail(line, "unterminated interpolation");
     tokens[count] = (Token){.kind=END, .line=line};
