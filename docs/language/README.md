@@ -76,8 +76,15 @@ print(distance_squared(3, 4))
 
 Place imports before other statements, one per line. Each module name is
 an identifier. The compiler looks for a sibling file with that name and a
-`.bb` extension, independent of the working directory. There is no package
-search or network lookup.
+`.bb` extension, independent of the working directory. No package search
+or network lookup occurs.
+
+Public [standard library](../../bluebird/std/) functions are available
+automatically in the entry file and local modules. For example,
+`print(gcd(54, 24))` prints `6`. Local function and class declarations
+reserve their names throughout the file, so calling them before declaration
+still fails. Explicit imports also override the defaults. You may still
+write `from std.math import gcd` to make the dependency explicit.
 
 - Use `pub fn` to export a function. Plain `fn` and `priv fn` are file-local.
   Import each desired name explicitly. Imports are private to the importing

@@ -245,6 +245,14 @@ static void expression(Node *n, Id d) {
         break;
     case THIS: move(d, fn.receiver, 0); break;
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
+    case FILE_READ: case FILE_WRITE: case FILE_APPEND:
+        x = evaluate(n->left);
+        y = n->right ? evaluate(n->right) : 0;
+        line(t);
+        op(n->form == FILE_READ ? 0xc1 : n->form == FILE_WRITE ? 0xc2 : 0xc3, 0);
+        arg(d); arg(x);
+        if (n->right) arg(y);
+        break;
     case MAKE_ERROR: case MEMBER:
         x = evaluate(n->left);
         line(t);
@@ -564,11 +572,12 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     if (result && result != NONE) { op(0x92, 2); arg(text("missing return value")); }
     else op(1, 0);
     const char *name = !n ? "<entry>" : defaults ? "<defaults>" : n->token->text;
-    char qualified[2 * sizeof n->token->text + 5];
+    char qualified[2 * sizeof n->token->text + 9];
     if (n && n->token->module) {
         const char *path = module_path(n->token->module);
         const char *slash = strrchr(path, '/');
-        snprintf(qualified, sizeof qualified, "%s::%s", slash ? slash+1 : path, name);
+        snprintf(qualified, sizeof qualified, "%s%s::%s",
+                 standard_module(n->token->module) ? "std." : "", slash ? slash+1 : path, name);
         name = qualified;
     }
     word(&functions, text(name));

@@ -308,6 +308,9 @@ static void run_frames(BBImage *b) {
             if (op == 0x92) report(b, "panic", x);
             frame = propagate(b, frame, x);
             break;
+        case 0xc1: case 0xc2: case 0xc3:
+            assign(b, frame, d, bb_file_op(b, op, x, y));
+            break;
         case 0xc0:
             for (Id i = 0; i < count; i++) {
                 if (i) putchar(' ');

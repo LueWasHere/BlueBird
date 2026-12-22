@@ -60,6 +60,9 @@ const Opcode bb_opcodes[256] = {
     [0xa1] = {"FORMAT", "DS"},
     [0xa2] = {"CONCAT", "DSS"},
     [0xc0] = {"SERVICE", "VA"},
+    [0xc1] = {"READ_FILE", "DS"},
+    [0xc2] = {"WRITE_FILE", "DSS"},
+    [0xc3] = {"APPEND_FILE", "DSS"},
 };
 
 typedef struct {
@@ -112,7 +115,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "expected boolean");
                 if ((op == 0x91 || op == 0x92) && type && type != 15 && !is_error(b, type))
                     reject(b, "invalid error operand");
-                if ((op == 0x90 || op == 0xa2) && type && type != 15)
+                if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc3)) && type && type != 15)
                     reject(b, "expected string");
                 if (op == 0x61 && type && type != 19) reject(b, "expected class object");
                 if (op == 0x77 && type && type != 16 && type != 17)

@@ -37,7 +37,9 @@ The reference keeps `local` alive after `make` returns. The `int32` constraint
 travels with it. An out-of-range write still fails.
 
 > **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
-> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) now supports [local function imports](docs/language/README.md#local-modules).
+> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules)
+> and the [standard library](bluebird/std/). Call functions like `trim()`,
+> `gcd()` and `read_text()` directly without imports.
 
 ## Quick start
 
@@ -175,7 +177,8 @@ any valid combination.
 A runtime trace lists the function and bytecode program counter for each
 frame, with source locations when available. Rethrowing a caught error
 preserves its original trace. Verification checks the structure of a
-program. Only run code you trust.
+program. Both launchers can read and modify files with your OS permissions.
+Only run code you trust.
 
 </details>
 
@@ -296,7 +299,7 @@ The verifier is silent and each runner prints `42`.
 │   └── diagnostics/     # Error reporting
 ├── bluebird/
 │   ├── examples/        # Runnable examples and language sketches
-│   └── std/             # Reserved for the standard library
+│   └── std/             # Standard library modules
 ├── tests/
 │   ├── stress/          # Runtime and memory workloads
 │   ├── unit/            # C runtime checks
@@ -390,7 +393,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 ### Phase 4 · Modules, libraries and tooling
 
 - [x] Define [local function imports, exports and name resolution](docs/language/README.md#local-modules). Compile a [multi-file program](bluebird/examples/modules/) and diagnose missing or cyclic imports.
-- [ ] Ship tested string, math and file I/O modules under `bluebird/std/`.
+- [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
 - [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
