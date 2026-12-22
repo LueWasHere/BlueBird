@@ -120,6 +120,9 @@ runtime. Keep a reproducible bootstrap path as components move out of C.
    a standalone runtime. Test a clean bootstrap without an installed
    BlueBird toolchain before retiring the C implementation.
 
+See the [Phase 4.3 design](../extensions/) for the proposed mixed-module
+contract, callback lifecycle and bytecode changes.
+
 Keep C extensions independent of the compiler implementation. Define a
 versioned C ABI shared by the VM and native backend before shipping the
 first extension. Expose opaque handles, rooted argument and result slots,
