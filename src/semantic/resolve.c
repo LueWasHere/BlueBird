@@ -4,7 +4,7 @@
 #include "diagnostics/error.h"
 
 static Node *names[SLOTS];
-static int scope[SLOTS], depth;
+static int depth;
 static int count, next_slot, base;
 static Node *functions[SLOTS], *current;
 static int function_count;
@@ -45,9 +45,9 @@ static void expression(Node *n) {
             param = param->next;
         }
         if (param) fail(n->token->line, "too few arguments");
-    } else if (n->form == ARRAY) {
+    } else if (n->form == ARRAY || n->form == MAP) {
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
-    } else if (n->form == READ) {
+    } else if (n->form == READ || n->form == ADDRESS_OF) {
         Node *binding = lookup(n->token);
         if (!binding) fail(n->token->line, "undefined variable");
         n->slot = binding->slot;
@@ -67,7 +67,6 @@ static void bind(Node *n, int local) {
     } else {
         if (n->form == WRITE) fail(line, "undefined reference");
         n->slot = allocate(line);
-        scope[n->slot] = depth;
         names[count++] = n;
         n->declaration = 1;
     }
@@ -78,6 +77,15 @@ void resolve(Node *root) {
     depth++;
     for (Node *n = root; n; n = n->next) {
         int line = n->token->line;
+        if (n->form == BREAK || n->form == CONTINUE) continue;
+        if (n->form == UPDATE || n->form == APPEND) {
+            Node *binding = lookup(n->token);
+            if (!binding) fail(line, "undefined variable");
+            n->slot = binding->slot;
+            expression(n->left);
+            if (n->right) expression(n->right);
+            continue;
+        }
         if (n->form == TRY) {
             resolve(n->body);
             int outer = count;
@@ -125,13 +133,13 @@ void resolve(Node *root) {
         }
         expression(n->left);
         if (n->form == THROW || n->form == PANIC) continue;
-        if (n->form == IF) {
+        if (n->form == IF || n->form == WHILE) {
             resolve(n->body);
             resolve(n->otherwise);
             continue;
         }
-        if (n->form == LOOP) {
-            expression(n->right);
+        if (n->form == LOOP || n->form == EACH) {
+            if (n->right) expression(n->right);
             int outer = count;
             depth++;
             bind(n, 1);
@@ -142,8 +150,6 @@ void resolve(Node *root) {
         } else {
             if (n->body) expression(n->body->left);
             bind(n, 0);
-            if (n->form == REF && scope[n->slot] < scope[n->left->slot])
-                fail(n->token->line, "reference escapes block");
             if (n->body) bind(n->body, 0);
         }
     }

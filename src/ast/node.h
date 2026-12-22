@@ -1,14 +1,14 @@
 #pragma once
 #include "lexer/token.h"
 
-typedef enum { LITERAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, INDEX, LENGTH, ASSIGN, PRINT, LOOP, REF, WRITE,
+typedef enum { LITERAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, MAP, UPDATE, APPEND, INDEX, LENGTH, ASSIGN, PRINT, LOOP, EACH, WHILE, BREAK, CONTINUE, ADDRESS_OF, REF, WRITE,
                FUNCTION, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
 typedef struct Node Node;
 struct Node {
     Form form;
     Token *token, *type;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
-    int entry, discard;
+    int entry, discard, through_ref, retain_ref;
     int immutable, declaration, slot, limit;
 };
 Node *parse(Token *tokens);

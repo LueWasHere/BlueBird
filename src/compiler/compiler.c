@@ -1,5 +1,3 @@
-#include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 #include "bytecode/code.h"
 #include "diagnostics/error.h"
@@ -28,7 +26,9 @@ static void expr(Node *n) {
         Instruction *call = emit(INVOKE, n);
         call->jump = n->function->entry;
         call->discard = n->discard;
-    } else if (n->form == READ) emit(LOAD, n);
+        if (!n->discard && !n->retain_ref) emit(READ_RESULT, n);
+    } else if (n->form == ADDRESS_OF) emit(ADDRESS, n);
+    else if (n->form == READ) emit(LOAD, n);
     else if (n->form == LITERAL) {
         Value *v = &emit(PUSH, n)->value;
         if (t->kind == STRING) *v = (Value){.type=STR, .string=t->text};
@@ -37,13 +37,13 @@ static void expr(Node *n) {
     } else if (n->form == CAST) {
         expr(n->left);
         emit(CONVERT, n)->constraint = type_name(t->text);
-    } else if (n->form == ARRAY) {
+    } else if (n->form == ARRAY || n->form == MAP) {
         int count = 0;
         for (Node *item = n->args; item; item = item->next) {
             expr(item);
             count++;
         }
-        emit(LIST_NEW, n)->other = count;
+        emit(n->form == ARRAY ? LIST_NEW : MAP_NEW, n)->other = count;
     } else {
         expr(n->left);
         if (n->form == AND || n->form == OR) {
@@ -72,12 +72,40 @@ static void store(Node *n) {
 }
 
 static Type result_type;
+static int handlers;
+typedef struct { int breaks, continues, handlers; } Loop;
+static Loop *loop;
+
+// Forward jumps temporarily link to the previous unresolved jump.
+static void patch(int head, int destination) {
+    while (head >= 0) {
+        int previous = code[head].jump;
+        code[head].jump = destination;
+        head = previous;
+    }
+}
 
 static void statements(Node *root) {
     for (Node *n = root; n; n = n->next) {
+        if (n->form == BREAK || n->form == CONTINUE) {
+            if (!loop) fail(n->token->line, "outside loop");
+            for (int j = loop->handlers; j < handlers; j++) emit(POP_HANDLER, n);
+            int *head = n->form == BREAK ? &loop->breaks : &loop->continues;
+            emit(JUMP, n)->jump = *head;
+            *head = pc - 1;
+            continue;
+        }
+        if (n->form == UPDATE || n->form == APPEND) {
+            expr(n->left);
+            if (n->right) expr(n->right);
+            emit(n->form == UPDATE ? SET_ITEM : EXTEND, n)->through_ref = n->through_ref;
+            continue;
+        }
         if (n->form == TRY) {
             Instruction *handler = emit(HANDLER, n->left);
+            handlers++;
             statements(n->body);
+            handlers--;
             emit(POP_HANDLER, n);
             Instruction *skip = emit(JUMP, n);
             handler->jump = pc;
@@ -138,27 +166,43 @@ static void statements(Node *root) {
             emit(OUTPUT, n)->other = count;
             continue;
         }
-        if (n->form != REF) expr(n->left);
-        if (n->form == LOOP) {
-            store(n);
-            expr(n->right);
-            Instruction *end = emit(STORE, n);
-            end->slot = n->limit;
-            end->declare = 1;
+        if (n->form == LOOP || n->form == EACH || n->form == WHILE) {
+            Loop *outer = loop;
+            Loop current = {-1, -1, handlers};
+            loop = &current;
             int begin = pc;
-            Instruction *test = emit(TEST, n);
-            test->other = n->limit;
-            statements(n->body);
-            emit(NEXT, n)->jump = begin;
-            test->jump = pc;
-        } else {
-            // Evaluate both expressions before changing either binding.
-            if (n->body) {
-                expr(n->body->left);
-                store(n->body);
+            Instruction *test;
+            expr(n->left);
+            if (n->form == WHILE) test = emit(BRANCH_FALSE, n);
+            else {
+                if (n->form == LOOP) {
+                    store(n);
+                    expr(n->right);
+                }
+                Instruction *end = emit(STORE, n);
+                end->slot = n->limit;
+                end->declare = 1;
+                begin = pc;
+                test = emit(n->form == LOOP ? TEST : ITERATE, n);
+                test->other = n->limit;
             }
-            store(n);
+            statements(n->body);
+            patch(current.continues, pc);
+            emit(n->form == LOOP ? NEXT : JUMP, n)->jump = begin;
+            test->jump = pc;
+            patch(current.breaks, pc);
+            loop = outer;
+            continue;
         }
+        // Only direct assignments can retain returned references.
+        if (n->form == ASSIGN && n->left->form == CALL) n->left->retain_ref = 1;
+        if (n->form != REF) expr(n->left);
+        if (n->body) {
+            if (n->body->left->form == CALL) n->body->left->retain_ref = 1;
+            expr(n->body->left);
+            store(n->body);
+        }
+        store(n);
     }
 }
 

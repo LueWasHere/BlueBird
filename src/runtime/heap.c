@@ -16,6 +16,7 @@ static Object *allocate(size_t count, size_t chars, int line) {
     objects = o;
     if (chars) {
         o->text = malloc(chars);
+        if (o->binding) mark_cell(o->binding);
         if (!o->text) fail(line, "out of memory");
     }
     bytes += size + chars;
@@ -39,6 +40,24 @@ Value list_new(const Value *items, size_t count, int line) {
     return (Value){.type=LIST, .object=o};
 }
 
+Object *promote(Cell *slot, int line) {
+    if (slot->owner) return slot->owner;
+    Object *o = allocate(0, 0, line);
+    o->binding = malloc(sizeof(Cell));
+    if (!o->binding) fail(line, "out of memory");
+    bytes += sizeof(Cell);
+    slot->owner = o;
+    *o->binding = *slot;
+    return o;
+}
+
+void mark_cell(Cell *cell) {
+    if (cell->owner && cell != cell->owner->binding)
+        mark((Value){.object=cell->owner});
+    else if (cell->ref) mark((Value){.object=cell->ref});
+    else mark(cell->value);
+}
+
 int collection_due(void) {
     return bytes >= threshold;
 }
@@ -56,6 +75,7 @@ size_t sweep(void) {
     while (pending) {
         Object *o = pending;
         pending = o->pending;
+        if (o->binding) mark_cell(o->binding);
         if (!o->text)
             for (size_t j = 0; j < o->length; j++) mark(o->items[j]);
     }
@@ -66,11 +86,13 @@ size_t sweep(void) {
         Object *o = *link;
         if (!o->marked) {
             *link = o->next;
+            free(o->binding);
             free(o->text);
             free(o);
             freed++;
         } else {
             o->marked = 0;
+            if (o->binding) bytes += sizeof(Cell);
             bytes += sizeof(Object) + (o->text ? o->length + 1 : o->length * sizeof(Value));
             link = &o->next;
         }
@@ -81,4 +103,46 @@ size_t sweep(void) {
 
 void heap_shutdown(void) {
     sweep();
+}
+
+// Dictionaries store alternating string keys and values in insertion order.
+static size_t position(Value v, Value key, int line) {
+    if (v.type == DICT) {
+        check(STR, key, line);
+        for (size_t j = 0; j < v.object->length; j += 2)
+            if (!strcmp(key.string, v.object->items[j].string)) return j + 1;
+        return v.object->length;
+    }
+    check(LIST, v, line);
+    check(INT, key, line);
+    if (key.number < 0 || (uint64_t)key.number >= v.object->length)
+        fail(line, "index out of range");
+    return (size_t)key.number;
+}
+
+Value collection_get(Value v, Value key, int line) {
+    size_t j = position(v, key, line);
+    if (j == v.object->length) fail(line, "missing dictionary key");
+    return v.object->items[j];
+}
+
+Value map_new(Value *values, size_t count, int line) {
+    Value map = list_new(values, count, line);
+    map.type = DICT;
+    for (size_t j = 0; j < count; j += 2)
+        if (position(map, values[j], line) != j + 1) fail(line, "duplicate key");
+    return map;
+}
+
+Value collection_set(Value v, Value key, Value item, int append, int line) {
+    if (append) check(LIST, v, line);
+    size_t j = append ? v.object->length : position(v, key, line);
+    size_t old = v.object->length;
+    size_t size = old + (append ? 1 : j == old ? 2 : 0);
+    Object *copy = allocate(size, 0, line);
+    copy->length = size;
+    memcpy(copy->items, v.object->items, old * sizeof(Value));
+    if (j == old && !append) copy->items[j++] = key;
+    copy->items[j] = item;
+    return (Value){.type=v.type, .object=copy};
 }

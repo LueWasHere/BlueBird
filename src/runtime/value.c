@@ -65,17 +65,17 @@ void check(Type type, Value v, int line) {
 }
 
 static void show(FILE *out, Value v, unsigned depth) {
-    if (v.type == LIST) {
+    if (v.type == LIST || v.type == DICT) {
         if (depth >= 128) {
             fputs("[...]", out);
             return;
         }
-        fputc('[', out);
+        fputc(v.type == LIST ? '[' : '{', out);
         for (size_t j = 0; j < v.object->length; j++) {
-            if (j) fputs(", ", out);
+            if (j) fputs(v.type == DICT && j % 2 ? ": " : ", ", out);
             show(out, v.object->items[j], depth + 1);
         }
-        fputc(']', out);
+        fputc(v.type == LIST ? ']' : '}', out);
         return;
     }
     if (v.type == STR) fputs(v.string, out);

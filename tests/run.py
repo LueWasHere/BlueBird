@@ -16,6 +16,10 @@ check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
 check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
 check("bluebird/examples/03_none_reinforcement.bb", "pong\n")
 check("bluebird/examples/04_scoping.bb", "inner 10\nouter 0\n")
+check("tests/integration/strings.bb", 'BlueBird: {x} = 8\none\ntwo it\'s a"b \\\n[4, 5]\n')
+check("tests/regression/escaping.bb", "11 8 10\nalive\n")
+check("tests/integration/collections.bb",
+      "[4, 5, 3] [1, 2]\nfirst 11\nsecond 20\n2\n2 4\n2 3\ndone\n")
 check("tests/integration/numbers.bb",
       "-128 32767 65535 18446744073709551615\n-9223372036854775808 42 3 false\n"
       "0.375 -200 18446744073709551615\n")
@@ -39,6 +43,17 @@ with TemporaryDirectory() as directory:
                     "for i in 0..9000 { step(i) }\nprint(step(4), step(0))")
     check(file, "5 1\n")
     for source, message in [
+        ('print(f"{1")', "unterminated"),
+        ('print(f"}")', "unmatched"),
+        ('print("bad\\q")', "unknown escape"),
+        ("fn f { imut x = 1; return ref x }\nr = f()\n@r = 2", "immutable"),
+        ("fn f { x: int8 = 1; return ref x }\nr = f()\n@r = 256", "out of range"),
+        ("break", "outside loop"),
+        ("continue", "outside loop"),
+        ("imut a = [1]; a[0] = 2", "immutable"),
+        ('print({"x": 1, "x": 2})', "duplicate key"),
+        ('print({}["x"])', "missing dictionary key"),
+        ('while true { try { break } catch err {} }\nthrow "after"', "uncaught throw"),
         ("print(int8(128))", "out of range"),
         ("print(Uint16(-1))", "out of range"),
         ("print(Uint64(0) - 1)", "overflow"),
@@ -77,7 +92,6 @@ with TemporaryDirectory() as directory:
         ('x: int32 = 1; x = "text"', "type mismatch"),
         ("imut x = 1; r = ref x; @r = 2", "immutable"),
         ("x = 1; r = ref x; x = ref r", "cycle"),
-        ("x = 0; for i in 0..1 { x = ref i }", "escapes"),
         ("for i in 0..1 { print(i) }\nprint(i)", "undefined"),
         ("for i in 0..1 { print(i)", "unexpected token"),
         ("for i in 0..1\n  print(i)\n}", "unexpected token"),

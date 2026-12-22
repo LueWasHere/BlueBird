@@ -19,7 +19,7 @@ bytecode loader.
 
 ## Memory and portability
 
-Bindings live in frame slots. The resolver rejects references from outer bindings to inner locals.
+Bindings start in frame slots. Taking a reference promotes the binding to a managed cell.
 Limits are 64 KiB per file, 8191 tokens, 127 bytes per token, 4096 nodes,
 128 block levels including the root, 256 slots including loop bounds and
 8192 instructions including STOP. The VM has 8192 operand entries and
@@ -42,14 +42,19 @@ address and catch slot. A throw pops the nearest handler and restores
 that state before binding its message. Returning normally discards any
 handlers belonging to the departing frame. Panic bypasses handlers.
 
-Strings and immutable lists use a nonmoving mark-and-sweep heap.
+Strings, lists, dictionaries and promoted bindings use a nonmoving mark-and-sweep heap.
 At instruction boundaries the VM checks an allocation threshold,
 initially 64 KiB and then twice the surviving bytes plus 64 KiB.
 It marks operand stack values and all binding slots in active frames,
 including the main frame. A work list traces list elements without C
 recursion. Sweep frees unreachable objects. Out-of-scope slots can keep
-values alive until overwritten or their frame exits. Escaping references
-still need heap-allocated binding cells.
+values alive until overwritten or their frame exits. A promoted slot points to a stable heap cell. Marking a cell traces
+its value or the next reference in its chain. Reusing a frame clears
+its slots without invalidating references held by callers.
+
+Collection writes allocate a replacement backing array, preserving
+value-copy semantics and stable iteration. This costs linear time per
+update. Dictionary lookup currently scans alternating keys and values.
 
 ## Portable bytecode
 

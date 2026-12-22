@@ -7,17 +7,18 @@
 #include "bytecode/code.h"
 #include "diagnostics/error.h"
 
-typedef struct Cell {
-    Value value;
-    Type type;
-    int immutable;
-    struct Cell *ref;
-} Cell;
+static Cell *binding(Cell *slot) {
+    return slot->owner ? slot->owner->binding : slot;
+}
 
 static Cell *target(Cell *cell, int line) {
-    for (int depth = 0; cell->ref; depth++) {
-        if (depth >= SLOTS) fail(line, "reference cycle");
-        cell = cell->ref;
+    Cell *slow = cell;
+    while (cell->ref) {
+        cell = cell->ref->binding;
+        if (!cell->ref) break;
+        cell = cell->ref->binding;
+        slow = slow->ref->binding;
+        if (slow == cell) fail(line, "reference cycle");
     }
     return cell;
 }
@@ -25,8 +26,9 @@ static Cell *target(Cell *cell, int line) {
 static void assign(Cell *cell, Value v, int line) {
     if (cell->immutable) fail(line, "immutable binding");
     v = constrain(cell->type, v, line);
-    cell->ref = NULL;
-    cell->value = v;
+    cell->ref = v.type == HANDLE ? v.object : NULL;
+    cell->value = cell->ref ? (Value){0} : v;
+    if (cell->ref) target(cell, line);
 }
 
 static int64_t integer(Value v, int line) {
@@ -63,7 +65,7 @@ static Value binary(Value a, Value b, int op, int line) {
     if (op == '+' && a.type == STR && b.type == STR)
         return string_new(a.string, b.string, line);
     if (op == EQ || op == NE || op == '<' || op == '>' || op == LE || op == GE) {
-        if (a.type == LIST) fail(line, "list comparison unsupported");
+        if (a.type == LIST || a.type == DICT) fail(line, "list comparison unsupported");
         return compare(a, b, op, line);
     }
     if (a.type == REAL && b.type == REAL) {
@@ -119,16 +121,17 @@ void run(const Instruction *code) {
         if (collection_due()) {
             for (int j = 0; j < sp; j++) mark(stack[j]);
             for (int f = 0; f <= depth; f++)
-                for (int j = 0; j < SLOTS; j++) mark(frames[f].slots[j].value);
+                for (int j = 0; j < SLOTS; j++) mark_cell(&frames[f].slots[j]);
             sweep();
         }
         const Instruction *i = &code[pc++];
         Cell *slots = frames[depth].slots;
-        if ((i->op == PUSH || i->op == LOAD || (i->op == LIST_NEW && !i->other)) && sp == MAX_VALUES)
+        if ((i->op == ADDRESS || i->op == PUSH || i->op == LOAD || ((i->op == LIST_NEW || i->op == MAP_NEW) && !i->other)) && sp == MAX_VALUES)
             fail(i->line, "operand stack overflow");
         Cell *c = &slots[i->slot];
         int line = i->line;
         if (i->declare) *c = (Cell){.type=i->constraint};
+        if (i->op != ITERATE) c = binding(c);
         switch (i->op) {
         case CONVERT:
             stack[sp-1] = convert(i->constraint, stack[sp-1], line);
@@ -145,12 +148,18 @@ void run(const Instruction *code) {
             if (!c->ref) fail(line, "expected reference");
             assign(target(c, line), stack[--sp], line);
             break;
-        case LINK:
-            if (c->type != ANY) fail(line, "typed references unsupported");
-            c->value = (Value){0};
-            c->ref = &slots[i->other];
-            c->immutable = i->immutable;
-            target(c, line);
+        case LINK: {
+            Object *box = promote(&slots[i->other], line);
+            assign(binding(c), (Value){.type=HANDLE, .object=box}, line);
+            binding(c)->immutable = i->immutable;
+            break;
+        }
+        case ADDRESS:
+            stack[sp++] = (Value){.type=HANDLE, .object=promote(c, line)};
+            break;
+        case READ_RESULT:
+            if (stack[sp-1].type == HANDLE)
+                stack[sp-1] = target(stack[sp-1].object->binding, line)->value;
             break;
         case BINARY_OP: {
             Value right = stack[--sp];
@@ -180,6 +189,31 @@ void run(const Instruction *code) {
         case REQUIRE_BOOL:
             check(BOOL, stack[sp-1], line);
             break;
+        case MAP_NEW:
+            sp -= i->other;
+            stack[sp] = map_new(stack + sp, i->other, line);
+            sp++;
+            break;
+        case SET_ITEM: case EXTEND: {
+            Value item = stack[--sp];
+            Value key = i->op == EXTEND ? (Value){0} : stack[--sp];
+            if (i->through_ref && !c->ref) fail(line, "expected reference");
+            Cell *destination = i->through_ref ? target(c, line) : c;
+            Value updated = collection_set(target(c, line)->value, key, item, i->op == EXTEND, line);
+            assign(destination, updated, line);
+            break;
+        }
+        case ITERATE: {
+            Cell *iterator = &slots[i->other];
+            Value v = iterator->value;
+            if (v.type != LIST && v.type != DICT) fail(line, "expected collection");
+            if (iterator->cursor == v.object->length) pc = i->jump;
+            else {
+                *c = (Cell){.value=v.object->items[iterator->cursor]};
+                iterator->cursor += v.type == DICT ? 2 : 1;
+            }
+            break;
+        }
         case LIST_NEW:
             sp -= i->other;
             stack[sp] = list_new(stack + sp, i->other, line);
@@ -187,17 +221,13 @@ void run(const Instruction *code) {
             break;
         case SIZE: {
             Value v = stack[sp-1];
-            if (v.type != STR && v.type != LIST) fail(line, "expected list or string");
-            stack[sp-1] = (Value){.type=INT, .number=(int64_t)v.object->length};
+            if (v.type != STR && v.type != LIST && v.type != DICT) fail(line, "expected list or string");
+            stack[sp-1] = (Value){.type=INT, .number=(int64_t)v.object->length / (v.type == DICT ? 2 : 1)};
             break;
         }
         case GET: {
-            int64_t index = integer(stack[--sp], line);
-            Value v = stack[sp-1];
-            check(LIST, v, line);
-            if (index < 0 || (uint64_t)index >= v.object->length)
-                fail(line, "index out of range");
-            stack[sp-1] = v.object->items[index];
+            Value key = stack[--sp];
+            stack[sp-1] = collection_get(stack[sp-1], key, line);
             break;
         }
         case HANDLER:

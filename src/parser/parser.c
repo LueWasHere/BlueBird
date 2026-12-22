@@ -50,6 +50,20 @@ static Node *arguments(int parameters) {
 
 static Node *atom(void) {
     Token *t = at;
+    if (take('{')) {
+        Node *map = node(MAP, t);
+        Node **tail = &map->args;
+        if (!take('}')) {
+            do {
+                *tail = expression();
+                expect(':');
+                (*tail)->next = expression();
+                tail = &(*tail)->next->next;
+            } while (take(','));
+            expect('}');
+        }
+        return map;
+    }
     if (take('[')) {
         Node *list = node(ARRAY, t);
         Node **tail = &list->args;
@@ -180,7 +194,10 @@ static Node *statement(void) {
     if (word("return")) {
         at++;
         Node *n = node(RETURN, start);
-        if (at->kind && at->kind != ';' && at->kind != '}' && at->line == start->line)
+        if (word("ref") && at->line == start->line) {
+            at++;
+            n->left = node(ADDRESS_OF, expect(NAME));
+        } else if (at->kind && at->kind != ';' && at->kind != '}' && at->line == start->line)
             n->left = expression();
         return n;
     }
@@ -207,14 +224,33 @@ static Node *statement(void) {
         n->args = arguments(0);
         return n;
     }
+    if (word("break") || word("continue")) {
+        Form form = word("break") ? BREAK : CONTINUE;
+        return node(form, at++);
+    }
+    if (word("while")) {
+        Node *n = node(WHILE, at++);
+        n->left = expression();
+        n->body = suite(start);
+        return n;
+    }
+    if (word("append")) {
+        at++;
+        expect('(');
+        Node *n = node(APPEND, expect(NAME));
+        expect(',');
+        n->left = expression();
+        expect(')');
+        return n;
+    }
     if (word("for")) {
         at++;
         Node *n = node(LOOP, expect(NAME));
         if (!word("in")) fail(at->line, "expected in");
         at++;
         n->left = expression();
-        expect(RANGE);
-        n->right = expression();
+        if (take(RANGE)) n->right = expression();
+        else n->form = EACH;
         n->body = suite(start);
         return n;
     }
@@ -229,6 +265,15 @@ static Node *statement(void) {
     if (declaration) at++;
     int write = !declaration && take('@');
     Node *n = node(write ? WRITE : ASSIGN, expect(NAME));
+    if (!declaration && take('[')) {
+        n->form = UPDATE;
+        n->through_ref = write;
+        n->left = expression();
+        expect(']');
+        expect('=');
+        n->right = expression();
+        return n;
+    }
     n->immutable = immutable;
     if (!write && take(':')) n->type = expect(NAME);
     n->declaration = declaration || n->type;
