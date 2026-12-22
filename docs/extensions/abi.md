@@ -81,6 +81,37 @@ after panic. Put an internal error boundary around VM operations entered
 from C. Never jump over extension frames with `longjmp`. Native crashes and
 undefined behavior are outside the language exception model.
 
+## Synchronous callbacks
+
+The last entry in the experimental ABI 0.1 table is
+
+```c
+BBStatus (*call)(BBContext *ctx, BBHandle function,
+                 const BBHandle *args, size_t count, BBHandle *out);
+```
+
+Check `bb_compatible` against the header used to build the provider.
+This checks the table size before the provider accesses the appended field.
+Call only from an active, VM-dispatched native function on the owner thread.
+The VM validates handles, arity, argument types and reference modes. Pass
+`NULL` for the argument array only when the count is zero. The array remains
+owned by the caller. Pass a reference handle directly to preserve its cell.
+
+- On `BB_OK`, a non-null output receives a rooted local handle. Pass a null
+  output for a procedure or to discard a result. Capturing a missing value
+  is a contract failure.
+- On `BB_THROW`, the original error and trace are pending on the native
+  context. Release resources and return the status. The VM checks the
+  provider's declared effect before unwinding into the caller's handlers.
+- On `BB_PANIC`, release resources and return the status. Another callback
+  cannot run. Returning success cannot clear the panic.
+
+Suspended handles remain rooted but are inaccessible to nested providers.
+A nested provider uses its own context. The VM counts native transitions
+toward its 4096-frame limit and additionally limits active native frames to
+64 because each transition consumes host stack. The runtime can bound its
+own nesting but cannot control stack use inside third-party C functions.
+
 ## Handles and types
 
 Use opaque context-owned handle tokens. Validate owner, lifetime and

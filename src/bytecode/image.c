@@ -46,6 +46,7 @@ void bb_print_trace(const BBImage *b) {
             External e = b->external[site.external_plus_one-1];
             fprintf(stderr, "  at %s.%s (native)\n", e.module->name, e.name);
         }
+        if (site.fn == ABSENT) continue; // native frame without a BlueBird body
         Function *fn = &b->fn[site.fn];
         fputs("  at ", stderr);
         if (fn->owner != ABSENT) {
@@ -84,7 +85,7 @@ static void describe_location(BBImage *b) {
 
 _Noreturn void reject(BBImage *b, const char *message) {
     if (b->native_trap) {
-        snprintf(b->error, b->capacity, "%s", message);
+        if (b->error != message) snprintf(b->error, b->capacity, "%s", message);
         longjmp(*b->native_trap, 1);
     }
     if (b->source) snprintf(b->error, b->capacity, "%s", message);

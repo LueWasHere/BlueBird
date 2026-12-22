@@ -10,7 +10,7 @@ static void location(BBImage *b, Id fn, Id pc) {
     b->offset = b->sections[6].pos + b->fn[fn].start + pc;
 }
 
-static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
+static Frame *push_args(BBImage *b, Frame *caller, Id fn, Id dest, const Scalar *args) {
     if (caller && caller->depth >= MAX_DEPTH) reject(b, "call stack overflow");
     Function *f = b->fn + fn;
     Block *mark = b->blocks;
@@ -26,7 +26,7 @@ static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
             b->source->function = fn;
             b->source->parameter = i+1;
         }
-        Scalar value = caller->slots[base+i];
+        Scalar value = args[i];
         if (f->slot[i].flags & 2) {
             Scalar ref = bb_target(value);
             if (ref.type != ALIAS || ref.readonly || ref.object->binding.type != f->slot[i].type)
@@ -36,6 +36,10 @@ static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
         if (b->source) b->source->declaration = false;
     }
     return frame;
+}
+
+static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
+    return push_args(b, caller, fn, dest, caller ? caller->slots+base : NULL);
 }
 
 static Frame *pop(BBImage *b, Frame *frame) {
@@ -75,24 +79,28 @@ static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
     reject(b, msg);
 }
 
-static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
+static Scalar save_trace(BBImage *b, Scalar error) {
+    if (!error.object || !error.object->trace_depth) {
+        size_t bytes = b->trace_depth * sizeof(TraceSite);
+        HeapObject *saved = bb_object(b, 1, bytes);
+        saved->items[0] = error;
+        saved->trace_depth = b->trace_depth;
+        memcpy(saved->items+1, b->trace, bytes);
+        error.object = saved;
+    }
+    return error;
+}
+
+// A callback must hand the error back to C before any suspended handler runs.
+static Frame *propagate(BBImage *b, Frame *frame, Scalar error, Frame *stop, Scalar *out) {
     Id origin = frame->fn, pc = frame->site;
-    while (frame) {
+    while (frame != stop) {
         for (Id i = 0; i < b->handlers; i++) {
             Handler *h = b->handler + i;
             if (h->fn != frame->fn || frame->site < h->start || frame->site >= h->end)
                 continue;
             if (h->type != 18 && h->type != error.type) continue;
-            // A caught error can outlive the current call chain. Keep its
-            // original message rooted and snapshot the sites only once.
-            if (!error.object || !error.object->trace_depth) {
-                size_t bytes = b->trace_depth * sizeof(TraceSite);
-                HeapObject *saved = bb_object(b, 1, bytes);
-                saved->items[0] = error;
-                saved->trace_depth = b->trace_depth;
-                memcpy(saved->items+1, b->trace, bytes);
-                error.object = saved;
-            }
+            error = save_trace(b, error);
             // Each handler entry introduces a new binding. A previous
             // caught error may still be reachable through an escaped cell.
             frame->slots[h->dest] = error;
@@ -105,10 +113,16 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
         if (effect && effect != 18 && effect != error.type) reject(b, "undeclared error type");
         frame = pop(b, frame);
     }
+    if (out) {
+        *out = save_trace(b, error);
+        return NULL;
+    }
     if (error.object && error.object->trace_depth) {
         b->trace_depth = error.object->trace_depth;
         memcpy(b->trace, error.object->items+1, b->trace_depth * sizeof(TraceSite));
-        TraceSite site = b->trace[b->trace_depth-1];
+        Id source_depth = b->trace_depth;
+        while (source_depth > 1 && b->trace[source_depth-1].fn == ABSENT) source_depth--;
+        TraceSite site = b->trace[source_depth-1];
         origin = site.fn;
         pc = site.pc;
     }
@@ -171,13 +185,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
     return frame;
 }
 
-static void run_frames(BBImage *b) {
-    const char *trace = getenv("BLUEBIRD_GC_STATS");
-    b->trace_gc = trace && !strcmp(trace, "1");
-    b->threshold = 65536;
-    b->stress = getenv("BBVM_GC_STRESS") != NULL;
-    Scalar *globals = allocate(b, b->globals, sizeof(Scalar));
-    Frame *frame = push(b, NULL, b->entry, ABSENT, 0);
+static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *stop, Scalar *out) {
     while (frame) {
         if (b->stress || b->live >= b->threshold) bb_collect(b, frame, globals);
         Function *f = &b->fn[frame->fn];
@@ -232,6 +240,10 @@ static void run_frames(BBImage *b) {
             if (op == 1 && dest != ABSENT)
                 reject(b, "missing return value");
             frame = pop(b, frame);
+            if (out && frame == stop) {
+                *out = x;
+                return BB_OK;
+            }
             if (frame) assign(b, frame, dest, x);
             break;
         }
@@ -256,18 +268,21 @@ static void run_frames(BBImage *b) {
             if (op == 0xb2 || (x.type == CALLABLE && x.length >= b->functions)) {
                 Id id = op == 0xb2 ? fields[1] : x.length-b->functions;
                 External e = b->external[id];
-                b->trace[frame->depth-1].external_plus_one = id+1;
                 if (frame->depth >= MAX_DEPTH) reject(b, "call stack overflow");
+                b->trace[b->trace_depth++] = (TraceSite){ABSENT, 0, id+1};
                 if (d != ABSENT && e.signature->result == NONE) reject(b, "capture of none");
                 Scalar result;
                 BBStatus status = bb_native_call(b, e.module->name, e.name,
                     frame->slots+fields[2], count, &result, frame, globals);
                 if (status == BB_PANIC) {
+                    // A nested call already recorded its diagnostic. Keep the
+                    // full native chain in the trace, not in a fixed-size buffer.
+                    if (b->native_trap) reject(b, bb_native_error(b));
                     char msg[512];
                     snprintf(msg, sizeof msg, "%s.%s: %.240s", e.module->name, e.name, bb_native_error(b));
                     reject(b, msg);
                 }
-                if (status == BB_THROW) frame = propagate(b, frame, result);
+                if (status == BB_THROW) frame = propagate(b, frame, result, stop, out);
                 else assign(b, frame, d, result);
                 break;
             }
@@ -355,7 +370,7 @@ static void run_frames(BBImage *b) {
             if (x.type == STRING) x.type = 18;
             if (!is_error(b, x.type)) reject(b, "expected error or message");
             if (op == 0x92) report(b, "panic", x);
-            frame = propagate(b, frame, x);
+            frame = propagate(b, frame, x, stop, out);
             break;
         case 0xc1: case 0xc2: case 0xc3:
             assign(b, frame, d, bb_file_op(b, op, x, y));
@@ -370,6 +385,38 @@ static void run_frames(BBImage *b) {
         default: assign(b, frame, d, bb_operation(b, op, x, y)); break;
         }
     }
+    return out ? BB_THROW : BB_OK;
+}
+
+BBStatus bb_callback(BBImage *b, Frame *caller, Scalar *globals, Id target,
+                     const Scalar *args, Id count, bool capture, Scalar *out) {
+    if (b->trace_depth >= MAX_DEPTH) reject(b, "call stack overflow");
+    if (target < b->functions) {
+        Function *fn = b->fn+target;
+        if (count != fn->arity) reject(b, "wrong argument count");
+        if (capture && fn->result == NONE) reject(b, "capture of none");
+        Frame *child = push_args(b, caller, target, ABSENT, args);
+        child->depth = b->trace_depth + 1;
+        return run_frames(b, child, globals, caller, out);
+    }
+    Id id = target-b->functions;
+    if (id >= b->externals) reject(b, "invalid native target");
+    External e = b->external[id];
+    if (capture && e.signature->result == NONE) reject(b, "capture of none");
+    b->trace[b->trace_depth++] = (TraceSite){ABSENT, 0, id+1};
+    BBStatus status = bb_native_call(b, e.module->name, e.name, args, count, out, caller, globals);
+    if (status == BB_THROW) *out = save_trace(b, *out);
+    return status;
+}
+
+static void run_entry(BBImage *b) {
+    const char *trace = getenv("BLUEBIRD_GC_STATS");
+    b->trace_gc = trace && !strcmp(trace, "1");
+    b->threshold = 65536;
+    b->stress = getenv("BBVM_GC_STRESS") != NULL;
+    Scalar *globals = allocate(b, b->globals, sizeof(Scalar));
+    Frame *frame = push(b, NULL, b->entry, ABSENT, 0);
+    run_frames(b, frame, globals, NULL, NULL);
 }
 
 bool bb_execute(BBImage *b, char *error, size_t capacity) {
@@ -381,7 +428,7 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     if (setjmp(b->failure)) success = false;
     else {
         bb_link_native(b);
-        run_frames(b);
+        run_entry(b);
         b->trace_depth = 0;
         success = true;
     }
