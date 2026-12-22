@@ -140,12 +140,56 @@ See the [build and test instructions](docs/architecture/) and [current language 
 ---
 
 ## 🐦 Roadmap
-#### ☑ Syntax and language design
-#### ☐ Core compiler and lexer
-#### ☐ Bytecode interpreter
-#### ☐ Standard library
-#### ☐ Package manager (bbpkg)
-#### ☐ IDE syntax highlighting + LSP
+
+BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
+emits instructions in memory and the VM executes them in the same process.
+The next goal is to make that path reliable and give the VM a portable
+bytecode format. The standard library is still ahead.
+
+Checked items describe behavior covered by the [test suite](tests/).
+See the [language notes](docs/language/) for current syntax and the
+[architecture notes](docs/architecture/) for implementation limits.
+
+### 1. Language and compiler — in progress
+
+- [x] Parse brace and indentation blocks, optional semicolons, expressions and interpolated strings.
+- [x] Resolve local bindings and compile functions, loops, classes and exception handlers.
+- [ ] Decide constructor syntax and document how constructors differ from ordinary methods.
+- [ ] Reconcile the syntax sketches in examples 09, 10 and 99 with the grammar. Split deliberate errors into negative tests.
+- [ ] Align the Build & Run section with the C17 Makefile and verify the instructions from a fresh checkout.
+- [ ] Run both README Fibonacci examples in CI. Cover the typed loop header and verify results at 0, 1, 92 and 93, plus the expected error at 94.
+- [ ] Include the file, line, column and offending source in compiler diagnostics. Test malformed and incomplete programs.
+
+### 2. C runtime and interpreter — in progress
+
+- [x] Execute recursive calls, checked arithmetic, control flow and typed exception handlers.
+- [x] Support object construction, inheritance, visibility, value copies and explicit references.
+- [x] Trace live values through frames, collections and escaped bindings with a nonmoving mark-and-sweep collector.
+- [ ] Replace program-wide slot numbering with per-function layouts. Run a program with more than 256 bindings across functions.
+- [ ] Remove the 64 KiB source and 8,192-instruction ceilings. Test large inputs and report resource exhaustion cleanly.
+- [ ] Stress collection during nested calls, exception unwinding and repeated allocation. Verify memory use stabilizes after unreachable objects are collected.
+
+### 3. Portable bytecode and C VM — planned
+
+- [ ] Specify versioned opcodes, operand widths, byte order, constants and function and class metadata.
+- [ ] Emit bytecode without host pointers. Load and execute it in a fresh process without the source file.
+- [ ] Reject truncated files, invalid operands, bad jump targets and inconsistent stack depths before execution.
+- [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
+- [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.
+
+### 4. Modules, libraries and tooling — planned
+
+- [ ] Define imports, exports and name resolution. Compile a multi-file program and diagnose missing or cyclic imports.
+- [ ] Ship tested string, math and file I/O modules under `bluebird/std/`.
+- [ ] Define a versioned C extension interface. Run the same callers against BlueBird and C implementations, including callbacks that trigger collection.
+- [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
+
+### 5. Native execution and self-hosting — long term
+
+- [ ] Run the VM conformance suite against a native backend using the same compiler front end.
+- [ ] Port the compiler to BlueBird in stages, starting with token-for-token lexer comparisons.
+- [ ] Bootstrap the compiler from a documented seed, rebuild it with itself and compare outputs.
+- [ ] Move the runtime and VM to BlueBird while preserving the C extension interface.
 
 ---
 
