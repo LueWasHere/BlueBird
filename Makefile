@@ -2,7 +2,7 @@ CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
-engine := build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+engine := build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 runner := build/cli/bbvm.o build/cli/image.o $(engine)
 .PHONY: all test clean sanitize
 all: build/bluebird build/bbvm

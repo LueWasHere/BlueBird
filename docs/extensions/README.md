@@ -1,8 +1,8 @@
 # C extensions · Phase 4.3 design
 
-This is a specification for implementation. Current releases still implement
-[BBVM 0.1](../bytecode/) and [source imports](../language/#local-modules).
-There is no native loader in those releases.
+The [static runtime](runtime.md) exercises the C interface against the VM.
+The rest of this design describes the path to loading native modules from
+BlueBird programs. Neither CLI loads shared libraries yet.
 
 **Each function in a module has exactly one implementation.** The author
 chooses C or BlueBird per function. A module can mix them. The platform
