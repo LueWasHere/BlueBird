@@ -12,3 +12,5 @@ size_t bb_native_retained(BBImage *);
 void bb_native_shutdown(BBImage *);
 void bb_native_mark(BBImage *, HeapObject **, void (*)(HeapObject **, Scalar));
 void bb_link_native(BBImage *);
+BBStatus bb_callback(BBImage *, Frame *, Scalar *globals, Id target,
+                     const Scalar *, Id count, bool capture, Scalar *out);

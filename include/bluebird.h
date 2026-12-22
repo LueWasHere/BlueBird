@@ -79,6 +79,9 @@ struct BBApi {
     BBStatus (*finish)(BBContext *);
     BBStatus (*raise)(BBContext *, const char *, const char *, size_t);
     BBStatus (*panic)(BBContext *, const char *, size_t);
+    /* NULL result discards a value or accepts a procedure. Return a non-OK
+       status after cleanup. A thrown error stays rooted in this context. */
+    BBStatus (*call)(BBContext *, BBHandle, const BBHandle *, size_t, BBHandle *);
 };
 
 static inline int bb_compatible(const BBApi *api) {

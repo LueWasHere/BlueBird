@@ -5,6 +5,8 @@
 #include <string.h>
 
 struct BBContext {
+    BBContext *parent;
+    unsigned depth;
     BBImage *image;
     BBModule *module;
     NativeFunction *fn;
@@ -232,10 +234,10 @@ static BBStatus release(BBContext *c, BBPersistent h) {
 void bb_native_mark(BBImage *b, HeapObject **gray, void (*mark)(HeapObject **, Scalar)) {
     NativeRuntime *r = b->native;
     for (Root *p = r->retained; p; p = p->next) mark(gray, p->value);
-    BBContext *c = r->active;
-    if (!c) return;
-    for (Root *p = c->locals; p; p = p->next) mark(gray, p->value);
-    mark(gray, c->returned);
+    for (BBContext *c = r->active; c; c = c->parent) {
+        for (Root *p = c->locals; p; p = p->next) mark(gray, p->value);
+        mark(gray, c->returned);
+    }
 }
 
 static BBStatus collect(BBContext *c) {
@@ -281,13 +283,58 @@ static BBStatus panic_error(BBContext *c, const char *message, size_t n) {
     return fail(c, "native panic");
 }
 
+// VM faults stop here. The extension that initiated this callback still
+// owns its C resources and must receive control back to release them.
+static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handles,
+                         size_t count, BBHandle *out) {
+    if (!c || c != active) return BB_PANIC;
+    if (c->completed || c->status != BB_OK) return fail(c, "native call already completed");
+    if (!c->frame || count > MAX_SLOTS || (count && !handles))
+        return fail(c, "invalid callback arguments");
+    BBImage *b = c->image;
+    Block *mark = b->blocks;
+    Id depth = b->trace_depth, current = b->current;
+    size_t offset = b->offset;
+    if (setjmp(c->trap)) {
+        active = c;
+        release_until(b, mark);
+        return fail(c, "callback failed");
+    }
+    Scalar target = value(c, function);
+    if (target.type != CALLABLE) fault(c, "expected callable");
+    Scalar *args = allocate(b, count, sizeof *args);
+    for (size_t i = 0; i < count; i++) args[i] = lookup(c, handles[i]);
+
+    // TLS gates API access. The suspended context remains on the GC chain.
+    active = NULL;
+    Scalar result = {0};
+    BBStatus status = bb_callback(b, c->frame, c->globals, target.length,
+                                  args, (Id)count, out != NULL, &result);
+    active = c;
+    release_until(b, mark);
+    if (status == BB_PANIC) return fail(c, "callback failed");
+    b->trace_depth = depth;
+    b->current = current;
+    b->offset = offset;
+    if (status == BB_THROW) {
+        if (c->fn->effect != 18 && c->fn->effect != result.type)
+            return fail(c, "undeclared callback error");
+        c->returned = result;
+        c->completed = true;
+        c->status = BB_THROW;
+        return BB_THROW;
+    }
+    if (out && !result.type) return fail(c, "missing callback return value");
+    return out ? local(c, result, out) : BB_OK;
+}
+
 const BBApi *bb_native_api(void) {
     static const BBApi api = {
         BB_ABI_MAJOR, BB_ABI_MINOR, sizeof(BBApi), 0,
         native_define, state, arg, integer, unsigned_integer, floating, boolean,
         string, as_i64, as_u64, as_f64, as_bool, view, list, dictionary,
         length, get, put, append, read_ref, write_ref, retain, borrow, release,
-        collect, result, finish, raise_error, panic_error
+        collect, result, finish, raise_error, panic_error, callback
     };
     return &api;
 }
@@ -323,7 +370,10 @@ BBStatus bb_native_call(BBImage *b, const char *module, const char *name,
     NativeFunction *fn = m->functions + i;
     if (count != fn->count) return native_fail(r, "wrong argument count");
 
-    BBContext c = {.image=b, .module=m, .fn=fn, .frame=frame, .globals=globals};
+    // Each native transition consumes host stack, unlike ordinary VM calls.
+    unsigned depth = r->active ? r->active->depth + 1 : 1;
+    if (depth > 64) return native_fail(r, "native callback depth exceeded");
+    BBContext c = {.parent=r->active, .depth=depth, .image=b, .module=m, .fn=fn, .frame=frame, .globals=globals};
     if (count) {
         c.args = calloc(count, sizeof *c.args);
         if (!c.args) return native_fail(r, "native argument allocation failed");
@@ -332,12 +382,14 @@ BBStatus bb_native_call(BBImage *b, const char *module, const char *name,
     size_t capacity = b->capacity;
     b->error = r->error;
     b->capacity = sizeof r->error;
+    jmp_buf *previous = b->native_trap;
     active = r->active = &c;
     b->native_trap = &c.trap;
     BBStatus status = prepare(&c, args);
     if (status == BB_OK) status = fn->function(&c);
-    b->native_trap = NULL;
-    active = r->active = NULL;
+    b->native_trap = previous;
+    r->active = c.parent;
+    active = NULL;
     b->error = error;
     b->capacity = capacity;
     if (c.status == BB_PANIC) status = BB_PANIC;

@@ -101,5 +101,53 @@ make all build/linkage-test build/sample.so build/missing.so
 python3 tests/bytecode/dynamic.py
 ```
 
-The tests use temporary directories and exercise both launchers. Calling
-back into BlueBird from C remains a separate stage.
+The tests use temporary directories and exercise both launchers.
+
+## Calling BlueBird from C
+
+A provider receives a callable through an ordinary parameter. For example,
+this interface lets C apply a BlueBird function to one integer.
+
+```bluebird
+pub fn apply(operation: callable, x: int32) -> int32
+```
+
+The provider stores the checked API table during initialization. Its
+implementation can pass argument handles straight back to the VM.
+
+```c
+static const BBApi *api;
+
+static BBStatus apply(BBContext *ctx) {
+    BBHandle operation, x, result;
+    if (api->arg(ctx, 0, &operation) || api->arg(ctx, 1, &x))
+        return BB_PANIC;
+    BBStatus status = api->call(ctx, operation, &x, 1, &result);
+    if (status != BB_OK) return status;
+    return api->result(ctx, result);
+}
+```
+
+The same source can call this provider or a matching BlueBird implementation.
+
+```bluebird
+from sample import apply
+
+fn twice(x: int32) -> int32
+    return x + x
+
+print(apply(twice, 21))
+```
+
+The [callback fixture](../../tests/extensions/callbacks.c) also retains
+a callable and a reference across invocations, then calls the function
+twice after the original BlueBird frame has returned. Run the
+[callback tests](../../tests/bytecode/callbacks.py) with forced collection.
+
+```sh
+make all build/sample.so build/callbacks.so
+python3 tests/bytecode/callbacks.py
+```
+
+See the [callback contract](abi.md#synchronous-callbacks) for cleanup,
+argument ownership, return values and nesting limits.
