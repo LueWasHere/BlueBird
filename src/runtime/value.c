@@ -11,9 +11,9 @@ Type type_name(const char *name) {
         [I8]="int8", [I16]="int16", [I32]="int32", [U8]="Uint8",
         [U16]="Uint16", [U32]="Uint32", [U64]="Uint64", [REAL]="float64",
         [F32]="float32", [UF32]="Ufloat32", [UF64]="Ufloat64",
-        [CHAR]="char", [DICT]="dict"
+        [CHAR]="char", [DICT]="dict", [CALLABLE]="callable"
     };
-    for (int i = INT; i <= DICT; i++)
+    for (int i = INT; i <= CALLABLE; i++)
         if (!strcmp(names[i], name)) return (Type)i;
     return ANY;
 }

@@ -3,7 +3,7 @@
 
 typedef enum { LITERAL, CONDITIONAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, MAP, UPDATE, APPEND, INDEX, LENGTH, ASSIGN, PRINT, LOOP, EACH, WHILE, BREAK, CONTINUE, ADDRESS_OF, REF, WRITE,
                CLASS, THIS, CLASS_NAME, MEMBER, METHOD, FIELD_SET, SUPER, SUPER_INIT, CONSTRUCT, MAKE_ERROR, CATCH,
-               FILE_READ, FILE_WRITE, FILE_APPEND, FUNCTION, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
+               FILE_READ, FILE_WRITE, FILE_APPEND, FUNCTION, FUNCTION_VALUE, INDIRECT, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
 typedef struct Node Node;
 struct Node {
     Form form;
@@ -20,3 +20,4 @@ struct Node {
 };
 Node *parse(Token *tokens);
 int resolve(Node *root);
+int uses_function_values(void);

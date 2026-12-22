@@ -12,13 +12,20 @@ static Node **names;
 static int depth;
 static int count, next_slot, base;
 static Node **functions, *current;
-static int function_count;
+static int function_count, has_values;
+
+int uses_function_values(void) { return has_values; }
 
 static Node *find_function(Token *t) {
     for (int i = 0; i < function_count; i++)
         if (functions[i]->token->module == t->module &&
             !strcmp(functions[i]->token->text, t->text)) return functions[i];
     return imported_function(t);
+}
+
+static Node *resolve_callable(Token *name) {
+    Node *fn = find_function(name);
+    return fn ? fn : default_function(name);
 }
 
 static int allocate(int offset) {
@@ -33,7 +40,7 @@ static Node *lookup(Token *t) {
 }
 
 static Node *global_binding(Node *n) {
-    if (!current) return NULL;
+    if (!current || current->token->module) return NULL;
     for (int i = base-1; i >= 0; i--) {
         if (strcmp(names[i]->token->text, n->token->text)) continue;
         n->global = 1;
@@ -62,7 +69,8 @@ static void resolve_expression(Node *n) {
         n->form = THIS;
         return;
     }
-    if (n->form == METHOD || n->form == MEMBER) {
+    if (n->form == INDIRECT) has_values = 1;
+    if (n->form == METHOD || n->form == MEMBER || n->form == INDIRECT) {
         expression(n->left);
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
         return;
@@ -94,12 +102,21 @@ static void resolve_expression(Node *n) {
         expression(n->left);
         return;
     }
-    if (n->form == CALL && (find_class(name) || lookup(n->token))) {
-        n->form = CONSTRUCT;
-        if (lookup(n->token)) n->slot = lookup(n->token)->slot;
-        else n->klass = find_class(name);
-        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
-        return;
+    if (n->form == CALL) {
+        Node *binding = lookup(n->token);
+        if (!binding) binding = global_binding(n);
+        if (binding || (!n->token->module && find_class(name))) {
+            if (binding) {
+                n->form = INDIRECT;
+                n->binding = binding;
+                n->slot = binding->slot;
+            } else {
+                n->form = CONSTRUCT;
+                n->klass = find_class(name);
+            }
+            for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+            return;
+        }
     }
 
     if (n->form == CALL) {
@@ -125,7 +142,7 @@ static void resolve_expression(Node *n) {
             expression(n->left);
             return;
         }
-        n->function = find_function(n->token);
+        n->function = resolve_callable(n->token);
         if (!n->function) fail(n->token->offset, "undefined function '%s'", n->token->text);
         Node *param = n->function->args;
         for (Node *arg = n->args; arg; arg = arg->next) {
@@ -140,9 +157,14 @@ static void resolve_expression(Node *n) {
         Node *binding = lookup(n->token);
         if (!binding && n->form == READ) binding = global_binding(n);
         n->binding = binding;
-        if (!binding && n->form == READ && find_class(name)) {
+        if (!binding && n->form == READ && !n->token->module && find_class(name)) {
             n->form = CLASS_NAME;
             n->klass = find_class(name);
+            return;
+        }
+        if (!binding && n->form == READ && (n->function = resolve_callable(n->token))) {
+            has_values = 1;
+            n->form = FUNCTION_VALUE;
             return;
         }
         if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
@@ -272,7 +294,7 @@ int resolve(Node *root) {
             if (current || depth != 1 || n->constructor)
                 fail(offset, "invalid function declaration");
             functions = reserve(&declarations, (size_t)function_count + 1, sizeof *functions, offset);
-            if (find_function(n->token) || find_class(name)) fail(offset, "duplicate function");
+            if (find_function(n->token) || (!n->token->module && find_class(name))) fail(offset, "duplicate function");
             functions[function_count++] = n;
             resolve_function(n);
             select_module(0);
@@ -288,7 +310,7 @@ int resolve(Node *root) {
             if (n->left) expression(n->left);
             continue;
         }
-        if (n->form == CALL || n->form == METHOD) {
+        if (n->form == CALL || n->form == INDIRECT || n->form == METHOD) {
             expression(n);
             continue;
         }
