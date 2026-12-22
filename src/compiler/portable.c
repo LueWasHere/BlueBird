@@ -179,11 +179,17 @@ static Id arguments(Node *args, Id *count) {
 
 static void window(Id base, Id count) { arg(base); number(&code, count, 2); }
 
-/* Borrow each field along a method receiver path. GET still copies values
-   for ordinary expressions. These slots stay live while arguments execute. */
+/* Hold the selected instance across argument and assignment evaluation.
+   MOV would clone it. Keeping only its slot would follow later rebinding. */
 static Id receiver(Node *n) {
     if (n->form == THIS) return fn.receiver;
-    if (n->form == READ && !n->global) return slot(n);
+    if (n->form == READ && !n->global) {
+        Id held = temps(1);
+        reset(held);
+        line(n->token);
+        op(0x67, 0); arg(held); arg(slot(n));
+        return held;
+    }
     if (n->form == MEMBER) {
         Id parent = receiver(n->left);
         Id child = temps(1);
@@ -356,7 +362,6 @@ static void repeat(Node *n) {
     if (n->form == WHILE) cond = evaluate(n->left);
     else {
         declare(n);
-        reset(slot(n));
         if (n->form == LOOP) {
             index = evaluate(n->left);
             limit = evaluate(n->right);
@@ -375,6 +380,8 @@ static void repeat(Node *n) {
     }
     Id end = jump(0x42, cond);
     line(n->token);
+    // Detach a promoted iterator cell on each successful iteration.
+    if (n->form != WHILE) reset(slot(n));
     if (n->form == LOOP) move(slot(n), index, 0);
     if (n->form == EACH) {
         op(0x72, 0); arg(slot(n)); arg(slot(n)+1); arg(index);
@@ -407,21 +414,24 @@ static void guarded(Node *n, Loop *loop) {
     resolve_jumps(exits);
 }
 
-/* GET yields an independent copy. For a nested assignment, write each
-   modified child back to its parent, from the leaf to the root. */
-static void set_member(Node *base, Id object, Node *assignment) {
-    if (base == assignment->left) {
-        Id value = evaluate(assignment->right);
-        line(assignment->token);
-        op(0x63, 0); arg(object); arg(text(assignment->token->text)); arg(value);
+static void update_collection(Node *n) {
+    Id first = evaluate(n->left);
+    Id second = n->right ? evaluate(n->right) : 0;
+    Id dest = slot(n);
+    line(n->token);
+    if (n->through_ref) {
+        op(n->right ? 0x78 : 0x79, 0); arg(dest); arg(first);
+        if (n->right) arg(second);
         return;
     }
-    Node *member = assignment->left;
-    while (member->left != base) member = member->left;
-    Id child = temps(1), key = text(member->token->text);
-    op(0x62, 0); arg(child); arg(object); arg(key);
-    set_member(member, child, assignment);
-    op(0x63, 0); arg(object); arg(key); arg(child);
+
+    // Legacy PUT and APPEND follow aliases. Update a value temporary and
+    // replace the named binding only after the collection operation succeeds.
+    Id copy = temps(1);
+    move(copy, dest, 0);
+    op(n->right ? 0x73 : 0x74, 0); arg(copy); arg(first);
+    if (n->right) arg(second);
+    move(dest, copy, 0);
 }
 
 static void statements(Node *root, Loop *outer) {
@@ -471,17 +481,14 @@ static void statements(Node *root, Loop *outer) {
         case METHOD: case CONSTRUCT: case CALL: case SUPER_INIT:
             evaluate(n);
             break;
-        case FIELD_SET: {
-            Node *base = n->left;
-            while (base->form == MEMBER) base = base->left;
-            set_member(base, receiver(base), n);
+        case FIELD_SET:
+            x = receiver(n->left);
+            y = evaluate(n->right);
+            line(n->token);
+            op(0x63, 0); arg(x); arg(text(n->token->text)); arg(y);
             break;
-        }
         case UPDATE: case APPEND:
-            x = evaluate(n->left);
-            y = n->right ? evaluate(n->right) : 0;
-            op(n->right ? 0x73 : 0x74, 0); arg(slot(n)); arg(x);
-            if (n->right) arg(y);
+            update_collection(n);
             break;
         case WRITE:
             x = evaluate(n->left);

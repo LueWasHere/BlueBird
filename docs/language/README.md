@@ -77,7 +77,19 @@ with `f` to interpolate expressions. Double braces print literal braces.
 Lists can mix types. Index from zero. Dictionaries use unique string keys.
 `len` counts string bytes, list elements or dictionary entries. Update a
 single index or key on a mutable binding. Updating a copy leaves the original
-unchanged. Use `@alias[index] = value` for a write through a reference.
+unchanged. An ordinary indexed assignment or `append(r, value)` replaces
+the named binding with the updated collection. If `r` is an alias, this
+detaches it and leaves its old target unchanged. Use `@r[index] = value`
+or `append(@r, value)` to update the target. Both explicit forms require
+a reference and respect immutability along the entire reference chain.
+
+```bluebird
+items = [1]
+r = ref items
+append(@r, 2)
+r[0] = 9
+print(items, r)  # [1, 2] [9, 2]
+```
 
 ```bluebird
 items = [1, 2]
@@ -93,6 +105,8 @@ for key in counts
 Collection loops visit a snapshot of the list or dictionary keys in
 insertion order. A while loop checks a boolean condition before each
 iteration. Use break and continue to exit or advance the innermost loop.
+Each range, list or dictionary iteration creates a fresh iterator binding.
+A reference to the first iteration keeps that binding when the loop advances.
 
 ## References across scopes
 
@@ -141,6 +155,9 @@ catch other
     print(other.type)
 ```
 
+Each entry into a catch clause creates a fresh binding. An escaped reference
+keeps the original error and trace even when the same handler runs again.
+
 Handlers are tested in order. A typed catch matches the exact name.
 An untyped catch or `catch err: Error` matches any error. An unmatched
 throw propagates to the next enclosing handler, including across calls.
@@ -183,6 +200,12 @@ be called on either the class or an instance. A call on a class alias
 works the same way. Ordinary assignment copies an instance, including
 its base state. Use `r = ref c` to share the binding. A method that
 writes to an immutable receiver fails at the write.
+
+A method selects its receiver before evaluating arguments. Reassigning
+the variable in an argument cannot redirect the call. Nested field
+assignments select the containing instance before evaluating the right
+side, then update only the named field. Other changes made during
+evaluation remain visible, including those made before a throw.
 
 ### Inheritance
 

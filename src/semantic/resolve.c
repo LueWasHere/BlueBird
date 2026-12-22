@@ -216,6 +216,7 @@ int resolve(Node *root) {
         if (n->form == UPDATE || n->form == APPEND) {
             Node *binding = lookup(n->token);
             if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
+            if (!n->through_ref && binding->immutable) fail(offset, "immutable binding");
             n->binding = binding;
             n->slot = binding->slot;
             expression(n->left);

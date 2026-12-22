@@ -191,6 +191,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 64 | BASE | classID args | construct direct base of current receiver |
 | 65 | SUPER | D? classID member args | invoke on initialized direct base |
 | 66 | BORROW_FIELD | D L member | retain a nested method receiver |
+| 67 | BORROW_RECEIVER | D L | retain the selected instance or class before evaluating arguments |
 | 70 | LIST | D args | build list in order |
 | 71 | DICT | D args | alternating keys and values, even count |
 | 72 | INDEX | D S S | read collection at index or key |
@@ -199,6 +200,8 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 75 | LEN | D S | length as int64 |
 | 76 | KEYS | D S | list of keys in insertion order |
 | 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys |
+| 78 | PUT_REF | L S S | update an indexed collection through a required alias |
+| 79 | APPEND_REF | L S | append to a list through a required alias |
 | 80 | REF | D L | bind a fresh alias to a cell |
 | 81 | WRITE | L S | assign through an alias |
 | 82 | REBIND_REF | D L | redirect an existing binding to another cell |
@@ -214,8 +217,8 @@ ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
-retain their more specific contracts. With LINK_GLOBAL and BORROW_FIELD,
-experimental 0.1 now defines 53 instructions. Earlier readers reject images
+retain their more specific contracts. Experimental 0.1 now defines
+56 instructions. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
@@ -258,11 +261,23 @@ global. Both names share one managed cell. Publishing an alias preserves
 its identity. STORE_GLOBAL still assigns a value and can replace an alias.
 RESET of the local leaves the published cell alive.
 
-BORROW_FIELD uses the same visibility rules as GET. Its destination must
+BORROW_RECEIVER captures the current instance or class, including read-only
+restrictions. Later argument evaluation can rebind the source slot without
+changing this selection. BORROW_FIELD uses the same visibility rules as GET.
+For either instruction the destination must
 be a fresh mutable unconstrained slot. Keep the field instance alive in
 that slot, preserving the receiver and field's read-only restrictions.
 Calls mutate the original instance, including writes before an exception.
-GET and ordinary assignment still copy by value.
+For a nested store, borrow the path before evaluating the right side and
+apply SET only to the final field. GET and ordinary assignment still copy
+by value.
+
+PUT and APPEND retain their existing behavior on aliases for compatibility.
+The compiler lowers ordinary collection updates to a value temporary, then
+assigns the result back to the named binding. PUT_REF and APPEND_REF require
+an alias and check its permissions before updating the target. Recompile
+older images from source to recover the distinction between plain and
+explicit indexed writes. Older images did not encode the source marker.
 
 REF requires an uninitialized unconstrained destination and initialized
 source. REBIND_REF requires an initialized, mutable, unconstrained
@@ -294,7 +309,8 @@ a named error descriptor. Destination is a mutable unconstrained local.
 THROW accepts an error or wraps a string in Error. Search containing
 handlers in table order, innermost first as emitted by the compiler,
 then source catch order. Match exact names or catch all. On match write
-the original error into the destination and branch to target. Rethrow
+the original error into a fresh destination binding and branch to target.
+A previously promoted catch cell remains unchanged. Rethrow
 preserves identity and type. GET exposes `type` and `message` as strings.
 Without a match check the escaping effect, unwind and repeat at the
 caller’s call instruction. Effect violations are fatal. Report uncaught

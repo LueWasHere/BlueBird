@@ -72,6 +72,9 @@ A reference promotes a binding to a stable heap cell. The cell retains
 the original type and immutability checks after the frame disappears.
 Reads follow aliases. WRITE updates the target and ordinary assignment
 replaces the alias. RESET detaches a slot without destroying escaped cells.
+The compiler emits RESET on each successful range or collection iteration.
+The VM installs a fresh binding on handler entry. Only taking a reference
+promotes one of these bindings to a managed cell.
 
 Collection updates allocate replacement storage. Instance copies include
 fields and separate base state. Method calls borrow their receiver. Member

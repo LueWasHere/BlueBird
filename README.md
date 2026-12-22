@@ -218,7 +218,7 @@ See the [build and test instructions](docs/architecture/) and [current language 
 ## Verified platforms
 
 BBVM 0.1 has been tested on **Linux x86-64 and ARM64 (Raspberry Pi 5)**.
-The ARM64 compiler reproduced all 696 images from the x86-64 verification
+The ARM64 compiler reproduced every image from the x86-64 verification
 run byte for byte across default and release builds, each with and without
 debug data. Both runners executed the transferred
 images with matching output, exit status and diagnostics across architectures.
@@ -292,6 +292,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Preserve original throw locations through catch and rethrow, with function names and PCs in stripped builds.
 - [x] Separate release optimization from source mapping, source embedding and symbol stripping.
 - [x] Check decimal string conversions consistently across all four build profiles.
+- [x] Test explicit collection writes, receiver evaluation order and escaped loop and catch bindings.
 - [ ] Complete the final Phase 3 audit before promoting `dev` to `master`.
 
 ### 4. Modules, libraries and tooling — planned

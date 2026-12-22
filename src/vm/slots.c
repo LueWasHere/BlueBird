@@ -86,7 +86,9 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
                 memcpy(saved->items+1, b->trace, bytes);
                 error.object = saved;
             }
-            assign(b, frame, h->dest, error);
+            // Each handler entry introduces a new binding. A previous
+            // caught error may still be reachable through an escaped cell.
+            frame->slots[h->dest] = error;
             frame->pending = (Scalar){0};
             frame->stage = 0;
             frame->pc = h->target;
@@ -262,13 +264,24 @@ static void run_frames(BBImage *b) {
             // would clone the receiver and lose both mutations and permissions.
             frame->slots[d] = bb_field(b, target, fields[2], NULL);
             break;
+        case 0x67:
+            // Capture the resolved instance (including inherited permissions)
+            // before an argument can replace its binding.
+            if (target.type != CLASS && !bb_instance(b, target.type))
+                reject(b, "expected instance");
+            frame->slots[d] = target;
+            break;
         case 0x70: case 0x71:
             assign(b, frame, d, bb_collection(b, op, frame->slots+fields[1], count, x, y, x));
             break;
         case 0x72: case 0x75: case 0x76: case 0x77:
             assign(b, frame, d, bb_collection(b, op, NULL, 0, x, y, x));
             break;
-        case 0x73: case 0x74: {
+        case 0x73: case 0x74: case 0x78: case 0x79: {
+            if (op == 0x78 || op == 0x79) {
+                if (link.type != ALIAS) reject(b, "expected reference");
+                op = op == 0x78 ? 0x73 : 0x74;
+            }
             if (target.readonly) reject(b, "immutable binding");
             Scalar value = bb_collection(b, op, NULL, 0, target, x, y);
             if (link.type == ALIAS) bb_store(b, link.object->items, link.object->binding, value);

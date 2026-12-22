@@ -39,6 +39,7 @@ const Opcode bb_opcodes[256] = {
     [0x64] = {"BASE", "BA"},
     [0x65] = {"SUPER", "QBMA"},
     [0x66] = {"BORROW_FIELD", "DLM"},
+    [0x67] = {"BORROW_RECEIVER", "DL"},
     [0x70] = {"LIST", "DA"},
     [0x71] = {"DICT", "DA"},
     [0x72] = {"INDEX", "DSS"},
@@ -47,6 +48,8 @@ const Opcode bb_opcodes[256] = {
     [0x75] = {"LEN", "DS"},
     [0x76] = {"KEYS", "DS"},
     [0x77] = {"SNAPSHOT", "DS"},
+    [0x78] = {"PUT_REF", "LSS"},
+    [0x79] = {"APPEND_REF", "LS"},
     [0x80] = {"REF", "DL"},
     [0x81] = {"WRITE", "LS"},
     [0x82] = {"REBIND_REF", "DL"},
@@ -162,7 +165,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
-    if (op == 0x66 && (f->slot[in->dest].type || f->slot[in->dest].flags))
+    if ((op == 0x66 || op == 0x67) && (f->slot[in->dest].type || f->slot[in->dest].flags))
         reject(b, "expected unconstrained receiver temporary");
     if (op == 0x82) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
@@ -243,7 +246,7 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
                 state[d/64] &= ~bit(d);
                 *fresh |= bit(d);
             } else {
-                if (op == 0x66 && !(*fresh & bit(d)))
+                if ((op == 0x66 || op == 0x67) && !(*fresh & bit(d)))
                     reject(b, "receiver temporary already initialized");
                 if (op == 0x80 && !(*fresh & bit(d)))
                     reject(b, "reference destination already initialized");

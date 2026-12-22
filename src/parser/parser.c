@@ -320,7 +320,9 @@ static Node *statement_body(void) {
     if (word("append")) {
         at++;
         expect('(');
+        int through_ref = take('@');
         Node *n = node(APPEND, expect(NAME));
+        n->through_ref = through_ref;
         expect(',');
         n->left = expression();
         expect(')');
