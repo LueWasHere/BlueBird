@@ -12,6 +12,10 @@ counts = {"output": 0, "diagnostic": 0, "known": 0}
 def check_diagnostic(path, stderr, message, location):
     # Match the message only on the header. Comments in negative fixtures
     # often contain the expected text and must never count as a diagnostic.
+    lines = stderr.splitlines(keepends=True)
+    if any(not re.fullmatch(r"  at .+ \(.*pc [0-9]+\)\n", line) for line in lines[3:]):
+        return False
+    stderr = "".join(lines[:3])
     if stderr.count("\n") != 3:
         return False
     header, excerpt, caret, trailing = stderr.split("\n")

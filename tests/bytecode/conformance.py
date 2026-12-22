@@ -258,7 +258,7 @@ class Portable(Cases):
             self.capture(name, direct)
         compiled = None
         self.assertFalse(image.exists())
-        for flags in [(), ("--strip",)]:
+        for flags in [(), ("--strip",), ("--release",), ("--release", "--strip")]:
             source.write_bytes(data)
             image.unlink(missing_ok=True)
             built = self.invoke(CLI, "build", source.name, *flags, failure=None)
@@ -272,7 +272,8 @@ class Portable(Cases):
                                  (direct.returncode, direct.stderr))
                 continue
             if name and (self.record or self.compare):
-                key = name + (".strip.bbc" if flags else ".debug.bbc")
+                key = name + (".release" if "--release" in flags else "")
+                key += ".strip.bbc" if "--strip" in flags else ".debug.bbc"
                 path = (self.record or self.compare) / key
                 if self.record:
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -289,8 +290,11 @@ class Portable(Cases):
                 self.assertEqual(result.returncode, direct.returncode)
                 if direct.returncode:
                     message = direct.stderr.splitlines()[0].split(b": error: ", 1)[1]
-                    detail = result.stderr.split(b", pc ", 1)[1].split(b": ", 1)[1].rstrip()
-                    if not flags:
+                    detail = result.stderr.splitlines()[0].split(b", pc ", 1)[1].split(b": ", 1)[1]
+                    frames = re.findall(rb"^  at (.+?) \(", result.stderr, re.M)
+                    self.assertTrue(frames)
+                    self.assertEqual(frames, re.findall(rb"^  at (.+?) \(", direct.stderr, re.M))
+                    if "--strip" not in flags:
                         detail = re.sub(rb" \[example\.bb:\d+:\d+\]$", b"", detail)
                     self.assertEqual(detail, message)
         return direct
@@ -309,6 +313,115 @@ class Portable(Cases):
                 self.assertIn(message, direct.stderr)
         self.assertEqual(self.compare_program(b'print(int64(" -1"), Uint64(" +42"))\n').stdout,
                          b"-1 42\n")
+
+    def test_decimal_grammar(self):
+        for value in ("0x1e", "0x10", "0x1.fp3", "0b101", "1_0", "1e+", ".", "1.2.3", "1 ", "+"):
+            with self.subTest(value=value):
+                result = self.compare_program(f'print(int64("{value}"))\n'.encode())
+                self.assertIn(b"invalid numeric conversion", result.stderr)
+        result = self.compare_program(
+            b'print(float64(".25"), int64("+1.2e2"), float64("1."), int64(" -2E-0"))\n')
+        self.assertEqual(result.stdout, b"0.25 120 1 -2\n")
+
+    def test_commands(self):
+        src = self.tmp / "entry.bb"
+        src.write_text('print("ran")\n')
+        self.invoke(CLI, "check", src)
+        self.assertFalse(src.with_suffix(".bbc").exists())
+        self.invoke(CLI, "run", src, stdout=b"ran\n")
+        self.invoke(CLI, "build", src)
+        self.invoke(CLI, "run", src.with_suffix(".bbc"), stdout=b"ran\n")
+        src.write_text('panic "never executed"\n')
+        self.invoke(CLI, "check", src)
+        src.write_text("print(missing)\n")
+        self.assertIn(b"undefined variable", self.invoke(CLI, "check", src, failure=True).stderr)
+
+    def test_debug_profiles(self):
+        src = self.tmp / "lib" / "sample.bb"
+        src.parent.mkdir()
+        src.write_text('# embed marker\nlocalName = 42\nprint(localName)\n')
+        out = src.with_suffix(".bbc")
+
+        def build(*flags, path=src):
+            self.invoke(CLI, "build", path, *flags)
+            self.invoke(VM, out, stdout=b"42\n")
+            return self.invoke(CLI, "disasm", out, stdout=None).stdout
+
+        normal = build()
+        self.assertIn(b'lib/sample.bb', normal)
+        self.assertNotIn(bytes(self.tmp), normal)
+        self.assertNotIn(b"embed marker", normal)
+        self.assertEqual(normal, build(path="lib/./sample.bb"))
+        self.assertNotIn(b"embed marker", out.read_bytes())
+        self.assertIn(bytes(src), build("--absolute-paths"))
+        self.invoke(CLI, "build", HERE / "global.bb", "-o", out)
+        self.assertNotIn(bytes(HERE), out.read_bytes())
+        embedded = build("--embed-source")
+        self.assertIn(b"source=%", embedded)
+        self.assertIn(src.read_bytes(), out.read_bytes())
+        unmapped = build("--no-source-map")
+        self.assertIn(b".symbol ", unmapped)
+        for marker in (b".file ", b".loc ", b"sample.bb"):
+            self.assertNotIn(marker, unmapped)
+        release = build("--release")
+        self.assertIn(b".loc ", release)
+        self.assertIn(b"#42", release)
+        self.assertNotEqual(normal, release)
+        self.assertEqual(release, build("--release"))
+        self.assertIn(b"source=%", build("--release", "--embed-source"))
+        self.assertNotIn(b".loc ", build("--release", "--no-source-map"))
+        stripped = build("--strip", "--release")
+        for marker in (b".symbol ", b".loc ", b"sample.bb", b"localName"):
+            self.assertNotIn(marker, stripped)
+        previous = out.read_bytes()
+        for a, b in [("--strip", "--embed-source"), ("--strip", "--no-source-map"),
+                     ("--no-source-map", "--embed-source"), ("--absolute-paths", "--strip"),
+                     ("--absolute-paths", "--no-source-map")]:
+            for flags in [(a, b), (b, a)]:
+                self.invoke(CLI, "build", src, *flags, failure=True)
+                self.assertEqual(out.read_bytes(), previous)
+
+    def test_saved_error(self):
+        src = self.tmp / "saved.bb"
+        code = (HERE.parent / "rejects/delayed_rethrow.bb").read_bytes()
+        env = {**os.environ, "BBVM_GC_STRESS": "1"}
+        for expr, chain in [(b"e", [b"Box.leaf", b"capture", b"<entry>"]),
+                            (b"ValueError(e.message)", [b"raise_again", b"<entry>"])]:
+            src.write_bytes(code.replace(b"throw e }", b"throw " + expr + b" }"))
+            self.invoke(CLI, "build", src)
+            src.unlink()
+            for runner in (CLI, VM):
+                result = self.invoke(runner, src.with_suffix(".bbc"), failure=True, env=env)
+                self.assertIn(b"uncaught throw: oops 42 (ValueError)", result.stderr)
+                self.assertEqual(re.findall(rb"^  at (\S+) ", result.stderr, re.M), chain)
+
+    def test_stack_traces(self):
+        env = {**os.environ, "BBVM_GC_STRESS": "1"}
+        src = self.tmp / "trace.bb"
+        for fault in ('throw ValueError("oops")', 'panic "oops"', 'print(1 / 0)'):
+            code = (f"fn leaf() {{ {fault} }}\n"
+                    "fn middle() { try { leaf() } catch e { throw e } }\nmiddle()\n")
+            for flags in [(), ("--strip",), ("--no-source-map",), ("--release",)]:
+                with self.subTest(fault=fault, flags=flags):
+                    src.write_text(code)
+                    direct = self.invoke(CLI, src, failure=True, env=env)
+                    self.invoke(CLI, "build", src, *flags)
+                    src.unlink()
+                    for runner in (CLI, VM):
+                        file = self.invoke(runner, src.with_suffix(".bbc"), failure=True, env=env)
+                        for result in (direct, file):
+                            frames = re.findall(rb"^  at (\S+) \((.*)\)$", result.stderr, re.M)
+                            self.assertEqual([name for name, _ in frames], [b"leaf", b"middle", b"<entry>"])
+                            for line, (_, site) in enumerate(frames, 1):
+                                self.assertRegex(site, rb"pc [0-9]+$")
+                                mapped = result is direct or flags in [(), ("--release",)]
+                                self.assertEqual(f"trace.bb:{line}:".encode() in site, mapped)
+                            if (result is direct or flags in [(), ("--release",)]) and fault.startswith("throw"):
+                                self.assertIn(b"trace.bb:1:13", result.stderr)
+        src.write_text("fn recurse() { recurse() }\nrecurse()\n")
+        failure = self.invoke(CLI, src, failure=True)
+        self.assertEqual(failure.stderr.count(b"  at "), 4096)
+        self.assertIn(b"  at <entry>", failure.stderr)
 
     def test_atomic_build(self):
         src = self.tmp / "bad.bb"
