@@ -28,6 +28,7 @@ test: bytecode-conformance all build/value-test build/heap-test
 	python3 tests/phase2.py
 	python3 tests/modules.py
 	python3 tests/stdlib.py
+	python3 tests/bytecode/callables.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
