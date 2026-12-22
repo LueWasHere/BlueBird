@@ -59,46 +59,7 @@ fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValuePanic
 
 ### Program Speeds
 
-Currently, with hand compiled byte code, BlueBird is acheiving a speed twice as fast as python, and 2x slower than C. This is also unoptimized and not a good representation of BlueBird 1.0's final performance
-
-```BlueBird
-# Ultra idiomatic example
-a = 0
-b = 1
-
-for _ in 0..47
-    a, b = b, a + b
-
-print(a)
-```
-
-```C
-#include <stdio.h>
-
-int main() {
-    unsigned int b = 1;
-    unsigned int a = 0;
-
-    for (int i = 0; i < 47; i++) {
-        b = a + b;
-        a = b - a;
-    }
-
-    printf("%u\n", a);
-}
-```
-
-```Python
-a = 0
-b = 1
-
-for i in range(0, 47):
-    a, b = b, a + b
-
-print(a)
-```
-
-<img id="programming speed compare" style="align: center;">![Program speed bar graph](speed_results.png)</img>
+There are no verified performance comparisons yet. The previous chart measured hand-written bytecode and has been retired. See [benchmarks](benchmarks/) for the source workload and measurement procedure.
 
 ---
 

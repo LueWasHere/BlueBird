@@ -1,6 +1,2 @@
-/target
-.replit/*
-__pycache__/*
-
-build/*
-test_speed/*
+/build/
+__pycache__/
