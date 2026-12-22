@@ -1,7 +1,7 @@
-fn positive(x: int32) -> int32 | !ValuePanic
+fn positive(x: int32) -> int32 | !ValueError
     guard x > 0 else
-        throw ValuePanic("expected " + "positive")
-    guard (x > 100) { panic ValuePanic("too large") }
+        throw ValueError("expected " + "positive")
+    guard (x > 100) { panic ValueError("too large") }
     return x
 
 fn nested(n)

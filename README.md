@@ -24,8 +24,8 @@ It blends the elegance of high-level scripting with the precision and structure 
 
 ### "Clean" Example
 ```BlueBird
-fn fib_naive( nth: Uint8 ) -> Uint64 | !ValuePanic {
-    guard ( nth > 93 ) { panic ValuePanic("Fibonacci overflow beyond 93rd term."); }
+fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
+    guard ( nth > 93 ) { panic ValueError("Fibonacci overflow beyond 93rd term."); }
 
     if (nth == 0) { return 0; }
 
@@ -42,9 +42,9 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValuePanic {
 
 ### Idiomatic Syntax Example
 ```BlueBird
-fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValuePanic
+fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
     guard nth <= 93 else
-        panic ValuePanic("nth > 93 overflows Uint64")
+        panic ValueError("nth > 93 overflows Uint64")
 
     mut a: Uint64 = 0
     mut b: Uint64 = 1

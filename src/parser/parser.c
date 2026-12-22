@@ -145,7 +145,7 @@ static Node *statement(void) {
     if (word("panic") || word("throw")) {
         Node *n = node(word("panic") ? PANIC : THROW, start);
         at++;
-        if (word("ValuePanic") && at[1].kind == '(') {
+        if (word("ValueError") && at[1].kind == '(') {
             at += 2;
             n->left = expression();
             expect(')');
@@ -170,7 +170,7 @@ static Node *statement(void) {
             n->type = expect(NAME);
             if (take('|')) {
                 expect('!');
-                if (!word("ValuePanic")) fail(at->line, "expected ValuePanic");
+                if (!word("ValueError")) fail(at->line, "expected ValueError");
                 at++;
             }
         }

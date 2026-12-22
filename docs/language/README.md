@@ -58,9 +58,9 @@ print(items[0], len(items), items[1][0])
 ## Guards and exceptions
 
 ```bluebird
-fn require_positive(n: int32) -> int32 | !ValuePanic
+fn require_positive(n: int32) -> int32 | !ValueError
     guard n > 0 else
-        throw ValuePanic("expected a positive number")
+        throw ValueError("expected a positive number")
     return n
 
 try
@@ -76,9 +76,11 @@ README examples. Neither form implicitly exits the function.
 `throw` delivers a string to the nearest active catch, including across
 function calls. The catch variable is local to the handler. A handler
 can throw again. `panic` always terminates execution. Ordinary VM
-diagnostics remain fatal. `ValuePanic(message)` is shorthand for a string
-payload in panic and throw statements. The optional `| !ValuePanic`
+diagnostics remain fatal. `ValueError(message)` is shorthand for a string
+payload in panic and throw statements. The optional `| !ValueError`
 annotation is accepted but does not yet enforce a typed effect.
 
 Classes, inheritance, formatted strings and the full numeric model
 remain future work.
+
+Use the suffix `Error` for all error types. The keyword at the call site selects whether the error can be caught.
