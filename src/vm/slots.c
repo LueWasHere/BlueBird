@@ -233,6 +233,21 @@ static void run_frames(BBImage *b) {
         case 0x41: case 0x42:
             if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) frame->pc = fields[1];
             break;
+        case 0xb0:
+            assign(b, frame, d, (Scalar){.type=CALLABLE, .length=fields[2]});
+            break;
+        case 0xb1:
+            // Dynamically bound class aliases retain constructor behavior.
+            if (frame->stage || x.type == CLASS) {
+                Id id = frame->stage ? b->named[frame->pending.type-256].owner : x.length;
+                frame = construct(b, frame, id, d, NULL, fields[2], count);
+                break;
+            }
+            if (x.type != CALLABLE) reject(b, "expected callable");
+            if (count != b->fn[x.length].arity) reject(b, "wrong argument count");
+            if (d != ABSENT && b->fn[x.length].result == NONE) reject(b, "capture of none");
+            frame = push(b, frame, x.length, d, fields[2]);
+            break;
         case 0x50: frame = push(b, frame, fields[1], d, fields[2]); break;
         case 0x51: case 0x65: {
             if (op == 0x65) {

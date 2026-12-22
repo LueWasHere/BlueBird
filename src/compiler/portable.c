@@ -18,7 +18,7 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct;
+static bool direct, callables;
 static Buffer declarations;
 
 
@@ -81,12 +81,13 @@ static Id class_id(Class *owner) {
 
 static Id descriptor(const char *name) {
     static const Id tags[] = {[INT]=5,[BOOL]=1,[STR]=15,[LIST]=16,[I8]=2,[I16]=3,[I32]=4,
-        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17};
+        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17,[CALLABLE]=20};
     static const char *named[LIMIT];
     if (!name) return 0;
     if (!strcmp(name, "none")) return NONE;
     if (!strcmp(name, "Error")) return 18;
     Type t = type_name(name);
+    if (t == CALLABLE) callables = true;
     if (t) return tags[t];
     Class *owner = find_class(name);
     if (!owner && !error_name(name)) fail(-1, "unknown type '%s'", name);
@@ -244,6 +245,10 @@ static void expression(Node *n, Id d) {
         else move(d, slot(n), 0);
         break;
     case THIS: move(d, fn.receiver, 0); break;
+    case FUNCTION_VALUE:
+        callables = true;
+        op(0xb0, 0); arg(d); arg(0); arg(n->function->entry);
+        break;
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
     case FILE_READ: case FILE_WRITE: case FILE_APPEND:
         x = evaluate(n->left);
@@ -265,18 +270,23 @@ static void expression(Node *n, Id d) {
         op(n->form == ARRAY ? 0x70 : 0x71, 0);
         arg(d); window(base, count);
         break;
-    case METHOD: case SUPER_INIT: case CONSTRUCT: case CALL:
+    case METHOD: case SUPER_INIT: case CONSTRUCT: case INDIRECT: case CALL:
         x = 0;
         if (n->form == METHOD && n->left->form != SUPER) x = receiver(n->left);
-        if (n->form == CONSTRUCT) {
+        if (n->form == INDIRECT && n->left) x = evaluate(n->left);
+        else if (n->form == CONSTRUCT || n->form == INDIRECT) {
             x = temps(1);
             if (n->klass) { op(0x60, 0); arg(x); arg(class_id(n->klass)); }
+            else if (n->global) move(x, n->binding->entry, 1);
             else move(x, slot(n), 0);
         }
         base = arguments(n->args, &count);
         line(t);
         if (n->form == CALL) {
             op(0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
+        } else if (n->form == INDIRECT && (uses_function_values() || callables)) {
+            callables = true;
+            op(0xb1, 0); arg(n->discard ? ABSENT : d); arg(x);
         } else if (n->form == METHOD) {
             bool super = n->left->form == SUPER;
             op(super ? 0x65 : 0x51, 0); arg(n->discard ? ABSENT : d);
@@ -284,7 +294,7 @@ static void expression(Node *n, Id d) {
         } else if (n->form == SUPER_INIT) { op(0x64, 0); arg(class_id(n->klass)); }
         else { op(0x61, 0); arg(d); arg(x); }
         window(base, count);
-        if ((n->form == CALL || n->form == METHOD) && !n->discard && !n->retain_ref)
+        if ((n->form == CALL || n->form == INDIRECT || n->form == METHOD) && !n->discard && !n->retain_ref)
             move(d, d, 0);
         break;
     case CAST:
@@ -488,7 +498,7 @@ static void statements(Node *root, Loop *outer) {
             else if (n->left->form == ADDRESS_OF) { op(3, 0); arg(slot(n->left)); }
             else { x = evaluate(n->left); op(2, 0); arg(x); }
             break;
-        case METHOD: case CONSTRUCT: case CALL: case SUPER_INIT:
+        case METHOD: case CONSTRUCT: case INDIRECT: case CALL: case SUPER_INIT:
             evaluate(n);
             break;
         case FIELD_SET:
@@ -510,7 +520,7 @@ static void statements(Node *root, Loop *outer) {
             link_global(n);
             break;
         case ASSIGN:
-            if (!n->global && !n->body && (n->left->form == CALL || n->left->form == METHOD)) {
+            if (!n->global && !n->body && (n->left->form == CALL || n->left->form == INDIRECT || n->left->form == METHOD)) {
                 if (n->declaration) { declare(n); reset(slot(n)); }
                 n->left->retain_ref = 1;
                 expression(n->left, slot(n));
@@ -687,16 +697,25 @@ static void generate(Node *root, int slots) {
 
 static int write_image(const char *path, const char *output) {
     static Section header;
-    Id count = options.strip ? 7 : 8;
+    Id legacy = options.strip ? 7 : 8;
+    Id count = legacy + (callables ? 3 : 0);
+    Section *payload[11];
+    for (Id i = 0; i < legacy; i++) payload[i] = sections[i];
+    static Section empty;
+    if (callables) {
+        word(&empty, 0);
+        for (Id i = legacy; i < count; i++) payload[i] = &empty;
+    }
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
-    number(&header, 0, 2); number(&header, 1, 2);
+    number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
     word(&header, 0); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
-        word(&header, i+1); word(&header, i < 7);
-        number(&header, offset, 8); number(&header, sections[i]->size, 8);
-        offset += sections[i]->size;
+        Id id = i < legacy ? i+1 : 9+i-legacy;
+        word(&header, id); word(&header, id != 8);
+        number(&header, offset, 8); number(&header, payload[i]->size, 8);
+        offset += payload[i]->size;
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
@@ -707,7 +726,7 @@ static int write_image(const char *path, const char *output) {
         memcpy(bytes, header.bytes.data, header.size);
         size_t pos = header.size;
         for (Id i = 0; i < count; i++) {
-            Section *s = sections[i];
+            Section *s = payload[i];
             memcpy(bytes+pos, s->bytes.data, s->size);
             pos += s->size;
         }
@@ -751,7 +770,7 @@ static int write_image(const char *path, const char *output) {
     FILE *out = file.stream;
     bool ok = fwrite(header.bytes.data, 1, header.size, out) == header.size;
     for (Id i = 0; ok && i < count; i++) {
-        Section *s = sections[i];
+        Section *s = payload[i];
         ok = fwrite(s->bytes.data, 1, s->size, out) == s->size;
     }
     if (fclose(out) || !ok) { perror(output); return finish_output(&file, 0); }

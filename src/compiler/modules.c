@@ -136,28 +136,26 @@ static const struct { const char *name, *module; } defaults[] = {
     {"trim", "string"}, {"split", "string"}, {"join", "string"},
 };
 
-static void import_defaults(Module *m, Token *tokens) {
-    // Record just the first call per name. Method names, strings and
-    // declarations aren't calls, even if followed by parentheses.
-    enum { COUNT = sizeof defaults / sizeof defaults[0] };
-    Token *calls[COUNT] = {0};
-    for (Token *t = tokens; t->kind; t++) {
-        if (!t->bare_call) continue;
-        for (int i = 0; i < COUNT; i++)
-            if (!calls[i] && !strcmp(t->text, defaults[i].name)) calls[i] = t;
-    }
-    for (Node *n = m->first; n; n = n->next) {
-        if (n->form != FUNCTION && n->form != CLASS) continue;
-        for (int i = 0; i < COUNT; i++)
-            if (calls[i] && !strcmp(n->token->text, defaults[i].name)) calls[i] = NULL;
-    }
-    for (int i = 0; i < COUNT; i++) {
-        Token *name = calls[i];
-        if (!name || imported_function(name)) continue;
+// Resolution calls this only after checking actual bindings, including
+// parameters and loop variables. Newly parsed dependencies join the tail
+// of the program so the same top-level resolution pass checks their bodies.
+Node *default_function(Token *name) {
+    Module *m = files + name->module;
+    if (m->standard) return NULL;
+    for (size_t i = 0; i < sizeof defaults / sizeof defaults[0]; i++) {
+        if (strcmp(name->text, defaults[i].name)) continue;
+        // A later declaration reserves this name but is not yet callable.
+        for (Node *n = m->first; n; n = n->next) {
+            if ((n->form == FUNCTION || n->form == CLASS) &&
+                !strcmp(n->token->text, name->text)) return NULL;
+            if (n == m->last) break;
+        }
         Token file = *name;
         strcpy(file.text, defaults[i].module);
         import_function(m, &file, name, 1);
+        return imported_function(name);
     }
+    return NULL;
 }
 
 static Module *load(const char *path, Token *via, int standard) {
@@ -191,7 +189,6 @@ static Module *load(const char *path, Token *via, int standard) {
             fail(n->token->offset, "imported modules may only declare functions");
         m->last = n;
     }
-    if (!standard) import_defaults(m, t);
     if (m->first) {
         *tail = m->first;
         tail = &m->last->next;

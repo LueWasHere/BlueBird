@@ -3,7 +3,7 @@
 
 /* Strings borrow image bytes or retain a heap owner.
    Type zero is an empty binding and can never be read as a value. */
-enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, BOX = 20, ALIAS = 21 };
+enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22 };
 typedef struct {
     Id type, length;
     struct HeapObject *object;

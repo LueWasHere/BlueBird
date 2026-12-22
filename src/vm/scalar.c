@@ -165,7 +165,12 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
         emit(b, out, v.type == LIST ? "]" : "}", 1);
         return;
     default:
-        if (v.type == CLASS || bb_instance(b, v.type)) {
+        if (v.type == CALLABLE) {
+            Scalar name = bb_constant(b, b->fn[v.length].name);
+            emit(b, out, "<fn ", 4);
+            emit(b, out, name.text, name.length);
+            emit(b, out, ">", 1);
+        } else if (v.type == CLASS || bb_instance(b, v.type)) {
             Id t = v.type == CLASS ? b->class[v.length].type : v.type;
             Scalar name = bb_constant(b, b->named[t-256].name);
             emit(b, out, "<", 1);
