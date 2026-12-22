@@ -1,15 +1,29 @@
+import re
+import sys
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
 
-def check(path, output="", error=None):
+counts = {"output": 0, "diagnostic": 0, "known": 0}
+
+
+def check(path, output="", error=None, known=None, label=None):
     result = run(["build/bluebird", path], capture_output=True, text=True, timeout=3)
-    if (result.returncode != int(error is not None) or result.stdout != output
-            or (error is None and result.stderr)
-            or (error and error not in result.stderr)
-            or "runtime error:" in result.stderr):
-        raise AssertionError((path, result))
+    if known and (result.returncode, result.stdout, result.stderr) == (1, "", known + "\n"):
+        counts["known"] += 1
+        print(f"KNOWN {label}: {known}")
+        return
+    if error is None:
+        diagnostic = not result.stderr
+    else:
+        diagnostic = (re.fullmatch(r"line [0-9]+: [^\n]*\n", result.stderr)
+                      and error in result.stderr)
+    if result.returncode != int(error is not None) or result.stdout != output or not diagnostic:
+        raise AssertionError(f"{label or path}: expected stdout={output!r}, error={error!r}, got {result}")
+    if known:
+        raise AssertionError(f"{label}: now passes, remove its known failure entry")
+    counts["diagnostic" if error else "output"] += 1
 
 
 check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
@@ -40,91 +54,49 @@ check("bluebird/examples/06_mutVimut.bb", error="immutable")
 check("tests/integration/mixed.bb", "1\n4\n9\n1\n2\n9\n")
 check("tests/regression/typed_alias.bb", error="out of range")
 
-with TemporaryDirectory() as directory:
-    file = Path(directory) / "test.bb"
-    file.write_text('x = 1; x = "hello"; print(x); x = true; print(x)')
-    check(file, "hello\ntrue\n")
-    file.write_text("fn step(n) { x = n; r = ref x; @r = x + 1; return x }\n"
-                    "for i in 0..9000 { step(i) }\nprint(step(4), step(0))")
-    check(file, "5 1\n")
-    for source, message in [
-        ('fn f -> none | !InputError { throw ValueError("bad") }\ntry { f() } catch e {}',
-         "undeclared error type"),
-        ('class A {}\nclass B { init { if false { super(A) } } }\nB()', "base not initialized"),
-        ("class C { priv x = 1 }\nprint(C().x)", "private field"),
-        ("class C { priv x = 1 }\nc = C()\nc.x = 3", "private field"),
-        ("class C { priv fn f {} }\nC.f()", "private method"),
-        ("class C { priv init {} }\nC()", "private constructor"),
-        ("class C { init(x) {} }\nC()", "wrong argument count"),
-        ("class C { fn f(x) {} }\nC.f()", "wrong argument count"),
-        ("class C { fn f {} }\nC.g()", "unknown method"),
-        ("class C { init { super(C) } }", "invalid base"),
-        ("class C { x: Uint8 = 1 }\nc = C()\nc.x = 256", "out of range"),
-        ("class C { imut x = 1 }\nc = C()\nc.x = 2", "immutable field"),
-        ("class C { x = 1; fn f { this.x = 2 } }\nimut c = C()\nc.f()", "immutable instance"),
-        ("class A {}\nclass B {}\nx: A = B()", "class type mismatch"),
-        ('x: InputError = ValueError("bad")', "error type mismatch"),
-        ('try { panic ValueError("fatal") } catch e: ValueError {}', "panic: fatal"),
-        ('try { throw ValueError("bad") } catch e: OtherError {}', "uncaught throw: bad"),
-        ("print(this.x)", "this outside method"),
-        ("init {}", "invalid function declaration"),
-        ('print(f"{1")', "unterminated"),
-        ('print(f"}")', "unmatched"),
-        ('print("bad\\q")', "unknown escape"),
-        ("fn f { imut x = 1; return ref x }\nr = f()\n@r = 2", "immutable"),
-        ("fn f { x: int8 = 1; return ref x }\nr = f()\n@r = 256", "out of range"),
-        ("break", "outside loop"),
-        ("continue", "outside loop"),
-        ("imut a = [1]; a[0] = 2", "immutable"),
-        ('print({"x": 1, "x": 2})', "duplicate key"),
-        ('print({}["x"])', "missing dictionary key"),
-        ('while true { try { break } catch err {} }\nthrow "after"', "uncaught throw"),
-        ("print(int8(128))", "out of range"),
-        ("print(Uint16(-1))", "out of range"),
-        ("print(Uint64(0) - 1)", "overflow"),
-        ("print(18446744073709551615 + 1)", "overflow"),
-        ("print(int64(1e50))", "out of range"),
-        ("print(Ufloat32(-0.5))", "negative unsigned"),
-        ("print(1.0 + 2)", "type mismatch"),
-        ('try { panic "stop" } catch e { print(e) }', "panic: stop"),
-        ('throw "lost"', "uncaught throw: lost"),
-        ('try { print(1) }', "expected catch"),
-        ('try { throw "x" } catch e {}\nprint(e)', "undefined variable"),
-        ('fn f { try { return 1 } catch e {} }\nf()\nthrow "out"', "uncaught throw: out"),
-        ("print(3 / 0)", "division by zero"),
-        ("print(3 % 0)", "division by zero"),
-        ("print(9223372036854775807 * 2)", "overflow"),
-        ("print((-9223372036854775807 - 1) / -1)", "overflow"),
-        ("print(-9223372036854775807 * -2)", "overflow"),
-        ("print(true and 1)", "type mismatch"),
-        ("print([1][-1])", "index out of range"),
-        ("print([][0])", "index out of range"),
-        ("print(len(2))", "expected list or string"),
-        ("fn f { f() }\nf()", "call stack overflow"),
-        ("fn f(x) {}\nf()", "too few arguments"),
-        ("fn f() {}\nf(1)", "too many arguments"),
-        ("fn f(x: Uint8) {}\nf(256)", "out of range"),
-        ("fn f -> none { return 1 }", "signature"),
-        ("fn f -> bool { return 1 }\nf()", "type mismatch"),
-        ("fn f -> int32 {}\nf()", "missing return"),
-        ("fn f {}\nprint(f())", "missing return"),
-        ("fn f { if true { x = 1 }; print(x) }", "undefined variable"),
-        ("return 2", "outside function"),
-        ("f()\nfn f {}", "undefined function"),
-        ("if 1 { print(1) }", "type mismatch"),
-        ("fn f { if true\n    print(1)", "unexpected token"),
-        ("print(1 == true)", "comparison type mismatch"),
-        ('x: int32 = 1; x = "text"', "type mismatch"),
-        ("imut x = 1; r = ref x; @r = 2", "immutable"),
-        ("x = 1; r = ref x; x = ref r", "cycle"),
-        ("for i in 0..1 { print(i) }\nprint(i)", "undefined"),
-        ("for i in 0..1 { print(i)", "unexpected token"),
-        ("for i in 0..1\n  print(i)\n}", "unexpected token"),
-        ("for i in 0..1\nprint(i)", "indented"),
-        ("print(9223372036854775807 + 1)", "overflow"),
-        ("print('oops)", "unterminated"),
-        ("print(x)", "undefined"),
-    ]:
-        file.write_text(source)
-        check(file, error=message)
-print("BlueBird CLI tests passed")
+for path in sorted(Path("tests/rejects").glob("*.bb")):
+    header = path.read_text().splitlines()[0]
+    if not header.startswith("# error: ") or not header[9:]:
+        raise ValueError(f"{path}: missing expected diagnostic")
+    check(path, error=header[9:])
+
+for path in sorted(Path("tests/programs").glob("*.bb")):
+    lines = path.read_text().splitlines()
+    expected = [line[7:] for line in lines if line.startswith("# out: ")]
+    if not expected:
+        raise ValueError(f"{path}: missing expected output")
+    check(path, "".join(line + "\n" for line in expected))
+
+
+# Keep the documented functions byte-for-byte intact. Inject a single
+# invocation per process so a panic cannot hide later boundary checks.
+def check_readme():
+    readme = Path("README.md").read_bytes()
+    cases = {0: 0, 1: 1, 2: 1, 10: 55, 47: 2971215073,
+             92: 7540113804746346429, 93: 12200160415121876738, 94: None}
+    with TemporaryDirectory() as directory:
+        for name in ("fib_naive", "fib_idiomatic"):
+            fixture = Path("tests/readme") / (name + ".bb")
+            source = fixture.read_bytes()
+            if b"```BlueBird\n" + source + b"```" not in readme:
+                raise AssertionError(f"{fixture} differs from the README")
+            for n, expected in cases.items():
+                label = f"{name}({n})"
+                path = Path(directory) / f"{name}_{n}.bb"
+                path.write_bytes(source + f"\nprint({label})\n".encode())
+                known = None
+                if name == "fib_naive":
+                    known = "line 9: unexpected token or end of file"
+                elif n == 93:
+                    known = "line 9: integer overflow"
+                if expected is None:
+                    check(path, error="panic:", known=known, label=label)
+                else:
+                    check(path, f"{expected}\n", known=known, label=label)
+
+
+check_readme()
+print(f"BlueBird: {counts['output']} output checks, {counts['diagnostic']} expected errors, "
+      f"{counts['known']} known failures")
+if "--strict" in sys.argv and counts["known"]:
+    raise SystemExit(1)

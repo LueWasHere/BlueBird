@@ -1,0 +1,189 @@
+# Running BlueBird tests
+
+From the repository root, run `make test` for the C unit tests and the
+CLI suite. Run `make sanitize` for the instrumented build. To run one
+program directly after building, use the path shown in the index below.
+
+```sh
+build/bluebird tests/programs/fibonacci_boundary.bb
+build/bluebird tests/rejects/duplicate_init.bb
+python3 tests/run.py --strict
+```
+
+- [programs](programs/) contains standalone examples. Each `# out: ` line
+  describes one expected line of standard output, in order.
+- [rejects](rejects/) contains deliberate failures. Each first-line
+  `# error: ` comment gives a required diagnostic substring. The runner
+  also checks exit status 1, a line number and empty standard output.
+- Both directories are discovered automatically. Every file runs in a
+  separate process with a three-second timeout. A crash, sanitizer report,
+  timeout or unexpected diagnostic fails the run.
+- [integration](integration/) and [regression](regression/) keep their
+  existing expectations in [run.py](run.py).
+
+## README conformance
+
+[fib_naive.bb](readme/fib_naive.bb) and
+[fib_idiomatic.bb](readme/fib_idiomatic.bb) contain the exact documented
+functions. The runner checks them against the root README and appends
+a call in a temporary file for each input. The original files are unchanged.
+
+| Input | Expected result |
+| --- | --- |
+| 0, 1, 2 | 0, 1, 1 |
+| 10, 47 | 55, 2971215073 |
+| 92 | 7540113804746346429 |
+| 93 | 12200160415121876738 |
+| 94 | Panic for an out-of-range input |
+
+Two known issues affect nine invocations. All eight clean-form invocations
+hit the same parser error at the typed loop header. The idiomatic loop
+computes F(94) while returning F(93), overflowing Uint64. Compare
+[the boundary-safe version](programs/fibonacci_boundary.bb).
+
+The default run reports these exact failures separately. A different
+diagnostic or an unexpected pass fails the suite so the expectation gets
+reviewed. Strict mode also fails while any known failure remains.
+When fixing a bug, remove its known diagnostic from `check_readme` and
+keep the corresponding inputs and result checks.
+
+## Standalone file index
+
+### Programs
+
+- [account.bb](programs/account.bb)
+- [alias_rebind.bb](programs/alias_rebind.bb)
+- [binary_search.bb](programs/binary_search.bb)
+- [class_alias.bb](programs/class_alias.bb)
+- [constructor_forms.bb](programs/constructor_forms.bb)
+- [constructor_throw.bb](programs/constructor_throw.bb)
+- [division_signs.bb](programs/division_signs.bb)
+- [escaped_list.bb](programs/escaped_list.bb)
+- [euclid.bb](programs/euclid.bb)
+- [exception_translation.bb](programs/exception_translation.bb)
+- [fibonacci_boundary.bb](programs/fibonacci_boundary.bb)
+- [fizzbuzz.bb](programs/fizzbuzz.bb)
+- [float_rounding.bb](programs/float_rounding.bb)
+- [frame_reuse.bb](programs/frame_reuse.bb)
+- [gc_error.bb](programs/gc_error.bb)
+- [gc_inherited_fields.bb](programs/gc_inherited_fields.bb)
+- [gc_suspended_frame.bb](programs/gc_suspended_frame.bb)
+- [guards.bb](programs/guards.bb)
+- [handler_in_loop.bb](programs/handler_in_loop.bb)
+- [histogram.bb](programs/histogram.bb)
+- [insertion_sort.bb](programs/insertion_sort.bb)
+- [interpolation_fields.bb](programs/interpolation_fields.bb)
+- [matrix_sum.bb](programs/matrix_sum.bb)
+- [nested_loops.bb](programs/nested_loops.bb)
+- [nested_objects.bb](programs/nested_objects.bb)
+- [numeric_boundaries.bb](programs/numeric_boundaries.bb)
+- [object_alias.bb](programs/object_alias.bb)
+- [overrides.bb](programs/overrides.bb)
+- [primes.bb](programs/primes.bb)
+- [private_factory.bb](programs/private_factory.bb)
+- [range_limits.bb](programs/range_limits.bb)
+- [rebinding.bb](programs/rebinding.bb)
+- [recursive_factorial.bb](programs/recursive_factorial.bb)
+- [reference_escape.bb](programs/reference_escape.bb)
+- [short_circuit_calls.bb](programs/short_circuit_calls.bb)
+- [snapshot_iteration.bb](programs/snapshot_iteration.bb)
+- [strings_utf8.bb](programs/strings_utf8.bb)
+- [typed_rethrow.bb](programs/typed_rethrow.bb)
+
+### Expected failures
+
+- [addition_overflow.bb](rejects/addition_overflow.bb)
+- [alias_write_to_copy.bb](rejects/alias_write_to_copy.bb)
+- [bad_escape.bb](rejects/bad_escape.bb)
+- [block_scope.bb](rejects/block_scope.bb)
+- [break_handler_cleanup.bb](rejects/break_handler_cleanup.bb)
+- [break_outside_loop.bb](rejects/break_outside_loop.bb)
+- [catch_scope.bb](rejects/catch_scope.bb)
+- [class_mismatch.bb](rejects/class_mismatch.bb)
+- [collection_index_type.bb](rejects/collection_index_type.bb)
+- [constructor_arity.bb](rejects/constructor_arity.bb)
+- [continue_outside_loop.bb](rejects/continue_outside_loop.bb)
+- [dict_key_type.bb](rejects/dict_key_type.bb)
+- [divide_overflow.bb](rejects/divide_overflow.bb)
+- [divide_zero.bb](rejects/divide_zero.bb)
+- [duplicate_init.bb](rejects/duplicate_init.bb)
+- [duplicate_key.bb](rejects/duplicate_key.bb)
+- [empty_index.bb](rejects/empty_index.bb)
+- [error_mismatch.bb](rejects/error_mismatch.bb)
+- [escaped_constant.bb](rejects/escaped_constant.bb)
+- [escaped_range.bb](rejects/escaped_range.bb)
+- [extra_argument.bb](rejects/extra_argument.bb)
+- [extra_brace.bb](rejects/extra_brace.bb)
+- [field_range.bb](rejects/field_range.bb)
+- [float_division_zero.bb](rejects/float_division_zero.bb)
+- [float_to_int_overflow.bb](rejects/float_to_int_overflow.bb)
+- [fn_init.bb](rejects/fn_init.bb)
+- [forward_call.bb](rejects/forward_call.bb)
+- [immutable_alias.bb](rejects/immutable_alias.bb)
+- [immutable_field.bb](rejects/immutable_field.bb)
+- [immutable_list.bb](rejects/immutable_list.bb)
+- [immutable_parent.bb](rejects/immutable_parent.bb)
+- [immutable_receiver.bb](rejects/immutable_receiver.bb)
+- [init_as_variable.bb](rejects/init_as_variable.bb)
+- [init_direct_call.bb](rejects/init_direct_call.bb)
+- [init_outside_class.bb](rejects/init_outside_class.bb)
+- [init_typed_argument.bb](rejects/init_typed_argument.bb)
+- [int8_overflow.bb](rejects/int8_overflow.bb)
+- [invalid_append.bb](rejects/invalid_append.bb)
+- [invalid_error_payload.bb](rejects/invalid_error_payload.bb)
+- [iterator_scope.bb](rejects/iterator_scope.bb)
+- [legacy_constructor.bb](rejects/legacy_constructor.bb)
+- [len_integer.bb](rejects/len_integer.bb)
+- [method_arity.bb](rejects/method_arity.bb)
+- [missing_argument.bb](rejects/missing_argument.bb)
+- [missing_brace.bb](rejects/missing_brace.bb)
+- [missing_catch.bb](rejects/missing_catch.bb)
+- [missing_indent.bb](rejects/missing_indent.bb)
+- [missing_method.bb](rejects/missing_method.bb)
+- [missing_return.bb](rejects/missing_return.bb)
+- [missing_super.bb](rejects/missing_super.bb)
+- [mixed_arithmetic.bb](rejects/mixed_arithmetic.bb)
+- [mixed_comparison.bb](rejects/mixed_comparison.bb)
+- [multiply_overflow.bb](rejects/multiply_overflow.bb)
+- [negate_minimum.bb](rejects/negate_minimum.bb)
+- [negative_index.bb](rejects/negative_index.bb)
+- [negative_product_overflow.bb](rejects/negative_product_overflow.bb)
+- [nonboolean_and.bb](rejects/nonboolean_and.bb)
+- [nonboolean_if.bb](rejects/nonboolean_if.bb)
+- [none_return.bb](rejects/none_return.bb)
+- [open_function.bb](rejects/open_function.bb)
+- [open_interpolation.bb](rejects/open_interpolation.bb)
+- [open_quote.bb](rejects/open_quote.bb)
+- [panic_bypasses_catch.bb](rejects/panic_bypasses_catch.bb)
+- [parameter_range.bb](rejects/parameter_range.bb)
+- [private_base_field.bb](rejects/private_base_field.bb)
+- [private_base_method.bb](rejects/private_base_method.bb)
+- [private_constructor.bb](rejects/private_constructor.bb)
+- [private_method.bb](rejects/private_method.bb)
+- [private_read.bb](rejects/private_read.bb)
+- [private_write.bb](rejects/private_write.bb)
+- [readonly_error.bb](rejects/readonly_error.bb)
+- [recursion_limit.bb](rejects/recursion_limit.bb)
+- [reference_cycle.bb](rejects/reference_cycle.bb)
+- [remainder_zero.bb](rejects/remainder_zero.bb)
+- [return_handler_cleanup.bb](rejects/return_handler_cleanup.bb)
+- [return_type.bb](rejects/return_type.bb)
+- [self_inheritance.bb](rejects/self_inheritance.bb)
+- [this_outside_class.bb](rejects/this_outside_class.bb)
+- [top_level_return.bb](rejects/top_level_return.bb)
+- [typed_panic.bb](rejects/typed_panic.bb)
+- [typed_rebind.bb](rejects/typed_rebind.bb)
+- [uint64_overflow.bb](rejects/uint64_overflow.bb)
+- [uint64_underflow.bb](rejects/uint64_underflow.bb)
+- [uncaught_throw.bb](rejects/uncaught_throw.bb)
+- [undeclared_error.bb](rejects/undeclared_error.bb)
+- [uninitialized_base.bb](rejects/uninitialized_base.bb)
+- [unknown_key.bb](rejects/unknown_key.bb)
+- [unknown_name.bb](rejects/unknown_name.bb)
+- [unmatched_brace.bb](rejects/unmatched_brace.bb)
+- [unmatched_throw.bb](rejects/unmatched_throw.bb)
+- [unsigned_float_negative.bb](rejects/unsigned_float_negative.bb)
+- [unsigned_multiply.bb](rejects/unsigned_multiply.bb)
+- [unsigned_negative.bb](rejects/unsigned_negative.bb)
+- [void_value.bb](rejects/void_value.bb)
+- [wrong_catch_type.bb](rejects/wrong_catch_type.bb)
