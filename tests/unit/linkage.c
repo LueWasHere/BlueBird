@@ -30,6 +30,13 @@ int main(int argc, char **argv) {
     if (argc < 2) return 2;
     BBImage *b = bb_load(argv[1], error, sizeof error);
     if (!b) return 2;
+    if (argc == 3 && !strcmp(argv[2], "disabled")) {
+        bb_disable_native(b);
+        int blocked = bb_native_register(b, "sample", "1.0.0", &sig, 1, init) == BB_PANIC &&
+                      !api && !bb_execute(b, error, sizeof error) && strstr(error, "disabled");
+        bb_free(b);
+        return blocked ? 0 : 1;
+    }
     if (argc == 3 && !strcmp(argv[2], "ref")) {
         by_ref = 1;
         param.mode = BB_REF;

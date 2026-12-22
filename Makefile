@@ -29,7 +29,7 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test
+test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so
 	build/heap-test
 	build/extensions-test
 	build/value-test
@@ -39,9 +39,15 @@ test: bytecode-conformance all build/value-test build/heap-test build/extensions
 	python3 tests/stdlib.py
 	python3 tests/bytecode/callables.py
 	python3 tests/bytecode/linkage.py
+	python3 tests/bytecode/dynamic.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
 clean:
 	rm -rf build
 -include $(objects:.o=.d) build/cli/bbvm.d
+
+build/missing.so: CPPFLAGS += -DNO_INIT
+build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h
+	@mkdir -p build
+	$(CC) $(filter -D%,$(CPPFLAGS)) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
