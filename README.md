@@ -196,6 +196,15 @@ See the [build and test instructions](docs/architecture/) and [current language 
 
 ---
 
+## Verified platforms
+
+BBVM 0.1 has been tested on **Linux x86-64 and ARM64 (Raspberry Pi 5)**.
+The ARM64 compiler reproduced all 302 debug and stripped images from the
+x86-64 verification run byte for byte. Both runners executed the transferred
+images with matching output, exit status and diagnostics across architectures.
+See [cross-architecture verification](tests/bytecode/#cross-architecture-verification)
+to repeat the comparison.
+
 ## 🐦 Roadmap
 
 BlueBird can compile and run a single `.bb` file on Linux. The C17 compiler
@@ -257,8 +266,10 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Emit portable bytecode from source and test source-free round trips.
 - [x] Reject truncated files, invalid operands, bad jump targets and uninitialized slot reads before execution.
 - [x] Verify direct source parity and retire the stack interpreter.
-- [ ] Run the same bytecode on two architectures and compare output and errors with direct source execution.
-- [ ] Automate clean builds, conformance tests and sanitizer runs for the C VM. Review the results before promoting `dev` to `master`.
+- [x] Compare runtime errors across source, debug and stripped execution. Check expression locations for failed casts.
+- [x] Run the same bytecode on two architectures and compare output and errors with direct source execution.
+- [x] Automate clean builds, conformance tests and sanitizer runs for the C VM.
+- [ ] Complete the final Phase 3 audit before promoting `dev` to `master`.
 
 ### 4. Modules, libraries and tooling — planned
 

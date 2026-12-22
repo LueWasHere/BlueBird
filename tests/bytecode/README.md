@@ -21,11 +21,38 @@ of short-lived strings while retaining an escaped cell.
 
 `make bytecode-conformance` adds compiler round trips and runs as part of
 `make test`. Focused fixtures check reproducibility, output, status and
-panic details in both debug and stripped modes. The larger corpus compares
-direct in-memory execution with both file runners after deleting the source
-copy. It includes the README Fibonacci functions at input 93. Tests also
-check failed builds preserve existing output and debug locations survive
-without access to the original source.
+panic details in both debug and stripped modes. The corpus includes all `.bb` files under
+`tests/` and `bluebird/examples/`, including negative cases. Compilation
+errors must agree with direct execution. For every successful build, both
+runners execute debug and stripped images after the source copy is deleted.
+They must match direct stdout, exit status and runtime error text. Direct
+diagnostics include source excerpts. Debug images use byte columns, while
+stripped images omit source locations. The README Fibonacci functions run
+at input 93.
+
+## Cross-architecture verification
+
+Build both runners on each platform from the same revision. From the
+repository root on the first machine, choose a new directory outside the
+source tree and record the corpus.
+
+```sh
+make
+python3 tests/bytecode/conformance.py --vm --record ../bbvm-reference
+```
+
+Copy that directory, including `results.json`, to the second machine.
+Use a trusted snapshot because the comparison executes its bytecode.
+
+```sh
+make
+python3 tests/bytecode/conformance.py --vm --compare ../bbvm-reference
+```
+
+The second compiler must reproduce every recorded image byte for byte.
+Both runners then execute the transferred bytes. The comparison checks
+stdout, stderr and exit status across machines for each execution mode.
+The default `make test` runs local comparisons without saving a snapshot.
 
 ## Dynamic operations and listings
 

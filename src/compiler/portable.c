@@ -265,7 +265,7 @@ static void expression(Node *n, Id d) {
         x = evaluate(n->left);
         y = descriptor(t->text);
         if (y > 15) fail(t->offset, "cast requires scalar target");
-        if (direct) line(t);
+        line(t);
         op(0xa0, 0); arg(d); arg(y); arg(x);
         break;
     case UNARY: case LENGTH:

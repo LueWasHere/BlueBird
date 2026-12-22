@@ -34,7 +34,7 @@ before evaluating expressions left to right. The compiler assigns function
 IDs before emission, patches function-relative byte offsets and writes
 little-endian sections. It verifies a temporary file in the output directory
 before renaming it over the destination. Default debug data contains the
-source basename, statement locations and local symbols. The source text
+source basename, statement and expression locations, and local symbols. The source text
 is never embedded. Stripped images retain the names required by dispatch.
 
 For dynamic `+`, the compiler emits ADD_DYNAMIC and evaluates each

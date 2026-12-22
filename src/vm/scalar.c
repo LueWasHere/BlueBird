@@ -199,27 +199,26 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     Block *mark = b->blocks;
     char *text = allocate(b, (size_t)value.length + 1, 1);
     memcpy(text, value.text, value.length);
+    // Select the signed parser after skipping the same whitespace as strtoull.
+    // Otherwise a leading space lets strtoull wrap a negative integer.
+    const char *start = text + strspn(text, " \t\n\r\f\v");
     char *end;
-    errno = 0;
     Scalar result;
-    if (strpbrk(text, ".eE")) {
-        double x = strtod(text, &end);
-        if (!isfinite(x)) reject(b, "invalid float");
-        result = (Scalar){.type=FLOATING, .real=x};
-    } else if (*text == '-') {
-        result = (Scalar){.type=SIGNED, .i=strtoll(text, &end, 10)};
+    bool floating = strpbrk(start, ".eE") != NULL;
+    errno = 0;
+    if (floating) {
+        result = (Scalar){.type=FLOATING, .real=strtod(start, &end)};
+    } else if (*start == '-') {
+        result = (Scalar){.type=SIGNED, .i=strtoll(start, &end, 10)};
     } else {
-        uint64_t x = strtoull(text, &end, 10);
+        uint64_t x = strtoull(start, &end, 10);
         result = x > INT64_MAX ? (Scalar){.type=UNSIGNED, .u=x} :
                                  (Scalar){.type=SIGNED, .i=(int64_t)x};
     }
-    if (errno || end == text || end != text + value.length) {
-        if (b->source) {
-            if (result.type == FLOATING) reject(b, "invalid float");
-            reject(b, *text == '-' ? "invalid integer" : "integer overflow");
-        }
+    if (end == start || end != text + value.length)
         reject(b, "invalid numeric conversion");
-    }
+    if (errno == ERANGE && !floating) reject(b, "integer overflow");
+    if (errno || (floating && !isfinite(result.real))) reject(b, "invalid float");
     release_until(b, mark);
     return result;
 }

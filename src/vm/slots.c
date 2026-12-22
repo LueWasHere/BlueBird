@@ -12,7 +12,7 @@ static void location(BBImage *b, Id fn, Id pc) {
 }
 
 static Frame *push(BBImage *b, Frame *caller, Id fn, Id dest, Id base) {
-    if (caller && caller->depth >= MAX_DEPTH) reject(b, b->source ? "call stack overflow" : "call depth exceeded");
+    if (caller && caller->depth >= MAX_DEPTH) reject(b, "call stack overflow");
     Function *f = b->fn + fn;
     Block *mark = b->blocks;
     Frame *frame = allocate(b, 1, sizeof(Frame) + f->slots * sizeof(Scalar));
@@ -42,7 +42,7 @@ static Frame *pop(BBImage *b, Frame *frame) {
 
 static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
     if (dest == ABSENT) return;
-    if (!value.type) reject(b, b->source ? "missing return value" : "missing result");
+    if (!value.type) reject(b, "missing return value");
     bb_store(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
 }
 
@@ -63,7 +63,7 @@ static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
         size_t used = strlen(msg);
         snprintf(msg+used, sizeof msg-used, " (%.*s)", (int)name.length, (const char *)name.text);
     }
-    else if (b->source) {
+    else {
         size_t used = strlen(msg);
         snprintf(msg+used, sizeof msg-used, " (Error)");
     }
@@ -89,7 +89,7 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
         frame = pop(b, frame);
     }
     location(b, origin, pc);
-    report(b, b->source ? "uncaught throw" : "uncaught error", error);
+    report(b, "uncaught throw", error);
 }
 
 static Scalar *base_slot(BBImage *b, Scalar self, Id id) {
@@ -137,9 +137,8 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
                 b->source->parameter = 0;
                 b->source->declaration = true;
             }
-            reject(b, "base not initialized");
         }
-        reject(b, "missing base initialization");
+        reject(b, "base not initialized");
     }
     if (parent) *parent = frame->pending;
     else assign(b, frame, dest, frame->pending);
@@ -197,7 +196,7 @@ static void run_frames(BBImage *b) {
             if (op == 3) x = bb_ref(b, slot, binding);
             Id dest = frame->dest;
             if (op == 2) x = bb_constrain(b, f->result, x);
-            if (b->source && op == 1 && dest != ABSENT)
+            if (op == 1 && dest != ABSENT)
                 reject(b, "missing return value");
             frame = pop(b, frame);
             if (frame) assign(b, frame, dest, x);
@@ -266,9 +265,6 @@ static void run_frames(BBImage *b) {
         case 0x91: case 0x92:
             if (x.type == STRING) x.type = 18;
             if (!is_error(b, x.type)) reject(b, "expected error or message");
-            // A typed function ends in a compiler-generated panic on fallthrough.
-            if (b->source && op == 0x92 && frame->pc == f->length &&
-                f->result && f->result != NONE) reject(b, "missing return value");
             if (op == 0x92) report(b, "panic", x);
             frame = propagate(b, frame, x);
             break;

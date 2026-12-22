@@ -43,7 +43,7 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
 Scalar bb_copy(BBImage *b, Scalar v) { return clone(b, v, 0); }
 
 void bb_access(BBImage *b, Id id, Id flags) {
-    if ((flags & 2) && b->fn[b->current].owner != id) reject(b, b->source ? "private constructor" : "private member");
+    if ((flags & 2) && b->fn[b->current].owner != id) reject(b, "private constructor");
 }
 
 static bool same(BBImage *b, Id a, Id d) {
@@ -117,10 +117,10 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
     Id id = owner(b, receiver);
     Binding binding = b->class[id].field[at];
     if ((binding.flags & 2) && b->fn[b->current].owner != id)
-        reject(b, b->source ? "private field" : "private member");
+        reject(b, "private field");
     Scalar *field = receiver.object->items + at;
     if (value) {
-        if (receiver.readonly) reject(b, b->source ? "immutable instance" : "immutable receiver");
+        if (receiver.readonly) reject(b, "immutable instance");
         if (field->type && (binding.flags & 1)) reject(b, "immutable field");
         bb_store(b, field, binding, *value);
     }

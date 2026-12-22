@@ -180,8 +180,8 @@ def execution():
         return image(main, handlers, second=body, tables={4: funcs})
 
     yield "sum", nested(body), b"903\n", None
-    yield "depth", nested(call(0, 0) + body[-6:]), b"", b"call depth"
-    yield "missing-result", nested(RET, result=0), b"", b"missing result"
+    yield "depth", nested(call(0, 0) + body[-6:]), b"", b"call stack overflow"
+    yield "missing-result", nested(RET, result=0), b"", b"missing return value"
     handler = [words(0, 10, 26, 26, 18, 0)]
     yield "unwind", nested(b"\x91\x02" + words(1), handler), b"silent\n", None
     yield "panic", nested(b"\x92\x02" + words(1), handler), b"", b"panic"
@@ -207,4 +207,4 @@ def execution():
     yield "multi-print", frame(b"\x00\x00" + MOVE + b"\x11\x0c" + words(1, 7) +
         b"\xc0\x00\0\0" + words(0) + b"\x02\x00" + RET, 2), b"42 7\n", None
     error = b"\x90\x08" + words(0, 18, 0) + b"\x91\x00" + words(0)
-    yield "error", frame(error), b"", b"uncaught error: <entry>"
+    yield "error", frame(error), b"", b"uncaught throw: <entry>"

@@ -90,9 +90,9 @@ def instances():
     test = op(0x11, 2, 1) + invoke + op(0x62, 4, 2, 2) + show(3, 2) + RET
     yield "instance-copy", program(create + test, methods, classes, types), b"42 41\n", None
     yield "immutable-self", program(create + invoke + RET, methods, classes, types,
-                                    [(0, 0), (0, 1), (0, 0), (0, 0)]), b"", b"immutable receiver"
+                                    [(0, 0), (0, 1), (0, 0), (0, 0)]), b"", b"immutable instance"
     private = words(1, 1, 0, 1, 2, 5, 2, 3, 1, 2, 3)
-    yield "private", program(create + test, methods, private, types), b"", b"private member"
+    yield "private", program(create + test, methods, private, types), b"", b"private field"
     types = words(2) + counter + words(6) + b"\x01" + words(1)
     classes = words(2) + classes[4:] + words(6, 1, 0, 0, 2, 4, 5)
     child_init = (3, 1, 5, 0, NONE, [257], op(0x64, 0, 0, count=0) + RET)
@@ -101,7 +101,7 @@ def instances():
     child = op(0x60, 0, 1) + create[10:] + test
     yield "super", program(child, methods+[child_init, override], classes, types), b"43 41\n", None
     bad = child_init[:-1] + (RET,)
-    yield "missing-base", program(child, methods+[bad, override], classes, types), b"", b"missing base"
+    yield "missing-base", program(child, methods+[bad, override], classes, types), b"", b"base not initialized"
 
 
 def pressure():

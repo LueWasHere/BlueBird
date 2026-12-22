@@ -1,5 +1,6 @@
 """Run fixture integrity checks now and the portable runner contract with --vm."""
 import argparse
+import json
 import os
 import re
 from pathlib import Path
@@ -35,6 +36,9 @@ class Cases(unittest.TestCase):
     def invoke(self, *args, failure=False, stdout=b"", env=None):
         p = run(args, cwd=self.tmp, env=env, capture_output=True, timeout=5)
         info = (args, p.returncode, p.stdout[:200], p.stderr[:300])
+        if failure is None:
+            self.assertIn(p.returncode, (0, 1), info)
+            failure = p.returncode == 1
         if failure:
             self.assertIn(p.returncode, range(1, 126), info)
             self.assertTrue(p.stderr.strip(), info)
@@ -216,24 +220,95 @@ class Runners(Cases):
 
 
 class Portable(Cases):
+    record = compare = None
+
+    def capture(self, key, result):
+        if self.record or self.compare:
+            self.results[key] = [result.returncode, result.stdout.hex(), result.stderr.hex()]
+
     def test_corpus(self):
         root = HERE.parents[1]
-        for directory in ("tests/programs", "tests/integration", "tests/regression",
-                          "tests/readme", "bluebird/examples"):
-            for fixture in sorted((root / directory).glob("*.bb")):
-                if fixture.name in {"06_mutVimut.bb", "07_class_staticVinstance.bb", "typed_alias.bb"}:
-                    continue  # Deliberately invalid examples.
-                with self.subTest(source=fixture):
-                    source = self.tmp / "example.bb"
-                    data = fixture.read_bytes()
-                    if directory == "tests/readme":
-                        data += f"\nprint({fixture.stem}(93))\n".encode()
-                    source.write_bytes(data)
-                    expected = self.invoke(CLI, source, stdout=None).stdout
-                    self.invoke(CLI, "build", source)
-                    source.unlink()
-                    for runner in (CLI, VM):
-                        self.invoke(runner, source.with_suffix(".bbc"), stdout=expected)
+        fixtures = sorted((root / "tests").rglob("*.bb"))
+        fixtures += sorted((root / "bluebird/examples").glob("*.bb"))
+        self.assertTrue(fixtures)
+        self.results = {}
+        if self.record:
+            self.record.mkdir()  # Never overwrite a previous run.
+        for fixture in fixtures:
+            with self.subTest(source=fixture):
+                data = fixture.read_bytes()
+                if fixture.parent.name == "readme":
+                    data += f"\nprint({fixture.stem}(93))\n".encode()
+                self.compare_program(data, fixture.relative_to(root).as_posix())
+        if self.record:
+            (self.record / "results.json").write_text(json.dumps(self.results, indent=2))
+        if self.compare:
+            expected = json.loads((self.compare / "results.json").read_text())
+            self.assertEqual(expected.keys(), self.results.keys())
+            for key in expected:
+                self.assertEqual(expected[key], self.results[key], key)
+
+    def compare_program(self, data, name=None):
+        source = self.tmp / "example.bb"
+        image = source.with_suffix(".bbc")
+        image.unlink(missing_ok=True)
+        source.write_bytes(data)
+        direct = self.invoke(CLI, source.name, failure=None, stdout=None)
+        if name:
+            self.capture(name, direct)
+        compiled = None
+        self.assertFalse(image.exists())
+        for flags in [(), ("--strip",)]:
+            source.write_bytes(data)
+            image.unlink(missing_ok=True)
+            built = self.invoke(CLI, "build", source.name, *flags, failure=None)
+            if compiled is None:
+                compiled = built.returncode
+            self.assertEqual(compiled, built.returncode)
+            source.unlink()
+            if built.returncode:
+                self.assertFalse(image.exists())
+                self.assertEqual((built.returncode, built.stderr),
+                                 (direct.returncode, direct.stderr))
+                continue
+            if name and (self.record or self.compare):
+                key = name + (".strip.bbc" if flags else ".debug.bbc")
+                path = (self.record or self.compare) / key
+                if self.record:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(image.read_bytes())
+                else:
+                    transferred = path.read_bytes()
+                    self.assertEqual(image.read_bytes(), transferred, key)
+                    image.write_bytes(transferred)
+            for runner in (CLI, VM):
+                result = self.invoke(runner, image.name, failure=bool(direct.returncode),
+                                     stdout=direct.stdout)
+                if name and (self.record or self.compare):
+                    self.capture(key + "/" + runner.name, result)
+                self.assertEqual(result.returncode, direct.returncode)
+                if direct.returncode:
+                    message = direct.stderr.splitlines()[0].split(b": error: ", 1)[1]
+                    detail = result.stderr.split(b", pc ", 1)[1].split(b": ", 1)[1].rstrip()
+                    if not flags:
+                        detail = re.sub(rb" \[example\.bb:\d+:\d+\]$", b"", detail)
+                    self.assertEqual(detail, message)
+        return direct
+
+    def test_numeric_strings(self):
+        for expr, message in [
+            ('Uint64(" -1")', b"out of range"),
+            ('Uint64("\\t-1")', b"out of range"),
+            ('int64("4x")', b"invalid numeric conversion"),
+            ('int64("")', b"invalid numeric conversion"),
+            ('Uint64("18446744073709551616")', b"integer overflow"),
+            ('int64("-9223372036854775809")', b"integer overflow"),
+        ]:
+            with self.subTest(expr=expr):
+                direct = self.compare_program(f"print({expr})\n".encode())
+                self.assertIn(message, direct.stderr)
+        self.assertEqual(self.compare_program(b'print(int64(" -1"), Uint64(" +42"))\n').stdout,
+                         b"-1 42\n")
 
     def test_atomic_build(self):
         src = self.tmp / "bad.bb"
@@ -253,12 +328,13 @@ class Portable(Cases):
                 with self.subTest(expr=expr, flags=flags):
                     src = self.tmp / "fault.bb"
                     src.write_text(f"# invalid cast\nprint({expr})\n")
-                    self.invoke(CLI, src, failure=True)
+                    direct = self.invoke(CLI, src, failure=True)
+                    self.assertIn(b"fault.bb:2:7:", direct.stderr)
                     self.invoke(CLI, "build", src, *flags)
                     src.unlink()
                     for runner in (CLI, VM):
                         p = self.invoke(runner, src.with_suffix(".bbc"), failure=True)
-                        self.assertEqual(b"fault.bb:2:1" in p.stderr, not flags)
+                        self.assertEqual(b"fault.bb:2:7" in p.stderr, not flags)
                         self.assertIn(b"function 0, pc", p.stderr)
 
     def test_roundtrip(self):
@@ -288,7 +364,13 @@ class Portable(Cases):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--vm", action="store_true")
+    snapshots = parser.add_mutually_exclusive_group()
+    snapshots.add_argument("--record", type=Path, help="save corpus images and results to a new directory")
+    snapshots.add_argument("--compare", type=Path, help="verify and execute a recorded corpus")
     args = parser.parse_args()
+    if (args.record or args.compare) and not args.vm:
+        parser.error("corpus snapshots require --vm")
+    Portable.record, Portable.compare = args.record, args.compare
     print(f"{len(GOOD)} valid and {len(BAD)} malformed vectors, {len(list(execution()))} execution cases, {len(list(heap_cases()))} heap cases", flush=True)
     if args.vm and not VM.is_file():
         parser.error("build/bbvm is required for Phase 3 execution tests")
