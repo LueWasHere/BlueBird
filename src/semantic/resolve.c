@@ -1,3 +1,4 @@
+#include "runtime/class.h"
 #include <string.h>
 #include "ast/node.h"
 #include "runtime/value.h"
@@ -27,6 +28,54 @@ static Node *lookup(Token *t) {
 }
 
 static void expression(Node *n) {
+    const char *name = n->token->text;
+    int line = n->token->line;
+    if (n->form == READ && !strcmp(name, "this")) {
+        if (!current || !current->method) fail(line, "this outside method");
+        current->method->needs_self = 1;
+        n->form = THIS;
+        return;
+    }
+    if (n->form == METHOD || n->form == MEMBER) {
+        expression(n->left);
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        return;
+    }
+    if (n->form == CALL && !strcmp(name, "super")) {
+        if (!current || !current->klass || !n->args || n->args->form != READ)
+            fail(line, "expected super(Base) in a method");
+        current->method->needs_self = 1;
+        Class *base_class = find_class(n->args->token->text);
+        if (!base_class || base_class == current->klass) fail(line, "invalid base class");
+        n->args = n->args->next;
+        n->klass = base_class;
+        if (n->discard) {
+            if (!current->constructor || current->klass->parent)
+                fail(line, "super initialization requires a single constructor call");
+            current->klass->parent = base_class;
+            n->form = SUPER_INIT;
+            for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        } else {
+            if (n->args || current->klass->parent != base_class) fail(line, "unknown base class");
+            n->form = SUPER;
+        }
+        return;
+    }
+    if (n->form == CALL && error_name(name)) {
+        if (n->discard || !n->args || n->args->next) fail(line, "expected one error message");
+        n->form = MAKE_ERROR;
+        n->left = n->args;
+        expression(n->left);
+        return;
+    }
+    if (n->form == CALL && (find_class(name) || lookup(n->token))) {
+        n->form = CONSTRUCT;
+        if (lookup(n->token)) n->slot = lookup(n->token)->slot;
+        else n->klass = find_class(name);
+        for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
+        return;
+    }
+
     if (n->form == CALL) {
         if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
             if (!n->args || n->args->next || n->discard)
@@ -49,6 +98,11 @@ static void expression(Node *n) {
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
     } else if (n->form == READ || n->form == ADDRESS_OF) {
         Node *binding = lookup(n->token);
+        if (!binding && n->form == READ && find_class(name)) {
+            n->form = CLASS_NAME;
+            n->klass = find_class(name);
+            return;
+        }
         if (!binding) fail(n->token->line, "undefined variable");
         n->slot = binding->slot;
     } else if (n->form != LITERAL) {
@@ -72,6 +126,52 @@ static void bind(Node *n, int local) {
     }
 }
 
+static void resolve_function(Node *fn) {
+    current = fn;
+    base = count;
+    for (Node *p = fn->args; p; p = p->next) {
+        if (lookup(p->token)) fail(p->token->line, "duplicate parameter");
+        bind(p, 1);
+        if (fn->method) fn->method->arity++;
+    }
+    resolve(fn->body);
+    count = base;
+    base = 0;
+    current = NULL;
+}
+
+static void resolve_class(Node *n) {
+    int line = n->token->line;
+    if (depth != 1 || current) fail(line, "classes must be top-level");
+    if (find_function(n->token)) fail(line, "duplicate class name");
+    Class *c = n->klass = declare_class(n->token->text, line);
+    Node *init = NULL;
+    for (Node *m = n->body; m; m = m->next) {
+        const char *name = m->token->text;
+        m->klass = c;
+        if (m->form == FUNCTION) {
+            m->method = declare_method(c, name, m->constructor, m->token->line);
+            m->method->private_member = m->private_member;
+            if (m->constructor) init = m;
+        } else if (m->form == ASSIGN && !m->body) {
+            Field *f = declare_field(c, name, m->token->line, 1);
+            f->private_member = m->private_member;
+            f->immutable = m->immutable;
+            if (m->type) {
+                f->annotation = m->type->text;
+                f->type = annotation_type(f->annotation, m->type->line);
+            }
+            // Field defaults run in a fresh constructor frame.
+            base = count;
+            expression(m->left);
+            base = 0;
+        } else fail(m->token->line, "expected class field or method");
+    }
+    if (init) resolve_function(init);
+    for (Node *m = n->body; m; m = m->next)
+        if (m->form == FUNCTION && m != init) resolve_function(m);
+}
+
 void resolve(Node *root) {
     int saved = count;
     depth++;
@@ -86,31 +186,38 @@ void resolve(Node *root) {
             if (n->right) expression(n->right);
             continue;
         }
+        if (n->form == CLASS) {
+            resolve_class(n);
+            continue;
+        }
+        if (n->form == FIELD_SET) {
+            expression(n->left);
+            expression(n->right);
+            if (n->left->form == THIS && current->constructor) {
+                Field *f = declare_field(current->klass, n->token->text, line, 0);
+                if (n->private_member) f->private_member = 1;
+            } else if (n->private_member) fail(line, "private field outside initializer");
+            continue;
+        }
         if (n->form == TRY) {
             resolve(n->body);
-            int outer = count;
-            depth++;
-            bind(n->left, 1);
-            resolve(n->otherwise);
-            depth--;
-            count = outer;
+            for (Node *h = n->otherwise; h; h = h->next) {
+                int outer = count;
+                bind(h, 1);
+                resolve(h->body);
+                count = outer;
+            }
             continue;
         }
         if (n->form == FUNCTION) {
-            if (type_name(n->token->text) || !strcmp(n->token->text, "len")) fail(line, "reserved builtin");
-            if (depth != 1) fail(line, "functions must be top-level");
+            const char *name = n->token->text;
+            if (type_name(name) || !strcmp(name, "len") || error_name(name)) fail(line, "reserved builtin");
+            if (current || depth != 1 || n->constructor || n->private_member)
+                fail(line, "invalid function declaration");
             if (function_count == SLOTS) fail(line, "too many functions");
-            if (find_function(n->token)) fail(line, "duplicate function");
-            functions[function_count++] = current = n;
-            base = count;
-            for (Node *p = n->args; p; p = p->next) {
-                if (lookup(p->token)) fail(p->token->line, "duplicate parameter");
-                bind(p, 1);
-            }
-            resolve(n->body);
-            count = base;
-            base = 0;
-            current = NULL;
+            if (find_function(n->token) || find_class(name)) fail(line, "duplicate function");
+            functions[function_count++] = n;
+            resolve_function(n);
             continue;
         }
         if (n->form == RETURN) {
@@ -123,7 +230,7 @@ void resolve(Node *root) {
             if (n->left) expression(n->left);
             continue;
         }
-        if (n->form == CALL) {
+        if (n->form == CALL || n->form == METHOD) {
             expression(n);
             continue;
         }

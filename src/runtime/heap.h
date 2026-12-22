@@ -5,6 +5,7 @@
 typedef struct Cell {
     Value value;
     Type type;
+    const char *annotation;
     int immutable;
     size_t cursor;
     struct Object *owner, *ref;

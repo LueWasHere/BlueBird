@@ -1,3 +1,4 @@
+#include "runtime/class.h"
 #include <string.h>
 #include "bytecode/code.h"
 #include "diagnostics/error.h"
@@ -12,16 +13,38 @@ static Instruction *emit(Op op, Node *n) {
     return i;
 }
 
-static Type constraint(Token *t) {
-    if (!t) return ANY;
-    Type type = type_name(t->text);
-    if (type != ANY) return type;
-    fail(t->line, "unknown type");
+static void annotate(Instruction *i, Token *t) {
+    if (!t) return;
+    i->annotation = t->text;
+    i->constraint = annotation_type(t->text, t->line);
 }
 
 static void expr(Node *n) {
     Token *t = n->token;
-    if (n->form == CALL) {
+    if (n->form == THIS) emit(SELF, n);
+    else if (n->form == SUPER) emit(BASE_VIEW, n);
+    else if (n->form == CLASS_NAME) {
+        emit(PUSH, n)->value = (Value){.type=CLASS_VALUE, .klass=n->klass};
+    } else if (n->form == MEMBER || n->form == MAKE_ERROR) {
+        expr(n->left);
+        emit(n->form == MEMBER ? FIELD_READ : ERROR_NEW, n)->name = t->text;
+    } else if (n->form == METHOD || n->form == CONSTRUCT || n->form == SUPER_INIT) {
+        if (n->form == METHOD) expr(n->left);
+        else if (n->klass) emit(PUSH, n)->value = (Value){.type=CLASS_VALUE, .klass=n->klass};
+        else emit(LOAD, n);
+        int count = 0;
+        for (Node *arg = n->args; arg; arg = arg->next) {
+            expr(arg);
+            count++;
+        }
+        Instruction *call = emit(n->form == METHOD ? DISPATCH : NEW_INSTANCE, n);
+        call->name = t->text;
+        call->other = count;
+        call->discard = n->discard && n->form != SUPER_INIT;
+        if (n->form == SUPER_INIT) emit(INSTALL_BASE, n);
+        if (n->form == METHOD && !n->discard && !n->retain_ref) emit(READ_RESULT, n);
+    } else if (n->form == CALL) {
+
         for (Node *arg = n->args; arg; arg = arg->next) expr(arg);
         Instruction *call = emit(INVOKE, n);
         call->jump = n->function->entry;
@@ -67,11 +90,11 @@ static void store(Node *n) {
     Instruction *i = emit(op, n);
     i->declare = n->declaration;
     i->immutable = n->immutable;
-    i->constraint = constraint(n->type);
+    annotate(i, n->type);
     i->other = n->left->slot;
 }
 
-static Type result_type;
+static Token *result_type;
 static int handlers;
 typedef struct { int breaks, continues, handlers; } Loop;
 static Loop *loop;
@@ -85,7 +108,36 @@ static void patch(int head, int destination) {
     }
 }
 
+static void statements(Node *root);
+
+static void function_body(Node *fn, Node *defaults) {
+    Node *params[SLOTS];
+    int count = 0;
+    if (fn) {
+        fn->entry = pc;
+        if (fn->method) fn->method->entry = pc;
+        if (fn->effect) emit(DECLARE_EFFECT, fn)->name = fn->effect->text;
+        for (Node *p = fn->args; p; p = p->next) params[count++] = p;
+    }
+    while (count) {
+        Node *p = params[--count];
+        Instruction *param = emit(STORE, p);
+        param->declare = 1;
+        annotate(param, p->type);
+    }
+    for (Node *field = defaults; field; field = field->next) {
+        if (field->form != ASSIGN) continue;
+        emit(SELF, field);
+        expr(field->left);
+        emit(FIELD_WRITE, field)->name = field->token->text;
+    }
+    result_type = !fn || (fn->type && !strcmp(fn->type->text, "none")) ? NULL : fn->type;
+    if (fn) statements(fn->body);
+    annotate(emit(RET, fn), result_type);
+}
+
 static void statements(Node *root) {
+
     for (Node *n = root; n; n = n->next) {
         if (n->form == BREAK || n->form == CONTINUE) {
             if (!loop) fail(n->token->line, "outside loop");
@@ -101,16 +153,31 @@ static void statements(Node *root) {
             emit(n->form == UPDATE ? SET_ITEM : EXTEND, n)->through_ref = n->through_ref;
             continue;
         }
+        if (n->form == FIELD_SET) {
+            expr(n->left);
+            expr(n->right);
+            emit(FIELD_WRITE, n)->name = n->token->text;
+            continue;
+        }
         if (n->form == TRY) {
-            Instruction *handler = emit(HANDLER, n->left);
+            Instruction *handler = emit(HANDLER, n);
             handlers++;
             statements(n->body);
             handlers--;
             emit(POP_HANDLER, n);
-            Instruction *skip = emit(JUMP, n);
+            int ends = pc;
+            emit(JUMP, n)->jump = -1;
             handler->jump = pc;
-            statements(n->otherwise);
-            skip->jump = pc;
+            for (Node *h = n->otherwise; h; h = h->next) {
+                Instruction *test = emit(MATCH_ERROR, h);
+                test->name = h->type ? h->type->text : NULL;
+                statements(h->body);
+                emit(JUMP, h)->jump = ends;
+                ends = pc - 1;
+                test->jump = pc;
+            }
+            emit(RAISE, n);
+            patch(ends, pc);
             continue;
         }
         if (n->form == THROW || n->form == PANIC) {
@@ -118,21 +185,18 @@ static void statements(Node *root) {
             emit(n->form == THROW ? RAISE : ABORT_VM, n);
             continue;
         }
-        if (n->form == FUNCTION) {
+        if (n->form == CLASS || n->form == FUNCTION) {
             Instruction *skip = emit(JUMP, n);
-            n->entry = pc;
-            Node *params[SLOTS];
-            int count = 0;
-            for (Node *p = n->args; p; p = p->next) params[count++] = p;
-            while (count) {
-                Node *p = params[--count];
-                Instruction *param = emit(STORE, p);
-                param->declare = 1;
-                param->constraint = constraint(p->type);
+            if (n->form == FUNCTION) function_body(n, NULL);
+            else {
+                Node *init = NULL;
+                for (Node *m = n->body; m; m = m->next)
+                    if (m->constructor) init = m;
+                n->klass->entry = pc;
+                function_body(init, n->body);
+                for (Node *m = n->body; m; m = m->next)
+                    if (m->form == FUNCTION && m != init) function_body(m, NULL);
             }
-            result_type = n->type && !strcmp(n->type->text, "none") ? ANY : constraint(n->type);
-            statements(n->body);
-            emit(RET, n)->constraint = result_type;
             skip->jump = pc;
             continue;
         }
@@ -140,10 +204,10 @@ static void statements(Node *root) {
             if (n->left) expr(n->left);
             Instruction *ret = emit(RET, n);
             ret->has_value = n->left != NULL;
-            ret->constraint = result_type;
+            annotate(ret, result_type);
             continue;
         }
-        if (n->form == CALL) {
+        if (n->form == CALL || n->form == METHOD || n->form == SUPER_INIT || n->form == CONSTRUCT) {
             expr(n);
             continue;
         }
@@ -195,7 +259,7 @@ static void statements(Node *root) {
             continue;
         }
         // Only direct assignments can retain returned references.
-        if (n->form == ASSIGN && n->left->form == CALL) n->left->retain_ref = 1;
+        if (n->form == ASSIGN && (n->left->form == CALL || n->left->form == METHOD)) n->left->retain_ref = 1;
         if (n->form != REF) expr(n->left);
         if (n->body) {
             if (n->body->left->form == CALL) n->body->left->retain_ref = 1;

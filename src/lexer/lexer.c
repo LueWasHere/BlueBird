@@ -116,7 +116,7 @@ static char *scan(char *p, int line, int indent, int depth) {
             t->kind = RANGE;
             p++;
         } else {
-            if (!strchr("=<>+*/%!|[]-(),:;{}@", c)) fail(line, "unexpected character");
+            if (!strchr(".&=<>+*/%!|[]-(),:;{}@", c)) fail(line, "unexpected character");
             t->kind = c;
         }
         size_t n = p - begin;

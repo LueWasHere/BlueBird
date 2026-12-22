@@ -1,3 +1,4 @@
+#include "runtime/class.h"
 #include <string.h>
 #include "ast/node.h"
 #include "diagnostics/error.h"
@@ -112,7 +113,17 @@ static Node *parse_expr(int minimum) {
         value = node(UNARY, at++);
         value->left = parse_expr(level);
     } else value = atom();
-    while (at->kind == '[' && at->line == at[-1].line) {
+    while ((at->kind == '[' || at->kind == '.') && at->line == at[-1].line) {
+        if (take('.')) {
+            Node *member = node(MEMBER, expect(NAME));
+            member->left = value;
+            if (at->kind == '(') {
+                member->form = METHOD;
+                member->args = arguments(0);
+            }
+            value = member;
+            continue;
+        }
         Node *index = node(INDEX, at++);
         index->left = value;
         index->right = expression();
@@ -142,8 +153,14 @@ static Node *suite(Token *start) {
     return block(at->indent, 0);
 }
 
-static Node *statement(void) {
+static Node *statement_body(void) {
     Token *start = at;
+    if (word("class")) {
+        at++;
+        Node *n = node(CLASS, expect(NAME));
+        n->body = suite(start);
+        return n;
+    }
     if (word("guard")) {
         Node *n = node(IF, at++);
         n->left = expression();
@@ -159,33 +176,42 @@ static Node *statement(void) {
     if (word("panic") || word("throw")) {
         Node *n = node(word("panic") ? PANIC : THROW, start);
         at++;
-        if (word("ValueError") && at[1].kind == '(') {
-            at += 2;
-            n->left = expression();
-            expect(')');
-        } else n->left = expression();
+        n->left = expression();
         return n;
     }
     if (word("try")) {
         Node *n = node(TRY, at++);
         n->body = suite(start);
-        if (!word("catch") || (at->line != at[-1].line && at->indent != start->indent))
-            fail(at->line, "expected catch");
-        Token *keyword = at++;
-        n->left = node(ASSIGN, expect(NAME));
-        n->otherwise = suite(keyword);
+        Node **tail = &n->otherwise;
+        do {
+            if (!word("catch") || (at->line != at[-1].line && at->indent != start->indent))
+                fail(at->line, "expected catch");
+            Token *keyword = at++;
+            Node *handler = node(CATCH, expect(NAME));
+            if (take(':')) {
+                handler->type = expect(NAME);
+                if (!error_name(handler->type->text)) fail(keyword->line, "expected error type");
+            }
+            handler->body = suite(keyword);
+            *tail = handler;
+            tail = &handler->next;
+            if (!handler->type || !strcmp(handler->type->text, "Error")) break;
+        } while (word("catch") && (at->line == at[-1].line || at->indent == start->indent));
         return n;
     }
     if (word("fn")) {
         at++;
+        int constructor = take('&');
         Node *n = node(FUNCTION, expect(NAME));
+        n->constructor = constructor;
+        if (constructor && strcmp(n->token->text, "init")) fail(start->line, "expected &init");
         if (at->kind == '(') n->args = arguments(1);
         if (take(ARROW)) {
             n->type = expect(NAME);
             if (take('|')) {
                 expect('!');
-                if (!word("ValueError")) fail(at->line, "expected ValueError");
-                at++;
+                if (at->kind != NAME || !error_name(at->text)) fail(at->line, "expected error type");
+                n->effect = at++;
             }
         }
         n->body = suite(start);
@@ -254,9 +280,14 @@ static Node *statement(void) {
         n->body = suite(start);
         return n;
     }
-    if (at->kind == NAME && at[1].kind == '(') {
-        Node *call = atom();
-        if (call->form != CALL) fail(start->line, "expected call");
+    if (at->kind == NAME && (at[1].kind == '(' || at[1].kind == '.')) {
+        Node *call = expression();
+        if (call->form == MEMBER && take('=')) {
+            call->form = FIELD_SET;
+            call->right = expression();
+            return call;
+        }
+        if (call->form != CALL && call->form != METHOD) fail(start->line, "expected call");
         call->discard = 1;
         return call;
     }
@@ -289,6 +320,17 @@ static Node *statement(void) {
         expect(',');
         n->body->left = expression();
     }
+    return n;
+}
+
+static Node *statement(void) {
+    int priv = word("priv");
+    int visible = priv || word("pub");
+    if (visible) at++;
+    Node *n = statement_body();
+    if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
+        fail(n->token->line, "invalid visibility modifier");
+    n->private_member = priv;
     return n;
 }
 

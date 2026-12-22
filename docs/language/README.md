@@ -2,7 +2,7 @@
 
 ## Executable subset
 
-Run examples 00 through 06 with the CLI. Example 06 intentionally fails.
+Run examples 00 through 08 with the CLI. Examples 06 and 07 intentionally fail on their final statements.
 The other numbered examples are design sketches.
 
 - Use one statement per line or separate statements with semicolons.
@@ -110,13 +110,69 @@ catch reason
 `guard (condition) { ... }` runs its block when true, matching the two
 README examples. Neither form implicitly exits the function.
 
-`throw` delivers a string to the nearest active catch, including across
-function calls. The catch variable is local to the handler. A handler
-can throw again. `panic` always terminates execution. Ordinary VM
-diagnostics remain fatal. `ValueError(message)` is shorthand for a string
-payload in panic and throw statements. The optional `| !ValueError`
-annotation is accepted but does not yet enforce a typed effect.
+Use names beginning with a capital letter and ending in `Error` for
+error types. Construct an error with one string argument. Its read-only
+fields are `.type` and `.message`. Printing an error displays its message.
 
-Classes, inheritance and typed exception enforcement remain future work.
+```bluebird
+try
+    throw InputError("empty name")
+catch err: InputError
+    print(err.message)
+catch other
+    print(other.type)
+```
 
-Use the suffix `Error` for all error types. The keyword at the call site selects whether the error can be caught.
+Handlers are tested in order. A typed catch matches the exact name.
+An untyped catch or `catch err: Error` matches any error. An unmatched
+throw propagates to the next enclosing handler, including across calls.
+Throwing a plain string wraps it in `Error`. Rethrowing the caught
+value preserves its type. A function annotated with `| !InputError`
+can handle other errors locally. If a different error escapes, the VM
+reports a contract violation. Omit the annotation or use `| !Error`
+to permit any error.
+
+`panic` always terminates execution, even inside a matching try block.
+Ordinary VM diagnostics remain fatal. Error types currently carry one
+message and support no custom fields or error subclass hierarchy.
+
+## Classes and methods
+
+```bluebird
+class Counter
+    priv count: int32 = 0
+    fn &init(start) { this.count = start }
+    fn step
+        this.count = this.count + 1
+        return this.count
+    fn description { return "counter" }
+
+print(Counter.description())
+c = Counter(4)
+print(c.step())
+```
+
+Declare a class before using it. Each construction evaluates field defaults,
+then calls `&init` if present. Calling the class produces the instance.
+A class without a constructor accepts zero arguments. A constructor can
+also introduce fields by assigning to `this.name`. Names are public unless
+marked `priv`. Private access is restricted to the declaring class.
+
+Methods using `this` or `super` require an instance. Other methods can
+be called on either the class or an instance. A call on a class alias
+works the same way. Ordinary assignment copies an instance, including
+its base state. Use `r = ref c` to share the binding. A method that
+writes to an immutable receiver fails at the write.
+
+### Inheritance
+
+Use `super(Base, arg)` inside the constructor to initialize one previously
+declared base class. Omit the comma and argument for a zero-argument
+base constructor. Each successful construction must initialize the base
+exactly once. A subclass method with the same name overrides the base
+method. Lookup starts at the receiver and falls back to its base.
+`super(Base).method()` selects the base implementation and its own field
+state. A parameter annotated with the base class accepts a subclass.
+
+See [the original inheritance example](../../bluebird/examples/08_inheritance_override.bb)
+and [the class integration test](../../tests/integration/classes.bb).

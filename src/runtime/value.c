@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "runtime/heap.h"
+#include "runtime/class.h"
 #include "diagnostics/error.h"
 
 Type type_name(const char *name) {
@@ -78,7 +79,8 @@ static void show(FILE *out, Value v, unsigned depth) {
         fputc(v.type == LIST ? ']' : '}', out);
         return;
     }
-    if (v.type == STR) fputs(v.string, out);
+    if (v.type == STR || v.type == ERROR_VALUE) fputs(v.string, out);
+    else if (v.type == CLASS_VALUE || v.type == INSTANCE) fprintf(out, "<%s>", v.klass->name);
     else if (v.type == BOOL) fputs(v.number ? "true" : "false", out);
     else if (v.type == REAL) fprintf(out, "%.15g", v.real);
     else if (v.type == U64) fprintf(out, "%" PRIu64, v.wide);

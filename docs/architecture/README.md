@@ -37,12 +37,12 @@ during nested calls.
 
 ## Exceptions and collection
 
-A try block records the current frame, operand stack height, handler
-address and catch slot. A throw pops the nearest handler and restores
-that state before binding its message. Returning normally discards any
+A try block records the current frame, operand stack height and handler
+address. A throw pops the nearest handler and restores
+that state before matching the error. Returning normally discards any
 handlers belonging to the departing frame. Panic bypasses handlers.
 
-Strings, lists, dictionaries and promoted bindings use a nonmoving mark-and-sweep heap.
+Instances, strings, lists, dictionaries and promoted bindings use a nonmoving mark-and-sweep heap.
 At instruction boundaries the VM checks an allocation threshold,
 initially 64 KiB and then twice the surviving bytes plus 64 KiB.
 It marks operand stack values and all binding slots in active frames,
@@ -90,3 +90,25 @@ Use matching BlueBird and C implementations of a small library as the
 acceptance test. Run identical callers against both, including a callback
 that triggers collection while C retains a handle. C extensions run with
 process privileges and require a build for each target platform.
+
+## Object execution
+
+The resolver records class descriptors, member visibility and whether
+each method uses a receiver. The compiler emits one constructor entry
+per class, including a default entry for classes without an initializer.
+Field defaults and the initializer run in the same new frame. The VM
+keeps the receiver in that frame and traces it during collection.
+
+Instances use the existing traced value array. Slot zero holds an optional
+base instance. The remaining slots contain the declaring class's fields.
+Method dispatch walks the class chain and selects the corresponding
+receiver. This preserves different base and derived values for identically
+named fields. Class metadata lives for the single-file compilation and
+execution session. The current limits are 256 classes, 256 methods and
+256 field descriptors across the program. Instance copying is limited to
+128 nested levels.
+
+A handler restores the operand stack and pushes the error for ordered
+matching. A successful match consumes the error and binds it locally.
+Exhausting the clauses raises it again. The VM checks declared error
+types on frames exited during unwinding. A panic bypasses this path.

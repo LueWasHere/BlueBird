@@ -16,6 +16,11 @@ check("bluebird/examples/01_indentsVbraces.bb", "indent\nbraces\n")
 check("bluebird/examples/02_autoSemicolons.bb", "one\ntwo\nthree\n")
 check("bluebird/examples/03_none_reinforcement.bb", "pong\n")
 check("bluebird/examples/04_scoping.bb", "inner 10\nouter 0\n")
+check("bluebird/examples/07_class_staticVinstance.bb", "static-like\nn=5\n", "instance required")
+check("bluebird/examples/08_inheritance_override.bb", "base\nbase\n…and sub\n")
+check("tests/integration/classes.bb", "animal\nMax: woof\n1 0 dog\nMax: woof\n2 Max\nMax: woof\n2\n")
+check("tests/integration/typed_errors.bb", "InputError bad input\nValueError value\nError text\ngone\nlocal\n")
+check("tests/regression/object_roots.bb", "alive!\n")
 check("tests/integration/strings.bb", 'BlueBird: {x} = 8\none\ntwo it\'s a"b \\\n[4, 5]\n')
 check("tests/regression/escaping.bb", "11 8 10\nalive\n")
 check("tests/integration/collections.bb",
@@ -43,6 +48,26 @@ with TemporaryDirectory() as directory:
                     "for i in 0..9000 { step(i) }\nprint(step(4), step(0))")
     check(file, "5 1\n")
     for source, message in [
+        ('fn f -> none | !InputError { throw ValueError("bad") }\ntry { f() } catch e {}',
+         "undeclared error type"),
+        ('class A {}\nclass B { fn &init { if false { super(A) } } }\nB()', "base not initialized"),
+        ("class C { priv x = 1 }\nprint(C().x)", "private field"),
+        ("class C { priv x = 1 }\nc = C()\nc.x = 3", "private field"),
+        ("class C { priv fn f {} }\nC.f()", "private method"),
+        ("class C { priv fn &init {} }\nC()", "private constructor"),
+        ("class C { fn &init(x) {} }\nC()", "wrong argument count"),
+        ("class C { fn f(x) {} }\nC.f()", "wrong argument count"),
+        ("class C { fn f {} }\nC.g()", "unknown method"),
+        ("class C { fn &init { super(C) } }", "invalid base"),
+        ("class C { x: Uint8 = 1 }\nc = C()\nc.x = 256", "out of range"),
+        ("class C { imut x = 1 }\nc = C()\nc.x = 2", "immutable field"),
+        ("class C { x = 1; fn f { this.x = 2 } }\nimut c = C()\nc.f()", "immutable instance"),
+        ("class A {}\nclass B {}\nx: A = B()", "class type mismatch"),
+        ('x: InputError = ValueError("bad")', "error type mismatch"),
+        ('try { panic ValueError("fatal") } catch e: ValueError {}', "panic: fatal"),
+        ('try { throw ValueError("bad") } catch e: OtherError {}', "uncaught throw: bad"),
+        ("print(this.x)", "this outside method"),
+        ("fn &init {}", "invalid function declaration"),
         ('print(f"{1")', "unterminated"),
         ('print(f"}")', "unmatched"),
         ('print("bad\\q")', "unknown escape"),

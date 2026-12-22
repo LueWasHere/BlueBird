@@ -2,11 +2,15 @@
 #include "lexer/token.h"
 
 typedef enum { LITERAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, MAP, UPDATE, APPEND, INDEX, LENGTH, ASSIGN, PRINT, LOOP, EACH, WHILE, BREAK, CONTINUE, ADDRESS_OF, REF, WRITE,
+               CLASS, THIS, CLASS_NAME, MEMBER, METHOD, FIELD_SET, SUPER, SUPER_INIT, CONSTRUCT, MAKE_ERROR, CATCH,
                FUNCTION, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
 typedef struct Node Node;
 struct Node {
     Form form;
-    Token *token, *type;
+    Token *token, *type, *effect;
+    struct Class *klass;
+    struct Method *method;
+    int private_member, constructor;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int entry, discard, through_ref, retain_ref;
     int immutable, declaration, slot, limit;
