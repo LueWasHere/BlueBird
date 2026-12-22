@@ -42,6 +42,7 @@ test: bytecode-conformance all build/value-test build/heap-test build/extensions
 	python3 tests/bytecode/linkage.py
 	python3 tests/bytecode/dynamic.py
 	python3 tests/bytecode/callbacks.py
+	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
