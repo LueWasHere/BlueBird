@@ -1,0 +1,149 @@
+# Extension ABI 0.1
+
+[Module contract](README.md) · [Image format](bytecode.md)
+
+This draft defines the boundary shared by BBVM and the future native
+runtime. Target C17 with the platform C calling convention. Extensions
+include `<bluebird.h>` and link without private runtime symbols. C++ clients
+must expose C linkage and contain all C++ exceptions inside the extension.
+
+## Registration
+
+One exported symbol per dynamic provider. Static providers register an
+equivalent function pointer under a logical module name.
+
+```c
+typedef uint32_t BBStatus;
+typedef struct BBContext BBContext;
+typedef struct BBApi BBApi;
+typedef struct BBModule BBModule;
+typedef BBStatus (*BBFunction)(BBContext *);
+typedef BBStatus (*BBInit)(const BBApi *, BBModule *);
+
+BBStatus bb_module_init_v1(const BBApi *api, BBModule *module);
+```
+
+The symbol suffix identifies the registration protocol. Language, BBVM,
+module version, SDK API and runtime ABI are separate versions. Provider and
+host use the target's natural C alignment, fixed-width integers for status,
+version and flags, and `size_t` for host buffer lengths. Do not pass C enums,
+variadic arguments, bitfields, packed structs or VM layouts across the ABI.
+
+The host supplies a read-only function table starting with
+`uint32_t abi_major, abi_minor, struct_size, flags` in order. Flags are zero.
+Check this prefix before reading later fields. During 0.x require exact
+major and minor and at least the required table size. From 1.0 allow newer
+minor hosts with a compatible prefix. Append fields only within a stable
+major. Publish exact offsets and compile-time checks per target with the SDK.
+
+The module builder is opaque and valid only during initialization. The
+provider declares its name, version, functions with canonical signatures,
+per-runtime state and optional shutdown hook through the table. The host
+copies metadata and rejects duplicates. Initialization succeeds only with
+BB_OK and complete registration. Roll back failed initialization, release
+roots and dispose initialized providers in reverse order. Initialization
+cannot call user code. Register once per runtime, allow separate runtime
+instances, and unload only after active calls, cleanup and shutdown finish.
+
+A signature includes ordered parameter names, type and value/reference
+mode, result and allowed throw descriptor. Compare logical type names across
+modules. Numeric image IDs are local. The SDK should generate registrations
+from `.bbi` to avoid hand-maintained duplication. Type-check the actual call
+even after registration succeeds.
+
+## Call lifecycle
+
+1. Resolve the provider, validate the argument count and enforce the
+   signature with the same checked conversions as BlueBird. Create a native
+   frame with a fresh context, rooted arguments, result and pending error.
+2. Enter the extension on the runtime's owning thread. Its private state
+   belongs to this runtime. A nested callback gets a new context. Suspend
+   the caller and keep its roots visible.
+3. On return validate status, effect and result before copying the result
+   into the caller or discarding it. Release the frame's temporary roots on
+   every path. A discarded return still must satisfy its declared type.
+
+| Status | Required state | Action |
+|---|---|---|
+| 0 BB_OK | Exactly one result or explicit completion without a value | Validate against the return descriptor |
+| 1 BB_THROW | One pending error, no result | Check the effect and propagate to a matching BlueBird handler |
+| 2 BB_PANIC | Fatal diagnostic, no result | Permit cleanup only, then terminate execution without handlers |
+
+Reject unknown status, double completion, undeclared throws and missing or
+conflicting results as fatal contract violations. `none` is a return
+descriptor only. SDK functions report status with typed out-parameters.
+A convenience macro can return early only where no C cleanup is owed.
+
+A callback throw returns BB_THROW with the original rooted error and trace.
+The C caller can release resources and propagate it. A panic is sticky.
+Cleanup and status propagation remain permitted. No new callback may run
+after panic. Put an internal error boundary around VM operations entered
+from C. Never jump over extension frames with `longjmp`. Native crashes and
+undefined behavior are outside the language exception model.
+
+## Handles and types
+
+Use opaque context-owned handle tokens. Validate owner, lifetime and
+generation before lookup. Never expose a pointer into a VM slot, frame,
+object or allocation arena. Never serialize a token. Detect stale handles
+without dereferencing freed storage.
+
+| Operation family | Contract |
+|---|---|
+| Argument and result | Zero-based indexed access, rooted temporaries and explicit value or no-value completion |
+| Scalars | Checked fixed-width signed and unsigned access, finite floats, booleans and one-byte chars. Preserve declared width constraints. |
+| Strings | Borrow a const pointer plus byte length, or copy into caller storage. Embedded zero bytes are valid. String construction copies bytes. |
+| Collections | Checked list and dictionary access through handles. Respect BlueBird copy and rebinding rules. |
+| References | Read and write only through checked target bindings. Retain the binding itself for a persistent reference. |
+| Lifetime | Retain a local into a runtime-owned persistent root, borrow into a live context, release exactly once. |
+| Callables | Invoke a named callable with a handle array and count. Check the actual signature before dispatch. |
+| Errors | Create a named error with a length-delimited message, propagate an existing error or request a fatal panic. |
+
+Root temporary handles until their call exits. Borrowed string views are
+valid through nested calls and collection while their original immutable
+string is rooted in that context. Retaining a handle does not extend a
+borrowed pointer's lifetime. Reborrow in a later context. Reclaim remaining
+persistent roots during shutdown and diagnose leaks in debug builds.
+
+The collector must trace every active native frame, pending value, callback
+and persistent root. A nonmoving collector can still reclaim an unreachable
+object. Workers may process C-owned copies independently, but only the
+owning thread can use handles, invoke callbacks or interact with the runtime.
+Reject a wrong-thread call before accessing runtime state.
+
+## Source semantics
+
+```bluebird
+fn apply(operation: callable, value: int32) -> int32
+    return operation(value)
+
+fn twice(x: int32) -> int32
+    return x + x
+
+operation = twice
+print(apply(operation, 21))
+```
+
+A bare visible free function name in value position denotes its callable.
+Local bindings win. Calls through a callable check its concrete target at
+runtime. Direct calls keep their existing checks. Only named free functions
+and imported free functions participate initially. No implicit receiver
+capture, closures, anonymous functions or lookup by string.
+
+```bluebird
+pub fn increment(value: ref int32) -> none
+    @value = value + 1
+
+x: int32 = 10
+r = ref x
+increment(r)
+print(x)
+```
+
+Require an explicit reference argument for a reference parameter. Bind the
+original writable cell with the exact declared target type. Reject a plain
+value, immutable target, untyped target or width mismatch before invocation.
+Forwarding preserves the cell. Reading sees its current value. Use explicit
+write-through for updates. Ordinary value parameters continue to receive
+values, including when the caller supplies a reference. C code must obey
+these same rules. Reference arguments may survive a callback and collection.
