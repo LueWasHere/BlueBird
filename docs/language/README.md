@@ -62,6 +62,35 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
 
 See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
 
+## Named functions as values
+
+Use a visible free function's name without parentheses to get its value.
+Pass it as an argument, store it in a collection or return it from another
+function. The [runnable example](../../bluebird/examples/functions/apply.bb)
+also calls a function retrieved from a dictionary.
+
+```bluebird
+fn twice(n: int32) -> int32
+    return n * 2
+
+fn apply(operation: callable, value: int32) -> int32
+    return operation(value)
+
+operation = twice
+print(apply(operation, 21))  # 42
+```
+
+A `callable` binding accepts named free functions, including visible imports
+and standard library functions such as `gcd`. It carries no fixed signature.
+The target retains its own parameter checks, result contract, error behavior
+and reference-return semantics. A local binding shadows a function name.
+The callee is evaluated once before the arguments. Calls can chain, as in
+`choose()(3)` or `operations[0](3)`. Calls used as statements discard results.
+
+A callable cannot capture a receiver or local environment. Classes still
+support construction through aliases. They do not satisfy a `callable`
+annotation. Built-in syntax such as `print` and `len` has no function value.
+
 ## Local modules
 
 Run `build/bluebird bluebird/examples/modules/main.bb` to print `25`.

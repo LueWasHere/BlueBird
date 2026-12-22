@@ -114,7 +114,6 @@ static Node *atom(void) {
     }
     Node *n = node(READ, expect(NAME));
     if (at->kind == '(') {
-        t->bare_call = 1;
         n->form = CALL;
         n->args = arguments(0);
     }
@@ -140,7 +139,15 @@ static Node *parse_expr(int minimum) {
         value = node(UNARY, at++);
         value->left = parse_expr(level);
     } else value = atom();
-    while ((at->kind == '[' || at->kind == '.') && at->line == at[-1].line) {
+    while ((at->kind == '[' || at->kind == '.' || at->kind == '(') &&
+           at->line == at[-1].line) {
+        if (at->kind == '(') {
+            Node *call = node(INDIRECT, at);
+            call->left = value;
+            call->args = arguments(0);
+            value = call;
+            continue;
+        }
         if (take('.')) {
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
@@ -343,14 +350,21 @@ static Node *statement_body(void) {
         n->body = suite(start);
         return n;
     }
-    if (at->kind == NAME && (at[1].kind == '(' || at[1].kind == '.')) {
+    if (at->kind == '(' || (at->kind == NAME &&
+        (at[1].kind == '(' || at[1].kind == '.' || at[1].kind == '['))) {
         Node *call = expression();
+        if (call->form == INDEX && call->left->form == READ && take('=')) {
+            Node *update = node(UPDATE, call->left->token);
+            update->left = call->right;
+            update->right = expression();
+            return update;
+        }
         if (call->form == MEMBER && take('=')) {
             call->form = FIELD_SET;
             call->right = expression();
             return call;
         }
-        if (call->form != CALL && call->form != METHOD) fail(start->offset, "expected call");
+        if (call->form != CALL && call->form != INDIRECT && call->form != METHOD) fail(start->offset, "expected call");
         call->discard = 1;
         return call;
     }

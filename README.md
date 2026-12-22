@@ -37,7 +37,7 @@ The reference keeps `local` alive after `make` returns. The `int32` constraint
 travels with it. An out-of-range write still fails.
 
 > **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
-> and ARM64. BBVM 0.1 is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules)
+> and ARM64. BBVM is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules)
 > and the [standard library](bluebird/std/). Call functions like `trim()`,
 > `gcd()` and `read_text()` directly without imports.
 
@@ -127,6 +127,20 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
 Explore the [language guide](docs/language/), [all 12 examples](bluebird/examples/)
 or the [complete Fibonacci program](bluebird/examples/10_fib.bb).
 Examples 06 and 07 deliberately end in errors to demonstrate diagnostics.
+
+### Passing functions
+
+Pass a named function directly, including functions from the standard library.
+
+```bluebird
+fn apply(operation: callable, a, b)
+    return operation(a, b)
+
+print(apply(gcd, 54, 24))  # 6
+```
+
+[Function values](docs/language/#named-functions-as-values) use the experimental
+BBVM 0.2 callable instructions. Existing 0.1 images remain supported.
 
 ## Portable bytecode
 

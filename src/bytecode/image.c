@@ -160,7 +160,10 @@ static void finish(BBImage *b, Reader r) {
 static void directory(BBImage *b, size_t length) {
     Reader r = {0, length};
     if (word(b, &r) != 0x4d564242) reject(b, "invalid BBVM magic");
-    if (word(b, &r) != 0x00010000) reject(b, "unsupported BBVM version");
+    Id version = word(b, &r);
+    if (version != 0x00010000 && version != 0x00020000) reject(b, "unsupported BBVM version");
+    b->minor = version >> 16;
+    Id required = 9;
     if (word(b, &r)) reject(b, "unsupported feature");
     Id n = word(b, &r);
     if (word(b, &r) != 32) reject(b, "invalid directory offset");
@@ -172,15 +175,23 @@ static void directory(BBImage *b, size_t length) {
     for (Id i = 0; i < n; i++) {
         Id id = word(b, &r);
         Id flags = word(b, &r);
-        if (id <= previous || (i < 7 && id != i + 1) || flags != (id <= 7))
+        bool extension = b->minor == 2 && id >= 9 && id <= 11;
+        if (id <= previous || (i < 7 && id != i + 1) || flags != (id <= 7 || extension))
             reject(b, "invalid or unsupported section");
         previous = id;
         if (wide(b, &r) != pos) reject(b, "noncontiguous section");
         uint64_t size = wide(b, &r);
         if (size > length - pos) reject(b, "invalid section length");
         if (id <= 8) b->sections[id] = (Reader){pos, pos + size};
+        if (extension) {
+            // No native dependencies are supported by this reader yet.
+            Reader table = {pos, pos + size};
+            if (id != required++ || size != 4 || word(b, &table))
+                reject(b, "invalid or unsupported extension table");
+        }
         pos += size;
     }
+    if (b->minor == 2 && required != 12) reject(b, "missing extension table");
     if (pos != length) reject(b, "incorrect file extent");
 }
 
@@ -255,7 +266,7 @@ bool is_error(BBImage *b, Id t) {
 }
 
 static void descriptor(BBImage *b, Id t) {
-    if (t > 19 && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
+    if (t > (b->minor == 2 ? 20u : 19u) && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
 }
 
 static Binding binding(BBImage *b, Reader *r, Id mask) {
@@ -277,6 +288,7 @@ static void declarations(BBImage *b) {
         t->name = name_id(b, word(b, &r));
         t->kind = read_le(b, &r, 1);
         t->owner = word(b, &r);
+        if (b->minor == 2 && literal(b, t->name, "callable")) reject(b, "reserved type name");
         static const char *reserved[] = {"bool","int8","int16","int32","int64",
             "Uint8","Uint16","Uint32","Uint64","float32","float64","Ufloat32",
             "Ufloat64","char","string","list","dict","dictionary","Error","class","none"};

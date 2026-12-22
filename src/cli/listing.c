@@ -33,7 +33,7 @@ static void type(FILE *out, Id t) {
     static const char *const types[] = {
         "any", "bool", "int8", "int16", "int32", "int64", "Uint8", "Uint16",
         "Uint32", "Uint64", "float32", "float64", "Ufloat32", "Ufloat64",
-        "char", "string", "list", "dict", "Error", "class"
+        "char", "string", "list", "dict", "Error", "class", "callable"
     };
     if (t == NONE) fputs("none", out);
     else if (t >= 256) fprintf(out, "type%u", t);
@@ -59,7 +59,8 @@ static void constants(FILE *out, BBImage *b) {
 
 static void directory(FILE *out, BBImage *b) {
     static const char *const names[] = {
-        "", "CONST", "TYPE", "GLOBAL", "FUNC", "CLASS", "CODE", "EXCP", "DEBUG"
+        "", "CONST", "TYPE", "GLOBAL", "FUNC", "CLASS", "CODE", "EXCP", "DEBUG",
+        "SIGNATURE", "MODULE", "EXTERNAL"
     };
     Reader header = {12, 32};
     Id count = word(b, &header);
@@ -68,7 +69,7 @@ static void directory(FILE *out, BBImage *b) {
     // Verified files are capped at 16 MiB. The upper halves of file
     // offsets and sizes have already been checked to be zero.
     Id size = word(b, &header);
-    fprintf(out, "BBVM 0.1  |  %u bytes  |  entry fn%u  |  debug %s\n", size, b->entry,
+    fprintf(out, "BBVM 0.%u  |  %u bytes  |  entry fn%u  |  debug %s\n", b->minor, size, b->entry,
             b->sections[8].pos ? "present" : "absent");
     fprintf(out, "Constants %u   Types %u   Globals %u   Functions %u   Classes %u   Handlers %u\n",
             b->constants, b->types, b->globals, b->functions, b->classes, b->handlers);
@@ -81,7 +82,7 @@ static void directory(FILE *out, BBImage *b) {
         word(b, &r);
         Id bytes = word(b, &r);
         word(b, &r);
-        fprintf(out, "%-7s %8u %8u %9u   %s\n", id <= 8 ? names[id] : "UNKNOWN", id,
+        fprintf(out, "%-7s %8u %8u %9u   %s\n", id <= (b->minor == 2 ? 11u : 8u) ? names[id] : "UNKNOWN", id,
                 start, bytes, flags ? "required" : "optional");
     }
 }
@@ -178,7 +179,7 @@ static void operand(FILE *out, char kind, Id x, Id mode, Id op) {
     case 'M': fprintf(out, "%%%u", x); break;
     case 'J': fprintf(out, ":L%u", x); break;
     case 'T': type(out, x); break;
-    case 'V': fprintf(out, "%u", x); break;
+    case 'K': case 'V': fprintf(out, "%u", x); break;
     }
 }
 
@@ -218,7 +219,7 @@ static bool render(FILE *out, BBImage *b, bool assembly) {
     unsigned char *targets = assembly ? calloc(length, 1) : NULL;
     if (assembly && !targets) { perror("disasm"); return false; }
     if (assembly) {
-        fprintf(out, ".bbvm 0.1\n.entry fn%u\n\n", b->entry);
+        fprintf(out, ".bbvm 0.%u\n.entry fn%u\n\n", b->minor, b->entry);
         constants(out, b);
         for (Id i = 0; i < b->handlers; i++) {
             Handler h = b->handler[i];

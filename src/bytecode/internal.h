@@ -30,6 +30,7 @@ typedef struct { Id fn, pc; } TraceSite;
 struct BBImage {
     unsigned char *bytes;
     Reader sections[9];
+    Id minor;
     Id entry, constants, types, globals, functions, classes, handlers;
     Constant *pool;
     Named *named;

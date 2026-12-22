@@ -59,6 +59,8 @@ const Opcode bb_opcodes[256] = {
     [0xa0] = {"CAST", "DTS"},
     [0xa1] = {"FORMAT", "DS"},
     [0xa2] = {"CONCAT", "DSS"},
+    [0xb0] = {"LOAD_FUNCTION", "DKF"},
+    [0xb1] = {"CALL_INDIRECT", "QSA"},
     [0xc0] = {"SERVICE", "VA"},
     [0xc1] = {"READ_FILE", "DS"},
     [0xc2] = {"WRITE_FILE", "DSS"},
@@ -67,7 +69,7 @@ const Opcode bb_opcodes[256] = {
 
 typedef struct {
     Id pc, op, dest, jump, base, count, reads[3], nread;
-    bool reached, queued;
+    bool reached, queued, join, scalar_move;
 } Instruction;
 
 static bool receiver(Function *f, Id slot) {
@@ -78,7 +80,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if (!format) reject(b, "unknown opcode");
+    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
     Id global = ABSENT;
@@ -117,6 +119,9 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "invalid error operand");
                 if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc3)) && type && type != 15)
                     reject(b, "expected string");
+                if (op == 0x11 && type && type != 19 && type != 20)
+                    in->scalar_move = true;
+                if (op == 0xb1 && type && type != 20) reject(b, "expected callable");
                 if (op == 0x61 && type && type != 19) reject(b, "expected class object");
                 if (op == 0x77 && type && type != 16 && type != 17)
                     reject(b, "expected collection");
@@ -135,8 +140,18 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                 (op == 0x71 && in->count % 2)) reject(b, "invalid argument window");
             if (callee && in->count != callee->arity) reject(b, "wrong argument count");
             break;
+        case 'K':
+            if (x) reject(b, "unsupported callable kind");
+            break;
         case 'F':
             if (x >= b->functions || b->fn[x].owner != ABSENT) reject(b, "invalid callee");
+            if (op == 0xb0) {
+                if (x == b->entry) reject(b, "entry is not callable");
+                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+                    reject(b, "expected callable destination");
+                in->base = x; // LOAD_FUNCTION has no argument window.
+                break;
+            }
             callee = &b->fn[x];
             if (callee->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
             break;
@@ -212,6 +227,35 @@ static void merge(BBImage *b, Flow *flow, Id i, const uint64_t *state, Id caught
     }
 }
 
+// Track provable local targets within a straight-line block. Invalidate
+// facts at joins and across possible alias writes or reentrant calls.
+// Epochs keep invalidation constant-time even with thousands of slots.
+static void check_targets(BBImage *b, Function *f, Flow *flow) {
+    typedef struct { Id epoch, target; } Fact;
+    Fact *known = allocate(b, f->slots, sizeof *known);
+    Id epoch = 1;
+    for (Id i = 0; i < flow->n; i++) {
+        Instruction *in = flow->ins + i;
+        if (in->join) epoch++;
+        Id op = in->op;
+        Fact src = in->nread ? known[in->reads[0]] : (Fact){0};
+        if (op == 0xb1 && src.epoch == epoch) {
+            b->offset = b->sections[6].pos + f->start + in->pc;
+            if (src.target == ABSENT) reject(b, "expected callable");
+            Function *callee = &b->fn[src.target];
+            if (callee->arity != in->count) reject(b, "wrong argument count");
+            if (callee->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
+        }
+        if (op == 0xb1 || op == 0x50 || op == 0x51 || op == 0x61 ||
+            op == 0x64 || op == 0x65 || op == 0x81 || op == 0x12 ||
+            op == 0x78 || op == 0x79 || op == 0x40) epoch++;
+        if (in->dest != ABSENT)
+            known[in->dest] = op == 0xb0 ? (Fact){epoch, in->base} :
+                              in->scalar_move ? (Fact){epoch, ABSENT} :
+                              op == 0x11 ? src : (Fact){0};
+    }
+}
+
 static void analyze(BBImage *b, Function *f, Flow *flow) {
     Id words = (f->slots + 63) / 64;
     flow->width = 2 * words;
@@ -233,7 +277,7 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
             if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
         }
         Id op = in->op;
-        if (op == 0x91 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
+        if (op == 0x91 || op == 0xb1 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
             charge(b, b->handlers);
             for (Id j = 0; j < b->handlers; j++) {
                 Handler *h = &b->handler[j];
@@ -340,6 +384,7 @@ void verify_code(BBImage *b) {
             b->offset = start + in->pc;
             if (in->op >= 0x40 && in->op <= 0x42 && !boundary(b, starts, id, in->jump))
                 reject(b, "invalid jump target");
+            if (in->jump != ABSENT) flow.ins[flow.index[in->jump]].join = true;
         }
         charge(b, b->handlers);
         for (Id i = 0; i < b->handlers; i++) {
@@ -353,9 +398,11 @@ void verify_code(BBImage *b) {
                 (h.target >= h.start && h.target < h.end) ||
                 h.dest >= f->slots || f->slot[h.dest].type || f->slot[h.dest].flags ||
                 h.dest < f->arity) reject(b, "invalid handler range or destination");
+            flow.ins[flow.index[h.target]].join = true;
         }
         b->current = id;
         b->offset = start;
+        if (b->minor == 2) check_targets(b, f, &flow);
         analyze(b, f, &flow);
         release_until(b, mark);
     }

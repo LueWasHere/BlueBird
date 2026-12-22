@@ -10,6 +10,29 @@ unless explicitly specified as throws. Experimental revisions may break
 compatibility. Starting with 1.0, preserve meanings within a major version,
 never reuse retired opcode numbers and reject unsupported required features.
 
+## Implemented 0.2 subset
+
+This document specifies 0.1. The reader also accepts a limited 0.2 profile
+for [function values](../language/#named-functions-as-values). The version
+minor becomes 2 and required sections 9 (SIGNATURE), 10 (MODULE) and
+11 (EXTERNAL) each contain a single zero u32 count. Nonempty tables,
+external targets, native calls and reference parameter flags remain unsupported.
+Descriptor 20 is a callable binding or result. No new constant tags are valid.
+
+| Hex | Instruction | Operands |
+|---|---|---|
+| b0 | LOAD_FUNCTION | D kind:u32 functionID:u32 |
+| b1 | CALL_INDIRECT | D? S args |
+
+Kind must be zero and the target a free function other than the image entry.
+The verifier tracks known targets through straight-line local moves. It
+rejects provable argument-count mismatches and captures of NONE. Dynamic
+dispatch checks the actual target again, including on paths that merge.
+A throw reaches handlers before the destination is assigned. In mixed
+programs an untyped variable holding a class still invokes the existing
+constructor path. A class cannot be stored in a typed callable slot.
+0.1 images continue to reject these opcodes and descriptor 20.
+
 ## Execution model
 
 A `.bbc` image contains one linked program. Start with fresh globals and
