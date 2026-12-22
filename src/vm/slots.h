@@ -43,7 +43,7 @@ static inline void bb_slot_set(Scalar *slot, Scalar value) {
 typedef struct Frame {
     struct Frame *caller;
     Block *mark;
-    Id fn, pc, site, dest, depth, ip;
+    Id fn, site, dest, depth, ip;
     Scalar pending;
     Id stage;
     Scalar slots[];

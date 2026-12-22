@@ -401,10 +401,11 @@ def main(argv=None):
                           title, subtitle)),
         (f"{args.stem}-reduction",
          build_reduction_chart(
-             [("BlueBird source", BASE_COLOR,
-               sorted(bb, key=lambda r: -r["reduction_pct"])),
-              ("BBVM", BBVM_COLOR,
-               sorted(vm, key=lambda r: -r["reduction_pct"]))],
+             [(label, color, sorted(recs, key=lambda r: -r["reduction_pct"]))
+              for label, color, recs in (
+                  ("BlueBird source", BASE_COLOR, bb),
+                  ("BBVM", BBVM_COLOR, vm))
+              if recs],
              f"Runtime reduction vs {args.base_label}",
              "positive = faster; median wall time, largest size per workload")),
     ]

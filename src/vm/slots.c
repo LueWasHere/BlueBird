@@ -93,7 +93,6 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error) {
             bb_slot_set(frame->slots + h->dest, error);
             frame->pending = (Scalar){0};
             frame->stage = 0;
-            frame->pc = h->target;
             frame->ip = h->target_ip;
             return frame;
         }
@@ -146,7 +145,6 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         }
         if (init) bb_access(b, id, b->fn[fn].flags);
         frame->ip = ip;
-        frame->pc = frame->site;
         return dispatch(b, frame, frame->pending, fn, ABSENT, base, init ? count : 0);
     }
     for (Id i = 0; i < c.count; i++) {
@@ -182,7 +180,6 @@ static void run_frames(BBImage *b) {
         const DecodedIns *in = f->ins + cur_ip;
         frame->ip = cur_ip + 1;
         frame->site = in->pc;
-        frame->pc = cur_ip + 1 < f->nins ? f->ins[cur_ip + 1].pc : f->length;
         b->trace_depth = frame->depth;
         b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site};
         location(b, frame->fn, frame->site);
@@ -229,13 +226,11 @@ static void run_frames(BBImage *b) {
             break;
         case 0x40:
             frame->ip = in->jump;
-            frame->pc = f->ins[in->jump].pc;
             break;
         case 0x41: case 0x42: {
             Scalar cond = x.type == BOOLEAN ? x : bb_constrain(b, BOOLEAN, x);
             if (cond.i == (op == 0x41)) {
                 frame->ip = in->jump;
-                frame->pc = f->ins[in->jump].pc;
             }
             break;
         }

@@ -1,0 +1,3238 @@
+{
+  "schema": 2,
+  "dataset_id": "opt4-pcremove-linux-x86_64",
+  "methodology_version": "phase2-in-process-steady-v1",
+  "timestamp_utc": "2026-12-22T18:30:32.843190+00:00",
+  "environment": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "ram_total_kb": 15525792,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-48-generic",
+    "machine": "x86_64",
+    "affinity": [
+      4
+    ],
+    "affinity_details": {
+      "4": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      }
+    },
+    "cpu_max_mhz": 4700000,
+    "cpu_class": "performance",
+    "cpu_topology": {
+      "0": {
+        "max_khz": 4600000,
+        "core_id": 0,
+        "class": "performance"
+      },
+      "1": {
+        "max_khz": 4600000,
+        "core_id": 0,
+        "class": "performance"
+      },
+      "2": {
+        "max_khz": 4600000,
+        "core_id": 4,
+        "class": "performance"
+      },
+      "3": {
+        "max_khz": 4600000,
+        "core_id": 4,
+        "class": "performance"
+      },
+      "4": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      },
+      "5": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      },
+      "6": {
+        "max_khz": 4700000,
+        "core_id": 12,
+        "class": "performance"
+      },
+      "7": {
+        "max_khz": 4700000,
+        "core_id": 12,
+        "class": "performance"
+      },
+      "8": {
+        "max_khz": 4600000,
+        "core_id": 16,
+        "class": "performance"
+      },
+      "9": {
+        "max_khz": 4600000,
+        "core_id": 16,
+        "class": "performance"
+      },
+      "10": {
+        "max_khz": 4600000,
+        "core_id": 20,
+        "class": "performance"
+      },
+      "11": {
+        "max_khz": 4600000,
+        "core_id": 20,
+        "class": "performance"
+      },
+      "12": {
+        "max_khz": 3500000,
+        "core_id": 24,
+        "class": "efficiency"
+      },
+      "13": {
+        "max_khz": 3500000,
+        "core_id": 25,
+        "class": "efficiency"
+      },
+      "14": {
+        "max_khz": 3500000,
+        "core_id": 26,
+        "class": "efficiency"
+      },
+      "15": {
+        "max_khz": 3500000,
+        "core_id": 27,
+        "class": "efficiency"
+      },
+      "16": {
+        "max_khz": 3500000,
+        "core_id": 28,
+        "class": "efficiency"
+      },
+      "17": {
+        "max_khz": 3500000,
+        "core_id": 29,
+        "class": "efficiency"
+      },
+      "18": {
+        "max_khz": 3500000,
+        "core_id": 30,
+        "class": "efficiency"
+      },
+      "19": {
+        "max_khz": 3500000,
+        "core_id": 31,
+        "class": "efficiency"
+      }
+    }
+  },
+  "versions": {
+    "bluebird_git_commit": "826502724bb667d8950603dd9b66bbedf9399446",
+    "bluebird_git_branch": "optimize",
+    "bluebird_git_dirty_before_run": true,
+    "c": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "cpp": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v22.22.1",
+    "python": "Python 3.14.4",
+    "go": "go version go1.26.8 linux/amd64",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17",
+    "lua": "Lua 5.4.8  Copyright (C) 1994-2025 Lua.org, PUC-Rio",
+    "luajit": "LuaJIT 2.1.1761786044 -- Copyright (C) 2005-2025 Mike Pall. https://luajit.org/",
+    "python_runtime": "CPython 3.14.4",
+    "python_executable": "/usr/bin/python3",
+    "javac": "javac 25.0.5.1"
+  },
+  "toolchains": {
+    "bluebird": {
+      "available": true,
+      "path": "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+      "reason": null
+    },
+    "bbvm": {
+      "available": true,
+      "path": "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+      "reason": null
+    },
+    "c": {
+      "available": true,
+      "path": "/usr/bin/gcc",
+      "reason": null
+    },
+    "cpp": {
+      "available": true,
+      "path": "/usr/bin/g++",
+      "reason": null
+    },
+    "rust": {
+      "available": true,
+      "path": "/usr/bin/rustc",
+      "reason": null
+    },
+    "node": {
+      "available": true,
+      "path": "/usr/bin/node",
+      "reason": null
+    },
+    "python": {
+      "available": true,
+      "path": "/usr/bin/python3",
+      "reason": null
+    },
+    "go": {
+      "available": true,
+      "path": "/usr/bin/go",
+      "reason": null
+    },
+    "java": {
+      "available": true,
+      "path": "/usr/bin/java",
+      "reason": null
+    },
+    "lua": {
+      "available": true,
+      "path": "/usr/bin/lua5.4",
+      "reason": null
+    },
+    "luajit": {
+      "available": true,
+      "path": "/usr/bin/luajit",
+      "reason": null
+    }
+  },
+  "build": {
+    "bluebird_cc": "cc",
+    "bluebird_cflags": "-O3 -DNDEBUG",
+    "c_flags": [
+      "-O3",
+      "-std=c17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "cpp_flags": [
+      "-O3",
+      "-std=c++17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "rust_flags": [
+      "-C",
+      "opt-level=3",
+      "-C",
+      "debuginfo=0"
+    ],
+    "go_build": "env CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o BIN FILE.go",
+    "java_build": "javac -d CLASSES FILE.java; run java -cp CLASSES CLASS",
+    "bluebird_bbvm_build": "build/bluebird build FILE.bb --release --strip -o IMAGE.bbc"
+  },
+  "methodology": {
+    "warmups": 2,
+    "rounds": 5,
+    "memory_runs": 1,
+    "timeout_seconds": 120.0,
+    "seed": 47,
+    "memory_measurement": "GNU time -f %M on separate validated end-to-end launches; fallback direct wait4",
+    "language_order_randomized_per_round": true,
+    "c_flags": [
+      "-O3",
+      "-std=c17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "cpp_flags": [
+      "-O3",
+      "-std=c++17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "rust_flags": [
+      "-C",
+      "opt-level=3",
+      "-C",
+      "debuginfo=0"
+    ],
+    "bluebird_bbvm_build": "build/bluebird build FILE.bb --release --strip -o IMAGE.bbc",
+    "timing_boundary": "fresh child process from launch through exit, including runtime init/compilation and output capture; ahead-of-time compilation measured separately",
+    "steady_state": {
+      "enabled": false,
+      "protocol": "warm-up iterations and measured batch repetitions execute inside one process; warm-up and each measured repetition emit BENCH_WARMUP_NS/BENCH_REP_NS on stderr",
+      "warmup_iterations": 6,
+      "measured_reps": 9,
+      "target_batch_ms": 30.0,
+      "batch_cap": 100000,
+      "warmup_same_process": true,
+      "batch_normalization": "reported steady-state time is raw batch duration divided by batch size; raw batch totals are preserved in JSON/CSV",
+      "clock_sources": {
+        "c": "clock_gettime(CLOCK_MONOTONIC)",
+        "cpp": "std::chrono::steady_clock",
+        "rust": "std::time::Instant",
+        "go": "time.Now()/time.Since",
+        "java": "System.nanoTime()",
+        "node": "process.hrtime.bigint()",
+        "lua": "os.clock() (process CPU time)",
+        "luajit": "os.clock() (process CPU time)",
+        "python": "time.perf_counter_ns()"
+      },
+      "unsupported": {
+        "bluebird": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope",
+        "bbvm": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+      }
+    },
+    "statistics": {
+      "central_tendency": "median",
+      "dispersion": "sample standard deviation (n-1); min/max preserved",
+      "outliers": "none removed; all raw samples retained",
+      "confidence_intervals": "not computed in runner; see methodology"
+    },
+    "old_dataset_preserved": "benchmarks/results/cross-language-linux-x86_64.json (Phase I; methodologically distinct)"
+  },
+  "counts": {
+    "end_to_end": {
+      "ok": 62
+    },
+    "steady": {
+      "not_applicable": 2,
+      "unsupported": 60
+    }
+  },
+  "manifest": {
+    "startup": {
+      "description": "Print a fixed token to measure process/interpreter startup and teardown.",
+      "param": null,
+      "sizes": [
+        null
+      ],
+      "unit": "process"
+    },
+    "int_arith": {
+      "description": "Park-Miller LCG integer arithmetic with modular accumulation.",
+      "param": "N",
+      "sizes": [
+        250000,
+        500000
+      ],
+      "unit": "iterations"
+    },
+    "float_arith": {
+      "description": "Dependent double-precision arithmetic and reciprocal accumulation.",
+      "param": "N",
+      "sizes": [
+        100000,
+        200000
+      ],
+      "unit": "iterations"
+    },
+    "iter_fib": {
+      "description": "Repeated iterative Fibonacci F(47) with modular checksum.",
+      "param": "REPS",
+      "sizes": [
+        10000,
+        20000
+      ],
+      "unit": "repetitions"
+    },
+    "rec_fib": {
+      "description": "Naive recursive Fibonacci without memoization.",
+      "param": "N",
+      "sizes": [
+        24,
+        26
+      ],
+      "unit": "fibonacci index"
+    },
+    "sieve": {
+      "description": "Sieve of Eratosthenes over an integer array, counting primes through N.",
+      "param": "N",
+      "sizes": [
+        2000,
+        5000
+      ],
+      "unit": "upper bound"
+    },
+    "array_ops": {
+      "description": "Build an array, filter odds, reverse a copy, and repeatedly traverse both arrays.",
+      "param": "ROUNDS",
+      "sizes": [
+        400,
+        800
+      ],
+      "unit": "traversal rounds"
+    },
+    "matmul": {
+      "description": "Flat-array dense square matrix multiplication with checksum.",
+      "param": "N",
+      "sizes": [
+        32,
+        48
+      ],
+      "unit": "matrix dimension"
+    },
+    "call_overhead": {
+      "description": "Loop calling a trivial two-argument add function.",
+      "param": "N",
+      "sizes": [
+        250000,
+        500000
+      ],
+      "unit": "calls"
+    },
+    "string_build": {
+      "description": "Append a two-digit string N times, then scan the resulting digits.",
+      "param": "N",
+      "sizes": [
+        8000,
+        20000
+      ],
+      "unit": "appends"
+    },
+    "object_alloc": {
+      "description": "Allocate two-field Point objects/aggregates in a loop and consume their fields.",
+      "param": "N",
+      "sizes": [
+        100000,
+        200000
+      ],
+      "unit": "objects"
+    },
+    "gc_pressure": {
+      "description": "Allocate and discard four-element lists/arrays in a loop; exercises GC in managed runtimes.",
+      "param": "N",
+      "sizes": [
+        150000,
+        300000
+      ],
+      "unit": "allocations"
+    },
+    "insertion_sort": {
+      "description": "Insertion sort of a deterministic pseudo-random integer sequence with checksum.",
+      "param": "N",
+      "sizes": [
+        512,
+        768
+      ],
+      "unit": "elements"
+    },
+    "collatz": {
+      "description": "Collatz sequence step search for starts 1 through N-1 (branch-heavy).",
+      "param": "N",
+      "sizes": [
+        2000,
+        4000
+      ],
+      "unit": "starts"
+    },
+    "nested_loops": {
+      "description": "N x N nested arithmetic loop with modular accumulation.",
+      "param": "N",
+      "sizes": [
+        400,
+        600
+      ],
+      "unit": "inner-outer dimension"
+    },
+    "slot_pressure": {
+      "description": "Eight chained temporaries updated per iteration in a function; stresses local slots/registers.",
+      "param": "N",
+      "sizes": [
+        50000,
+        100000
+      ],
+      "unit": "iterations"
+    }
+  },
+  "results": [
+    {
+      "workload": "startup",
+      "size": null,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 551818,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/startup_default.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/startup_default.bb"
+          ],
+          "samples_ns": [
+            451575,
+            431004,
+            401584,
+            434561,
+            431634
+          ],
+          "rss_kb": [
+            2188
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 0.431634,
+            "mean_ms": 0.43007159999999994,
+            "min_ms": 0.401584,
+            "max_ms": 0.451575,
+            "stdev_ms": 0.018009752505240045,
+            "rss_peak_kb": 2188,
+            "rss_median_kb": 2188
+          },
+          "steady": {
+            "status": "not_applicable",
+            "reason": "startup workload has no in-process compute phase"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 509891,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/startup_default.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/startup_None_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/startup_None_bbvm.bbc"
+          ],
+          "samples_ns": [
+            382796,
+            379384,
+            355493,
+            367051,
+            382852
+          ],
+          "rss_kb": [
+            1640
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 0.379384,
+            "mean_ms": 0.37351520000000005,
+            "min_ms": 0.355493,
+            "max_ms": 0.382852,
+            "stdev_ms": 0.011982669473034802,
+            "rss_peak_kb": 1640,
+            "rss_median_kb": 1640
+          },
+          "steady": {
+            "status": "not_applicable",
+            "reason": "startup workload has no in-process compute phase"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "int_arith",
+      "size": 250000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 918331,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_250000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_250000.bb"
+          ],
+          "samples_ns": [
+            101298964,
+            99197688,
+            97289923,
+            98112677,
+            98073605
+          ],
+          "rss_kb": [
+            2296
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 98.112677,
+            "mean_ms": 98.7945714,
+            "min_ms": 97.289923,
+            "max_ms": 101.298964,
+            "stdev_ms": 1.5558940049400198,
+            "rss_peak_kb": 2296,
+            "rss_median_kb": 2296
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 746340,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_250000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_250000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_250000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            106993242,
+            105251475,
+            103848637,
+            103161981,
+            109946511
+          ],
+          "rss_kb": [
+            1760
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 105.251475,
+            "mean_ms": 105.84036919999998,
+            "min_ms": 103.161981,
+            "max_ms": 109.946511,
+            "stdev_ms": 2.723833376874255,
+            "rss_peak_kb": 1760,
+            "rss_median_kb": 1760
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "int_arith",
+      "size": 500000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 879494,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_500000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_500000.bb"
+          ],
+          "samples_ns": [
+            199005089,
+            195534542,
+            196101500,
+            196250803,
+            200092397
+          ],
+          "rss_kb": [
+            2340
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 196.250803,
+            "mean_ms": 197.3968662,
+            "min_ms": 195.534542,
+            "max_ms": 200.092397,
+            "stdev_ms": 2.01940292813191,
+            "rss_peak_kb": 2340,
+            "rss_median_kb": 2340
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 710241,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_500000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_500000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/int_arith_500000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            207703595,
+            210270387,
+            210273119,
+            208704243,
+            209539231
+          ],
+          "rss_kb": [
+            1696
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 209.539231,
+            "mean_ms": 209.298115,
+            "min_ms": 207.703595,
+            "max_ms": 210.273119,
+            "stdev_ms": 1.101051832367578,
+            "rss_peak_kb": 1696,
+            "rss_median_kb": 1696
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "float_arith",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 818236,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_100000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_100000.bb"
+          ],
+          "samples_ns": [
+            50372877,
+            50367101,
+            49848330,
+            49820095,
+            49197130
+          ],
+          "rss_kb": [
+            2344
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 49.84833,
+            "mean_ms": 49.9211066,
+            "min_ms": 49.19713,
+            "max_ms": 50.372877,
+            "stdev_ms": 0.48545066519091273,
+            "rss_peak_kb": 2344,
+            "rss_median_kb": 2344
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 673593,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_100000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            50312189,
+            51546512,
+            50422849,
+            50374148,
+            50664151
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 50.422849,
+            "mean_ms": 50.6639698,
+            "min_ms": 50.312189,
+            "max_ms": 51.546512,
+            "stdev_ms": 0.511069079188617,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "float_arith",
+      "size": 200000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 903966,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_200000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_200000.bb"
+          ],
+          "samples_ns": [
+            99137766,
+            97951527,
+            102919678,
+            100056800,
+            102953506
+          ],
+          "rss_kb": [
+            2332
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 100.0568,
+            "mean_ms": 100.6038554,
+            "min_ms": 97.951527,
+            "max_ms": 102.953506,
+            "stdev_ms": 2.256514233151392,
+            "rss_peak_kb": 2332,
+            "rss_median_kb": 2332
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 761022,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_200000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_200000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/float_arith_200000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            101508146,
+            100809214,
+            100000524,
+            100708731,
+            101830243
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 100.809214,
+            "mean_ms": 100.9713716,
+            "min_ms": 100.000524,
+            "max_ms": 101.830243,
+            "stdev_ms": 0.718263021577958,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "iter_fib",
+      "size": 10000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 825299,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_10000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_10000.bb"
+          ],
+          "samples_ns": [
+            116821318,
+            113916789,
+            116970753,
+            117289750,
+            112596393
+          ],
+          "rss_kb": [
+            2340
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 116.821318,
+            "mean_ms": 115.5190006,
+            "min_ms": 112.596393,
+            "max_ms": 117.28975,
+            "stdev_ms": 2.1241401950907806,
+            "rss_peak_kb": 2340,
+            "rss_median_kb": 2340
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 644869,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_10000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_10000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_10000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            115494925,
+            113880345,
+            118699932,
+            114781664,
+            114139271
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 114.781664,
+            "mean_ms": 115.3992274,
+            "min_ms": 113.880345,
+            "max_ms": 118.699932,
+            "stdev_ms": 1.9480559100714496,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "iter_fib",
+      "size": 20000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 871836,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_20000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_20000.bb"
+          ],
+          "samples_ns": [
+            230383523,
+            231422106,
+            228026668,
+            233902034,
+            241123728
+          ],
+          "rss_kb": [
+            2336
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 231.422106,
+            "mean_ms": 232.97161179999998,
+            "min_ms": 228.026668,
+            "max_ms": 241.123728,
+            "stdev_ms": 5.02181055632908,
+            "rss_peak_kb": 2336,
+            "rss_median_kb": 2336
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 723370,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_20000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_20000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/iter_fib_20000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            232264577,
+            230812450,
+            230584870,
+            226970743,
+            230473676
+          ],
+          "rss_kb": [
+            1920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 230.58487,
+            "mean_ms": 230.2212632,
+            "min_ms": 226.970743,
+            "max_ms": 232.264577,
+            "stdev_ms": 1.9548936553546101,
+            "rss_peak_kb": 1920,
+            "rss_median_kb": 1920
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "rec_fib",
+      "size": 24,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 788488,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_24.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_24.bb"
+          ],
+          "samples_ns": [
+            34619590,
+            34942086,
+            34199546,
+            35316543,
+            35238034
+          ],
+          "rss_kb": [
+            2216
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 34.942086,
+            "mean_ms": 34.8631598,
+            "min_ms": 34.199546,
+            "max_ms": 35.316543,
+            "stdev_ms": 0.4615262343401521,
+            "rss_peak_kb": 2216,
+            "rss_median_kb": 2216
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 645642,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_24.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_24_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_24_bbvm.bbc"
+          ],
+          "samples_ns": [
+            37030411,
+            36939130,
+            36425638,
+            36276854,
+            36317112
+          ],
+          "rss_kb": [
+            1636
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 36.425638,
+            "mean_ms": 36.597829000000004,
+            "min_ms": 36.276854,
+            "max_ms": 37.030411,
+            "stdev_ms": 0.35884895308472026,
+            "rss_peak_kb": 1636,
+            "rss_median_kb": 1636
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "rec_fib",
+      "size": 26,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 859537,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_26.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_26.bb"
+          ],
+          "samples_ns": [
+            90281029,
+            89411098,
+            87452621,
+            92907213,
+            87072535
+          ],
+          "rss_kb": [
+            2176
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 89.411098,
+            "mean_ms": 89.4248992,
+            "min_ms": 87.072535,
+            "max_ms": 92.907213,
+            "stdev_ms": 2.360251932362137,
+            "rss_peak_kb": 2176,
+            "rss_median_kb": 2176
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 736697,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_26.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_26_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/rec_fib_26_bbvm.bbc"
+          ],
+          "samples_ns": [
+            94172846,
+            94894638,
+            92096786,
+            92668297,
+            93850671
+          ],
+          "rss_kb": [
+            1636
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 93.850671,
+            "mean_ms": 93.53664760000001,
+            "min_ms": 92.096786,
+            "max_ms": 94.894638,
+            "stdev_ms": 1.1374017779656005,
+            "rss_peak_kb": 1636,
+            "rss_median_kb": 1636
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "sieve",
+      "size": 2000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 766194,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_2000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_2000.bb"
+          ],
+          "samples_ns": [
+            2053071,
+            2053626,
+            2114944,
+            2085087,
+            2079512
+          ],
+          "rss_kb": [
+            2496
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 2.079512,
+            "mean_ms": 2.077248,
+            "min_ms": 2.053071,
+            "max_ms": 2.114944,
+            "stdev_ms": 0.02564220274274421,
+            "rss_peak_kb": 2496,
+            "rss_median_kb": 2496
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 656950,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_2000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_2000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_2000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            2025660,
+            2054097,
+            2065947,
+            1998092,
+            2102666
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 2.054097,
+            "mean_ms": 2.0492923999999997,
+            "min_ms": 1.998092,
+            "max_ms": 2.102666,
+            "stdev_ms": 0.03977804780654786,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "sieve",
+      "size": 5000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 515100,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_5000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_5000.bb"
+          ],
+          "samples_ns": [
+            4939265,
+            4765722,
+            4814867,
+            4975394,
+            4937561
+          ],
+          "rss_kb": [
+            2588
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 4.937561,
+            "mean_ms": 4.8865618,
+            "min_ms": 4.765722,
+            "max_ms": 4.975394,
+            "stdev_ms": 0.09084617088628431,
+            "rss_peak_kb": 2588,
+            "rss_median_kb": 2588
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 523136,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_5000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_5000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/sieve_5000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            4930733,
+            4854490,
+            5004549,
+            4898434,
+            4859633
+          ],
+          "rss_kb": [
+            2116
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 4.898434,
+            "mean_ms": 4.9095678,
+            "min_ms": 4.85449,
+            "max_ms": 5.004549,
+            "stdev_ms": 0.061482525669494095,
+            "rss_peak_kb": 2116,
+            "rss_median_kb": 2116
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "array_ops",
+      "size": 400,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 769803,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_400.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_400.bb"
+          ],
+          "samples_ns": [
+            63730767,
+            63753215,
+            66525892,
+            63423725,
+            66921088
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 63.753215,
+            "mean_ms": 64.8709374,
+            "min_ms": 63.423725,
+            "max_ms": 66.921088,
+            "stdev_ms": 1.7018892330255515,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 631000,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_400.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_400_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_400_bbvm.bbc"
+          ],
+          "samples_ns": [
+            64058669,
+            64198657,
+            64700304,
+            63721186,
+            63539806
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 64.058669,
+            "mean_ms": 64.0437244,
+            "min_ms": 63.539806,
+            "max_ms": 64.700304,
+            "stdev_ms": 0.4509126844748332,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "array_ops",
+      "size": 800,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 944979,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_800.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_800.bb"
+          ],
+          "samples_ns": [
+            126104889,
+            127883854,
+            132297945,
+            130649670,
+            128097086
+          ],
+          "rss_kb": [
+            2480
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 128.097086,
+            "mean_ms": 129.00668879999998,
+            "min_ms": 126.104889,
+            "max_ms": 132.297945,
+            "stdev_ms": 2.4515470584271255,
+            "rss_peak_kb": 2480,
+            "rss_median_kb": 2480
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 746953,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_800.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_800_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/array_ops_800_bbvm.bbc"
+          ],
+          "samples_ns": [
+            127369992,
+            127861043,
+            125919464,
+            126352098,
+            125875555
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 126.352098,
+            "mean_ms": 126.6756304,
+            "min_ms": 125.875555,
+            "max_ms": 127.861043,
+            "stdev_ms": 0.8949752158324229,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "matmul",
+      "size": 32,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 834014,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_32.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_32.bb"
+          ],
+          "samples_ns": [
+            19470349,
+            18801012,
+            17994520,
+            19417575,
+            18737391
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 18.801012,
+            "mean_ms": 18.884169399999998,
+            "min_ms": 17.99452,
+            "max_ms": 19.470349,
+            "stdev_ms": 0.601677480958278,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 663342,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_32.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_32_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_32_bbvm.bbc"
+          ],
+          "samples_ns": [
+            18785205,
+            18301133,
+            18600139,
+            19106604,
+            19226303
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 18.785205,
+            "mean_ms": 18.8038768,
+            "min_ms": 18.301133,
+            "max_ms": 19.226303,
+            "stdev_ms": 0.3757315224228605,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "matmul",
+      "size": 48,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 934790,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_48.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_48.bb"
+          ],
+          "samples_ns": [
+            65564804,
+            59720963,
+            59056974,
+            58915278,
+            60795184
+          ],
+          "rss_kb": [
+            2824
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 59.720963,
+            "mean_ms": 60.8106406,
+            "min_ms": 58.915278,
+            "max_ms": 65.564804,
+            "stdev_ms": 2.7594135129479582,
+            "rss_peak_kb": 2824,
+            "rss_median_kb": 2824
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 784032,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_48.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_48_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/matmul_48_bbvm.bbc"
+          ],
+          "samples_ns": [
+            63163336,
+            58892924,
+            58615661,
+            58911452,
+            59270178
+          ],
+          "rss_kb": [
+            2116
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 58.911452,
+            "mean_ms": 59.770710199999996,
+            "min_ms": 58.615661,
+            "max_ms": 63.163336,
+            "stdev_ms": 1.9107206901887048,
+            "rss_peak_kb": 2116,
+            "rss_median_kb": 2116
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "call_overhead",
+      "size": 250000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 897968,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_250000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_250000.bb"
+          ],
+          "samples_ns": [
+            78486561,
+            81281793,
+            80254441,
+            81186874,
+            78560417
+          ],
+          "rss_kb": [
+            2332
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 80.254441,
+            "mean_ms": 79.9540172,
+            "min_ms": 78.486561,
+            "max_ms": 81.281793,
+            "stdev_ms": 1.3664486946403076,
+            "rss_peak_kb": 2332,
+            "rss_median_kb": 2332
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 807627,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_250000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_250000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_250000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            81551435,
+            80325037,
+            79967058,
+            80868980,
+            78857799
+          ],
+          "rss_kb": [
+            1632
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 80.325037,
+            "mean_ms": 80.31406179999999,
+            "min_ms": 78.857799,
+            "max_ms": 81.551435,
+            "stdev_ms": 1.009982682978128,
+            "rss_peak_kb": 1632,
+            "rss_median_kb": 1632
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "call_overhead",
+      "size": 500000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1007884,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_500000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_500000.bb"
+          ],
+          "samples_ns": [
+            156774629,
+            156066077,
+            155819666,
+            158711955,
+            161507158
+          ],
+          "rss_kb": [
+            2304
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 156.774629,
+            "mean_ms": 157.77589700000001,
+            "min_ms": 155.819666,
+            "max_ms": 161.507158,
+            "stdev_ms": 2.3744144012298025,
+            "rss_peak_kb": 2304,
+            "rss_median_kb": 2304
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 809411,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_500000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_500000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/call_overhead_500000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            158312688,
+            160867657,
+            157915678,
+            161676337,
+            158587810
+          ],
+          "rss_kb": [
+            1636
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 158.58781,
+            "mean_ms": 159.472034,
+            "min_ms": 157.915678,
+            "max_ms": 161.676337,
+            "stdev_ms": 1.6848512176573582,
+            "rss_peak_kb": 1636,
+            "rss_median_kb": 1636
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "string_build",
+      "size": 8000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 779105,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_8000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_8000.bb"
+          ],
+          "samples_ns": [
+            8565750,
+            8613852,
+            8899804,
+            8837969,
+            8664425
+          ],
+          "rss_kb": [
+            2800
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 8.664425,
+            "mean_ms": 8.71636,
+            "min_ms": 8.56575,
+            "max_ms": 8.899804,
+            "stdev_ms": 0.14519724205886275,
+            "rss_peak_kb": 2800,
+            "rss_median_kb": 2800
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 625445,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_8000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_8000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_8000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            8401379,
+            8484787,
+            8534537,
+            8752415,
+            8553616
+          ],
+          "rss_kb": [
+            2304
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 8.534537,
+            "mean_ms": 8.5453468,
+            "min_ms": 8.401379,
+            "max_ms": 8.752415,
+            "stdev_ms": 0.12986212660818344,
+            "rss_peak_kb": 2304,
+            "rss_median_kb": 2304
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "string_build",
+      "size": 20000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 617082,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_20000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_20000.bb"
+          ],
+          "samples_ns": [
+            27647958,
+            27720001,
+            28673712,
+            27576346,
+            27822447
+          ],
+          "rss_kb": [
+            2780
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 27.720001,
+            "mean_ms": 27.8880928,
+            "min_ms": 27.576346,
+            "max_ms": 28.673712,
+            "stdev_ms": 0.4485009869484116,
+            "rss_peak_kb": 2780,
+            "rss_median_kb": 2780
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 664000,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_20000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_20000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/string_build_20000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            27904660,
+            27421483,
+            28305616,
+            27930103,
+            28343447
+          ],
+          "rss_kb": [
+            2464
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 27.930103,
+            "mean_ms": 27.9810618,
+            "min_ms": 27.421483,
+            "max_ms": 28.343447,
+            "stdev_ms": 0.37357092019682253,
+            "rss_peak_kb": 2464,
+            "rss_median_kb": 2464
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "object_alloc",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 813128,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_100000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_100000.bb"
+          ],
+          "samples_ns": [
+            106372235,
+            108031507,
+            106013755,
+            106473490,
+            104778406
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 106.372235,
+            "mean_ms": 106.3338786,
+            "min_ms": 104.778406,
+            "max_ms": 108.031507,
+            "stdev_ms": 1.1645684683118895,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 677469,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_100000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            108213335,
+            108610166,
+            105692968,
+            107595463,
+            104853526
+          ],
+          "rss_kb": [
+            1792
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 107.595463,
+            "mean_ms": 106.9930916,
+            "min_ms": 104.853526,
+            "max_ms": 108.610166,
+            "stdev_ms": 1.6382030708902686,
+            "rss_peak_kb": 1792,
+            "rss_median_kb": 1792
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "object_alloc",
+      "size": 200000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 993910,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_200000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_200000.bb"
+          ],
+          "samples_ns": [
+            210708239,
+            209691671,
+            211478449,
+            208276131,
+            213310176
+          ],
+          "rss_kb": [
+            2492
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 210.708239,
+            "mean_ms": 210.69293320000003,
+            "min_ms": 208.276131,
+            "max_ms": 213.310176,
+            "stdev_ms": 1.8914735050212106,
+            "rss_peak_kb": 2492,
+            "rss_median_kb": 2492
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 765867,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_200000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_200000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/object_alloc_200000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            210598896,
+            214912492,
+            211308357,
+            216081074,
+            210764434
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 211.308357,
+            "mean_ms": 212.73305059999998,
+            "min_ms": 210.598896,
+            "max_ms": 216.081074,
+            "stdev_ms": 2.569972982900753,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "gc_pressure",
+      "size": 150000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 854341,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_150000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_150000.bb"
+          ],
+          "samples_ns": [
+            88520666,
+            87940253,
+            88115124,
+            90263781,
+            87530949
+          ],
+          "rss_kb": [
+            2504
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 88.115124,
+            "mean_ms": 88.47415459999999,
+            "min_ms": 87.530949,
+            "max_ms": 90.263781,
+            "stdev_ms": 1.0616633948664207,
+            "rss_peak_kb": 2504,
+            "rss_median_kb": 2504
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 702731,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_150000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_150000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_150000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            93038797,
+            92838902,
+            93411672,
+            96197293,
+            93089705
+          ],
+          "rss_kb": [
+            1920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 93.089705,
+            "mean_ms": 93.7152738,
+            "min_ms": 92.838902,
+            "max_ms": 96.197293,
+            "stdev_ms": 1.4026384137081451,
+            "rss_peak_kb": 1920,
+            "rss_median_kb": 1920
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "gc_pressure",
+      "size": 300000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 945580,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_300000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_300000.bb"
+          ],
+          "samples_ns": [
+            177469359,
+            187049015,
+            173713533,
+            179151049,
+            172588230
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 177.469359,
+            "mean_ms": 177.9942372,
+            "min_ms": 172.58823,
+            "max_ms": 187.049015,
+            "stdev_ms": 5.72608186212825,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 777550,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_300000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_300000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/gc_pressure_300000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            182836984,
+            186913817,
+            187414323,
+            187852411,
+            185555781
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 186.913817,
+            "mean_ms": 186.1146632,
+            "min_ms": 182.836984,
+            "max_ms": 187.852411,
+            "stdev_ms": 2.025034571296546,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "insertion_sort",
+      "size": 512,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 820808,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_512.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_512.bb"
+          ],
+          "samples_ns": [
+            33188670,
+            34439767,
+            34890793,
+            35397872,
+            33850577
+          ],
+          "rss_kb": [
+            2340
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 34.439767,
+            "mean_ms": 34.3535358,
+            "min_ms": 33.18867,
+            "max_ms": 35.397872,
+            "stdev_ms": 0.8655343875235109,
+            "rss_peak_kb": 2340,
+            "rss_median_kb": 2340
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 617496,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_512.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_512_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_512_bbvm.bbc"
+          ],
+          "samples_ns": [
+            34876876,
+            35291754,
+            36736199,
+            36684763,
+            35928617
+          ],
+          "rss_kb": [
+            1920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 35.928617,
+            "mean_ms": 35.9036418,
+            "min_ms": 34.876876,
+            "max_ms": 36.736199,
+            "stdev_ms": 0.8265259023186737,
+            "rss_peak_kb": 1920,
+            "rss_median_kb": 1920
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "insertion_sort",
+      "size": 768,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 821993,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_768.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_768.bb"
+          ],
+          "samples_ns": [
+            74804025,
+            75989960,
+            75855575,
+            75503766,
+            74252304
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 75.503766,
+            "mean_ms": 75.281126,
+            "min_ms": 74.252304,
+            "max_ms": 75.98996,
+            "stdev_ms": 0.7362244791233871,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 750142,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_768.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_768_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/insertion_sort_768_bbvm.bbc"
+          ],
+          "samples_ns": [
+            79123840,
+            79635705,
+            78593468,
+            79794091,
+            78540756
+          ],
+          "rss_kb": [
+            1920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 79.12384,
+            "mean_ms": 79.137572,
+            "min_ms": 78.540756,
+            "max_ms": 79.794091,
+            "stdev_ms": 0.5769706993309952,
+            "rss_peak_kb": 1920,
+            "rss_median_kb": 1920
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "collatz",
+      "size": 2000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 866034,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_2000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_2000.bb"
+          ],
+          "samples_ns": [
+            48166739,
+            48061391,
+            48470580,
+            48101984,
+            48509801
+          ],
+          "rss_kb": [
+            2300
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 48.166739,
+            "mean_ms": 48.262099,
+            "min_ms": 48.061391,
+            "max_ms": 48.509801,
+            "stdev_ms": 0.21203457987672678,
+            "rss_peak_kb": 2300,
+            "rss_median_kb": 2300
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 720748,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_2000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_2000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_2000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            53288033,
+            52569842,
+            51330828,
+            51843494,
+            52713907
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 52.569842,
+            "mean_ms": 52.3492208,
+            "min_ms": 51.330828,
+            "max_ms": 53.288033,
+            "stdev_ms": 0.7674505809103939,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "collatz",
+      "size": 4000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 968750,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_4000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_4000.bb"
+          ],
+          "samples_ns": [
+            104899158,
+            107916936,
+            111191707,
+            111585360,
+            106566592
+          ],
+          "rss_kb": [
+            2216
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 107.916936,
+            "mean_ms": 108.43195060000001,
+            "min_ms": 104.899158,
+            "max_ms": 111.58536,
+            "stdev_ms": 2.9062722055397323,
+            "rss_peak_kb": 2216,
+            "rss_median_kb": 2216
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 794954,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_4000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_4000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/collatz_4000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            113807958,
+            114289478,
+            114582387,
+            115265414,
+            118548424
+          ],
+          "rss_kb": [
+            1920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 114.582387,
+            "mean_ms": 115.29873219999999,
+            "min_ms": 113.807958,
+            "max_ms": 118.548424,
+            "stdev_ms": 1.8918085988416469,
+            "rss_peak_kb": 1920,
+            "rss_median_kb": 1920
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "nested_loops",
+      "size": 400,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 810531,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_400.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_400.bb"
+          ],
+          "samples_ns": [
+            45289509,
+            46420072,
+            45325354,
+            45350662,
+            44803176
+          ],
+          "rss_kb": [
+            2188
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 45.325354,
+            "mean_ms": 45.4377546,
+            "min_ms": 44.803176,
+            "max_ms": 46.420072,
+            "stdev_ms": 0.5936819956203815,
+            "rss_peak_kb": 2188,
+            "rss_median_kb": 2188
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 662148,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_400.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_400_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_400_bbvm.bbc"
+          ],
+          "samples_ns": [
+            46157930,
+            47651312,
+            45971453,
+            45726348,
+            45990375
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 45.990375,
+            "mean_ms": 46.299483599999995,
+            "min_ms": 45.726348,
+            "max_ms": 47.651312,
+            "stdev_ms": 0.7712188505601365,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "nested_loops",
+      "size": 600,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 792331,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_600.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_600.bb"
+          ],
+          "samples_ns": [
+            101377090,
+            102342107,
+            100434273,
+            103839704,
+            104476258
+          ],
+          "rss_kb": [
+            2328
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 102.342107,
+            "mean_ms": 102.4938864,
+            "min_ms": 100.434273,
+            "max_ms": 104.476258,
+            "stdev_ms": 1.677296985907176,
+            "rss_peak_kb": 2328,
+            "rss_median_kb": 2328
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 713079,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_600.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_600_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/nested_loops_600_bbvm.bbc"
+          ],
+          "samples_ns": [
+            102344764,
+            101656026,
+            103432864,
+            102386317,
+            106829956
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 102.386317,
+            "mean_ms": 103.32998539999998,
+            "min_ms": 101.656026,
+            "max_ms": 106.829956,
+            "stdev_ms": 2.056920607135043,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "slot_pressure",
+      "size": 50000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1029214,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_50000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_50000.bb"
+          ],
+          "samples_ns": [
+            78509239,
+            78685079,
+            77418641,
+            78905225,
+            78702446
+          ],
+          "rss_kb": [
+            2492
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 78.685079,
+            "mean_ms": 78.444126,
+            "min_ms": 77.418641,
+            "max_ms": 78.905225,
+            "stdev_ms": 0.5901819732938332,
+            "rss_peak_kb": 2492,
+            "rss_median_kb": 2492
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 908318,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_50000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_50000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_50000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            86860472,
+            83930654,
+            84716126,
+            85001952,
+            82989109
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 84.716126,
+            "mean_ms": 84.6996626,
+            "min_ms": 82.989109,
+            "max_ms": 86.860472,
+            "stdev_ms": 1.438585679875134,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "slot_pressure",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 996333,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "check",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_100000.bb"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_100000.bb"
+          ],
+          "samples_ns": [
+            156548813,
+            160622529,
+            157381511,
+            159936240,
+            158168206
+          ],
+          "rss_kb": [
+            2460
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 158.168206,
+            "mean_ms": 158.5314598,
+            "min_ms": 156.548813,
+            "max_ms": 160.622529,
+            "stdev_ms": 1.7125420950218113,
+            "rss_peak_kb": 2460,
+            "rss_median_kb": 2460
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 827598,
+          "compile_command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bluebird",
+            "build",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_100000_bbvm.bbc"
+          ],
+          "command": [
+            "/home/lue/Desktop/bluebird_optimizations/BlueBird/build/bbvm",
+            "/tmp/bluebird-benchmark-f0624ak8/slot_pressure_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            171082242,
+            165916524,
+            171748877,
+            168349373,
+            167631325
+          ],
+          "rss_kb": [
+            1796
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 168.349373,
+            "mean_ms": 168.9456682,
+            "min_ms": 165.916524,
+            "max_ms": 171.748877,
+            "stdev_ms": 2.433192747018139,
+            "rss_peak_kb": 1796,
+            "rss_median_kb": 1796
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    }
+  ],
+  "completed_timestamp_utc": "2026-12-22T18:31:22.764728+00:00"
+}
