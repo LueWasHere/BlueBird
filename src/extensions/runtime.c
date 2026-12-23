@@ -104,7 +104,7 @@ void bb_native_finalize(HeapObject *object) {
     dispose_resource((Resource *)object->items);
 }
 
-BBStatus native_resource_adopt(BBContext *c, Id kind, void *payload, BBShutdown destroy,
+static BBStatus native_resource_adopt(BBContext *c, Id kind, void *payload, BBShutdown destroy,
                                BBHandle *out) {
     ENTER(c);
     if (!kind || !payload || !destroy || !out) return fail(c, "invalid native resource");
@@ -123,7 +123,7 @@ static Resource *checked_resource(BBContext *c, Root *root, Id kind) {
     return resource->owner == c->module && resource->kind == kind ? resource : NULL;
 }
 
-BBStatus native_resource_borrow(BBContext *c, BBHandle h, Id kind, void **out) {
+static BBStatus native_resource_borrow(BBContext *c, BBHandle h, Id kind, void **out) {
     ENTER(c);
     require(c, out);
     *out = NULL;
@@ -139,7 +139,7 @@ BBStatus native_resource_borrow(BBContext *c, BBHandle h, Id kind, void **out) {
     return BB_OK;
 }
 
-BBStatus native_resource_close(BBContext *c, BBHandle h, Id kind) {
+static BBStatus native_resource_close(BBContext *c, BBHandle h, Id kind) {
     ENTER(c);
     Resource *resource = checked_resource(c, lookup_root(c, h), kind);
     if (!resource) return fail(c, "foreign resource or incorrect kind");
@@ -406,16 +406,26 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
     return out ? local(c, result, out) : BB_OK;
 }
 
-const BBApi *bb_native_api(void) {
-    static const BBApi api = {
-        BB_ABI_MAJOR, BB_ABI_MINOR, sizeof(BBApi), 0,
-        native_define, state, arg, integer, unsigned_integer, floating, boolean,
-        string, as_i64, as_u64, as_f64, as_bool, view, list, dictionary,
-        length, get, put, append, read_ref, write_ref, retain, borrow, release,
+_Static_assert(BB_RESOURCE == RESOURCE, "resource descriptor mismatch");
+#define API_FIELDS \
+        native_define, state, arg, integer, unsigned_integer, floating, boolean, \
+        string, as_i64, as_u64, as_f64, as_bool, view, list, dictionary, \
+        length, get, put, append, read_ref, write_ref, retain, borrow, release, \
         collect, result, finish, raise_error, panic_error, callback
+
+const BBApi *bb_native_api(void) {
+    static const BBApi api = {BB_ABI_MAJOR, BB_ABI_MINOR, sizeof(BBApi), 0, API_FIELDS};
+    return &api;
+}
+
+const BBApiV2 *bb_native_api_v2(void) {
+    static const BBApiV2 api = {
+        {BB_ABI_MAJOR, BB_ABI_V2_MINOR, sizeof(BBApiV2), 0, API_FIELDS},
+        native_resource_adopt, native_resource_borrow, native_resource_close
     };
     return &api;
 }
+#undef API_FIELDS
 
 static BBStatus prepare(BBContext *c, const Scalar *args) {
     ENTER(c);

@@ -11,9 +11,9 @@ Type type_name(const char *name) {
         [I8]="int8", [I16]="int16", [I32]="int32", [U8]="Uint8",
         [U16]="Uint16", [U32]="Uint32", [U64]="Uint64", [REAL]="float64",
         [F32]="float32", [UF32]="Ufloat32", [UF64]="Ufloat64",
-        [CHAR]="char", [DICT]="dict", [CALLABLE]="callable"
+        [CHAR]="char", [DICT]="dict", [CALLABLE]="callable", [RESOURCE_TYPE]="resource"
     };
-    for (int i = INT; i <= CALLABLE; i++)
+    for (int i = INT; i <= RESOURCE_TYPE; i++)
         if (!strcmp(names[i], name)) return (Type)i;
     return ANY;
 }
@@ -34,6 +34,6 @@ Number numeric_literal(const char *text, int offset) {
 
 uint32_t wire_type(Type t) {
     static const uint32_t tags[] = {[INT]=5,[BOOL]=1,[STR]=15,[LIST]=16,[I8]=2,[I16]=3,[I32]=4,
-        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17,[CALLABLE]=20};
+        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17,[CALLABLE]=20,[RESOURCE_TYPE]=25};
     return tags[t];
 }

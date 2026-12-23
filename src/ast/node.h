@@ -11,6 +11,7 @@ struct Node {
     struct Class *klass;
     struct Method *method;
     const char *provider, *version;
+    unsigned abi_minor;
     int private_member, constructor, exported;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int slot_count;

@@ -3,6 +3,9 @@
 #include "vm/slots.h"
 
 const BBApi *bb_native_api(void);
+const BBApiV2 *bb_native_api_v2(void);
+BBStatus bb_native_register_v2(BBImage *, const char *name, const char *version,
+                               const BBSignature *, size_t, BBInitV2);
 BBStatus bb_native_register(BBImage *, const char *name, const char *version,
                             const BBSignature *, size_t, BBInit);
 BBStatus bb_native_call(BBImage *, const char *module, const char *function,

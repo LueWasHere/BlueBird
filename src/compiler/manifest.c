@@ -92,7 +92,9 @@ void read_manifest(Manifest *m, const char *path, Token *via) {
         else if (table == 1 && !strcmp(p,"source") && !m->source) m->source = path_value(v,".bb");
         else if (table == 2 && !strcmp(p,"abi") && !abi) {
             char *actual = quoted(v);
-            if (strcmp(actual, "0.1")) fail(-1, "%s: expected ABI 0.1, found %s", via->text, actual);
+            if (!strcmp(actual, "0.1")) m->abi_minor = 1;
+            else if (!strcmp(actual, "0.2")) m->abi_minor = 2;
+            else fail(-1, "%s: unsupported ABI %s", via->text, actual);
             abi = 1;
         }
         else if (table == 2 && !strcmp(p,"functions") && !m->count) functions(m,v);
@@ -128,6 +130,14 @@ Node *link_interface(Manifest *m, Node *decls, Node *source) {
         if (!f) fail(-1, "missing native declaration '%s'", names[i]);
         f->provider = m->name;
         f->version = m->version;
+        f->abi_minor = m->abi_minor;
+        if (m->abi_minor == 1) {
+            if (!strcmp(f->type->text, "resource"))
+                fail(f->type->offset, "native resource result requires ABI 0.2");
+            for (Node *a = f->args; a; a = a->next)
+                if (!strcmp(a->type->text, "resource"))
+                    fail(a->type->offset, "native resource parameter requires ABI 0.2");
+        }
     }
     for (Node *b = source; b; b = b->next) {
         Node *f = decls;

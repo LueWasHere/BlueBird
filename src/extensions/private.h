@@ -11,6 +11,7 @@ typedef struct {
 
 struct BBModule {
     BBModule *next;
+    Id abi_minor;
     char *name;
     NativeFunction *functions;
     size_t count;
@@ -45,8 +46,3 @@ Id native_error_type(BBImage *, const char *, bool);
 BBStatus native_fail(NativeRuntime *, const char *);
 BBStatus native_define(BBModule *, const char *, const char *, const BBExport *,
                        size_t, void *, BBShutdown);
-
-// Internal lifetime API. No public SDK layout or wire changes yet.
-BBStatus native_resource_adopt(BBContext *, Id, void *, BBShutdown, BBHandle *);
-BBStatus native_resource_borrow(BBContext *, BBHandle, Id, void **);
-BBStatus native_resource_close(BBContext *, BBHandle, Id);

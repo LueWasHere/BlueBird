@@ -16,7 +16,8 @@ static const char *constant(Token *type) {
         [I8]="BB_INT8", [I16]="BB_INT16", [I32]="BB_INT32",
         [U8]="BB_UINT8", [U16]="BB_UINT16", [U32]="BB_UINT32", [U64]="BB_UINT64",
         [REAL]="BB_FLOAT64", [F32]="BB_FLOAT32", [UF32]="BB_UFLOAT32",
-        [UF64]="BB_UFLOAT64", [CHAR]="BB_CHAR", [DICT]="BB_DICT", [CALLABLE]="BB_CALLABLE"
+        [UF64]="BB_UFLOAT64", [CHAR]="BB_CHAR", [DICT]="BB_DICT", [CALLABLE]="BB_CALLABLE",
+        [RESOURCE_TYPE]="BB_RESOURCE"
     };
     if (!strcmp(type->text, "none")) return "BB_NONE";
     const char *name = names[type_name(type->text)];
@@ -49,10 +50,13 @@ static void generate(Node *first) {
         printf(", %zu, %s, \"%s\"}, bb_impl_%s},\n", count, constant(f->type),
                f->effect ? f->effect->text : "Error", name);
     }
-    puts("};\nstatic inline BBStatus bb_register_exports(const BBApi *api, BBModule *module,\n"
-         "                                          void *state, BBShutdown shutdown) {\n"
-         "    if (!bb_compatible(api)) return BB_PANIC;");
-    printf("    return api->define(module, \"%s\", \"%s\", bb_exports,\n", first->provider, first->version);
+    int v2 = first->abi_minor == 2;
+    printf("};\nstatic inline BBStatus bb_register_exports(const %s *api, BBModule *module,\n"
+           "                                          void *state, BBShutdown shutdown) {\n"
+           "    if (!%s(api)) return BB_PANIC;\n",
+           v2 ? "BBApiV2" : "BBApi", v2 ? "bb_compatible_v2" : "bb_compatible");
+    printf("    return api->%sdefine(module, \"%s\", \"%s\", bb_exports,\n",
+           v2 ? "base." : "", first->provider, first->version);
     puts("                       sizeof bb_exports / sizeof bb_exports[0], state, shutdown);\n}");
 }
 
@@ -60,7 +64,7 @@ int sdk_command(int argc, char **argv) {
     const char *option = argc > 2 ? argv[2] : "";
     if (argc == 4 && !strcmp(option, "generate")) generate(load_sdk_module(argv[3]));
     else if (argc == 3 && !strcmp(option, "--target")) puts(TARGET);
-    else if (argc == 3 && !strcmp(option, "--abi")) printf("%u.%u\n", BB_ABI_MAJOR, BB_ABI_MINOR);
+    else if (argc == 3 && !strcmp(option, "--abi")) printf("%u.%u\n", BB_ABI_MAJOR, BB_ABI_V2_MINOR);
     else if (argc == 3 && !strcmp(option, "--cflags")) puts("-std=c17 -fPIC");
     else if (argc == 3 && !strcmp(option, "--ldflags")) puts("-shared -Wl,-z,defs");
     else if (argc == 3 && !strcmp(option, "--include-dir")) {
