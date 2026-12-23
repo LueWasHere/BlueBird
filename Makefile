@@ -30,7 +30,7 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so
+test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
 	build/heap-test
 	build/extensions-test
 	build/value-test
@@ -42,6 +42,7 @@ test: bytecode-conformance all build/value-test build/heap-test build/extensions
 	python3 tests/bytecode/linkage.py
 	python3 tests/bytecode/dynamic.py
 	python3 tests/bytecode/callbacks.py
+	python3 tests/bytecode/contracts.py
 	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
@@ -75,3 +76,7 @@ install-sdk: all
 	install -m 644 $(vector)/Makefile $(vector)/main.bb "$(sdk_share)/examples/vector/"
 	install -m 644 $(vector)/vector/bluebird.toml $(vector)/vector/provider.c \
 	    $(vector)/vector/vector.bb $(vector)/vector/vector.bbi "$(sdk_share)/examples/vector/vector/"
+
+build/contracts.so: tests/extensions/contracts.c include/bluebird.h
+	@mkdir -p build
+	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
