@@ -432,6 +432,11 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
 - [x] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
 - [x] Stage a relocatable [C SDK](docs/extensions/sdk.md), generate registrations from interfaces and verify the mixed vector example on Linux x86-64 and ARM64.
+- [ ] **Programmer documentation.** Link a getting-started guide and tutorial from this README. Cover the language, CLI, built-ins and each standard library module. Document every public function’s signature, parameters, return value, exceptions, limits and related functions. Run examples in CI and check their expected output.
+- [ ] **File handles and binary I/O.** Extend `std.io` with `open(path, mode)` for text and binary files. Keep `read_text`, `write_text` and `append_text` as whole-file shortcuts.
+  - [ ] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
+  - [ ] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
+  - [ ] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
 - [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
