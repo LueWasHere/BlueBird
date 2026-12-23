@@ -292,9 +292,30 @@ catch reason
 expected a positive number
 ```
 
-`guard condition else` runs its block when false. The alternative
-`guard (condition) { ... }` runs its block when true, matching the two
-README examples. Neither form implicitly exits the function.
+Without `else`, a guard runs its block when the condition is true.
+Adding `else` makes it run when the condition is false. Parentheses,
+braces and indentation do not change which case runs. Execution continues
+after the guard unless the block explicitly transfers control.
+
+```bluebird
+fn describe(n)
+    guard n > 0
+        print("positive")
+    guard (n > 0) else { print("zero or negative") }
+    print("done")
+
+describe(1)
+describe(0)
+```
+
+**Output**
+
+```text
+positive
+done
+zero or negative
+done
+```
 
 Use names beginning with a capital letter and ending in `Error` for
 error types. Construct an error with one string argument. Its read-only
