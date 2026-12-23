@@ -53,7 +53,8 @@ size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
         } else {
             *link = o->next;
             b->live -= o->bytes;
-            if (o->file) bb_finalize_file(o);
+            if (o->finalizer == FINALIZE_FILE) bb_finalize_file(o);
+            if (o->finalizer == FINALIZE_RESOURCE) bb_native_finalize(o);
             free(o);
             freed++;
         }

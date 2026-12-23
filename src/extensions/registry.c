@@ -182,17 +182,20 @@ void bb_native_shutdown(BBImage *b) {
     NativeRuntime *r = b->native;
     if (!r) return;
     r->initializing = true;
-    // Keep every library mapped while shutdown hooks still own native state.
-    for (BBModule *m = r->modules; m; m = m->next) {
-        if (m->shutdown) m->shutdown(m->state);
-        m->shutdown = NULL;
-    }
     if (r->count && b->trace_gc)
         fprintf(stderr, "gc native retained at shutdown=%zu\n", r->count);
     while (r->retained) {
         Root *root = r->retained;
         r->retained = root->next;
         free(root);
+    }
+    r->count = 0;
+    // Resource finalizers need live provider state and mapped code.
+    bb_collect(b, NULL, NULL);
+    // Keep every library mapped while shutdown hooks still own native state.
+    for (BBModule *m = r->modules; m; m = m->next) {
+        if (m->shutdown) m->shutdown(m->state);
+        m->shutdown = NULL;
     }
     while (r->modules) {
         BBModule *m = r->modules;
@@ -201,7 +204,6 @@ void bb_native_shutdown(BBImage *b) {
     }
     b->native = NULL;
     free(r);
-    bb_collect(b, NULL, NULL);
 }
 
 void bb_disable_native(BBImage *b) { b->native_disabled = true; }

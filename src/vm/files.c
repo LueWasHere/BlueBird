@@ -112,7 +112,7 @@ Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar 
         return failure(error, "cannot initialize file");
     }
     memcpy(owner->items, &file, sizeof file);
-    owner->file = true;
+    owner->finalizer = FINALIZE_FILE;
     return (Scalar){.type=FILE_HANDLE, .object=owner};
 }
 

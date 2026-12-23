@@ -9,6 +9,7 @@ BBStatus bb_native_call(BBImage *, const char *module, const char *function,
                         const Scalar *, size_t, Scalar *, Frame *, Scalar *globals);
 const char *bb_native_error(BBImage *);
 size_t bb_native_retained(BBImage *);
+void bb_native_finalize(HeapObject *);
 void bb_native_shutdown(BBImage *);
 void bb_native_mark(BBImage *, HeapObject **, void (*)(HeapObject **, Scalar));
 void bb_link_native(BBImage *);

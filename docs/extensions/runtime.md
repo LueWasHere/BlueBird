@@ -151,3 +151,26 @@ python3 tests/bytecode/callbacks.py
 
 See the [callback contract](abi.md#synchronous-callbacks) for cleanup,
 argument ownership, return values and nesting limits.
+
+## Native resource lifetime (internal)
+
+The runtime has an internal ownership mechanism for provider-managed
+payloads. It is not exposed by SDK 0.1. There is no public resource
+descriptor, interface annotation or bytecode constant in this change.
+
+- Adoption transfers ownership only after a local root exists. On failure
+  the caller still owns the payload.
+- All copies share a closed state. Only the originating provider can borrow
+  or close a value of the expected kind. Borrowing a closed resource returns
+  a null payload so the provider can choose a domain-specific error.
+- A successful borrow pins the payload for the rest of that native call.
+  If a nested callback closes the resource, new borrows see it as closed
+  immediately. Existing borrows remain valid until the last borrowing
+  context exits, including error exits.
+- A close, collection or runtime shutdown releases the payload exactly
+  once. Destructors cannot use the triggering call's context. At shutdown
+  the runtime drops persistent roots and collects before running provider
+  shutdown hooks and unloading shared libraries.
+
+Run `make build/resources-test && build/resources-test` for the
+[internal provider tests](../../tests/unit/resources.c).
