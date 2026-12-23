@@ -24,6 +24,7 @@ BBVM 0.2 features.
 
 - [Linux C SDK](extensions/sdk.md), [mixed modules](extensions/README.md), [ABI](extensions/abi.md), [native runtime](extensions/runtime.md) and [linkage](extensions/bytecode.md)
 - [Architecture](architecture/README.md) and [bytecode specification](bytecode/README.md)
+- [Phase 4.6 networking proposal](networking/README.md) (planned)
 - [Testing guide](../tests/README.md) and [roadmap](../README.md#roadmap)
 
 Run `make docs-test` from the repository root to check the programmer examples.

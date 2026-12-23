@@ -479,7 +479,11 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
   - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
   - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
-- [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
+- [ ] **[Phase 4.6 · Networking](docs/networking/README.md).** Build BlueBird’s first library outside the standard library.
+  - [ ] **4.6.1** Add provider-owned resources to the SDK and test IPv4/IPv6 sockets, DNS, timeouts and cleanup.
+  - [ ] **4.6.2** Build TCP client and server helpers and add UDP datagrams.
+  - [ ] **4.6.3** Implement HTTP/1.1 parsing, clients and servers.
+  - [ ] **4.6.4** Add verified TLS, concurrency and cross-platform release checks.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
