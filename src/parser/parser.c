@@ -237,7 +237,6 @@ static Node *statement_body(void) {
             at++;
             n->otherwise = suite(start);
         } else {
-            if (at->kind != '{') fail(at->offset, "expected guard else or braces");
             n->body = suite(start);
         }
         return n;
