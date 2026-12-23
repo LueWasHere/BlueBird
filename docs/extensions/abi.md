@@ -34,7 +34,7 @@ The host supplies a read-only function table starting with
 Check this prefix before reading later fields. During 0.x require exact
 major and minor and at least the required table size. From 1.0 allow newer
 minor hosts with a compatible prefix. Append fields only within a stable
-major. Publish exact offsets and compile-time checks per target with the SDK.
+major. The [layout header](../../include/bluebird_abi.h) checks sizes and offsets on both supported targets.
 
 The module builder is opaque and valid only during initialization. The
 provider declares its name, version, functions with canonical signatures,
@@ -47,7 +47,7 @@ instances, and unload only after active calls, cleanup and shutdown finish.
 
 A signature includes ordered parameter names, type and value/reference
 mode, result and allowed throw descriptor. Compare logical type names across
-modules. Numeric image IDs are local. The SDK should generate registrations
+modules. Numeric image IDs are local. The [SDK](sdk.md) generates registrations
 from `.bbi` to avoid hand-maintained duplication. Type-check the actual call
 even after registration succeeds.
 
@@ -73,6 +73,13 @@ Reject unknown status, double completion, undeclared throws and missing or
 conflicting results as fatal contract violations. `none` is a return
 descriptor only. SDK functions report status with typed out-parameters.
 A convenience macro can return early only where no C cleanup is owed.
+
+An unrestricted throw can raise a named error even when the caller uses
+only a generic `Error` handler. The VM preserves its type name and message
+through rethrows. Runtime-only names begin with an ASCII uppercase letter,
+contain only ASCII letters, digits and underscores, end in `Error` and fit
+in 127 bytes. Each image can intern up to 4096 distinct runtime-only names.
+This does not add descriptors to the bytecode or expand declared effects.
 
 A callback throw returns BB_THROW with the original rooted error and trace.
 The C caller can release resources and propagate it. A panic is sticky.

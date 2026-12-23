@@ -4,7 +4,7 @@ The compiler reads version 1 manifests and interfaces, validates mixed
 modules and emits portable BBVM 0.2 dependencies. Both launchers
 [load native providers](runtime.md#running-a-shared-library) on Linux x86-64
 and ARM64. Providers can [invoke named callbacks](runtime.md#calling-bluebird-from-c)
-on the VM thread. SDK packaging remains planned work.
+on the VM thread. The [SDK guide](sdk.md) covers installation, registration generation and target compatibility.
 
 **Each function in a module has exactly one implementation.** The author
 chooses C or BlueBird per function. A module can mix them. The platform

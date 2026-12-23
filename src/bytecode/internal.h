@@ -42,6 +42,8 @@ struct BBImage {
     Id entry, constants, types, globals, functions, classes, handlers;
     Constant *pool;
     Named *named;
+    char **runtime_errors;
+    Id runtime_error_count;
     Binding *global;
     Id *global_names;
     Function *fn;

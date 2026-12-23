@@ -66,7 +66,7 @@ size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
 }
 
 Scalar bb_read(Scalar v) {
-    while (v.type == BOX || v.type == ALIAS) v = v.object->items[0];
+    while (v.type == BOX || v.type == ALIAS || v.type == PREPARED) v = v.object->items[0];
     return v;
 }
 
@@ -85,6 +85,21 @@ Scalar bb_target(Scalar v) {
         v.readonly = locked;
     }
     return v;
+}
+
+// A dynamic call chooses parameter modes only after evaluating all arguments.
+// A prepared alias keeps both choices visible to the ordinary heap tracer.
+Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot) {
+    Scalar ref = bb_target(binding);
+    if (ref.type != ALIAS) return snapshot;
+    HeapObject *pair = bb_object(b, 2, 0);
+    pair->items[0] = bb_copy(b, snapshot);
+    pair->items[1] = ref;
+    return (Scalar){.type=PREPARED, .object=pair};
+}
+
+Scalar bb_argument_ref(Scalar v) {
+    return v.type == PREPARED ? v.object->items[1] : v;
 }
 
 Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding) {

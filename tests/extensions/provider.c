@@ -117,6 +117,8 @@ static BBStatus exercise(BBContext *c) {
     case 23: return api->string(c, "x", SIZE_MAX, &temp);
     case 24: return api->boolean(c, 2, &temp);
     case 25: return api->as_i64(c, arg, NULL);
+    case 26: return api->raise(c, "Invalid", "bad", 3);
+    case 27: return api->raise(c, "badError", "bad", 3);
     case 20: return api->raise(c, "DemoError", "typed", 5);
     }
     return api->result(c, arg);

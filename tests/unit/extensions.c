@@ -87,7 +87,12 @@ int main(void) {
     invoke(b, 21, BB_OK);
     invoke(b, 22, BB_PANIC);
     assert(bb_native_retained(b) == 0 && !strcmp(bb_native_error(b), "stop"));
-    int bad[] = {2,3,5,6,7,8,9,11,12,13,15,17,18,19,20,23,24,25,128};
+    Id first = invoke(b, 15, BB_THROW).type;
+    assert(is_error(b, first));
+    assert(invoke(b, 20, BB_THROW).type != first);
+    bb_collect(b, NULL, NULL);
+    assert(invoke(b, 15, BB_THROW).type == first);
+    int bad[] = {2,3,5,6,7,8,9,11,12,13,17,18,19,23,24,25,26,27,128};
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) invoke(b, bad[i], BB_PANIC);
     assert(cleanups == 1);
     Scalar cell = integer(41), arg = bb_ref(b, &cell, (Binding){2,0}), out;

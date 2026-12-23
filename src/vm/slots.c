@@ -28,7 +28,7 @@ static Frame *push_args(BBImage *b, Frame *caller, Id fn, Id dest, const Scalar 
         }
         Scalar value = args[i];
         if (f->slot[i].flags & 2) {
-            Scalar ref = bb_target(value);
+            Scalar ref = bb_target(bb_argument_ref(value));
             if (ref.type != ALIAS || ref.readonly || ref.object->binding.type != f->slot[i].type)
                 reject(b, "expected writable reference of declared type");
             frame->slots[i] = ref;
@@ -68,7 +68,7 @@ static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
     char msg[192];
     snprintf(msg, sizeof msg, "%s: %.*s", kind, (int)value.length, (const char *)value.text);
     if (value.type >= 256) {
-        Scalar name = bb_constant(b, b->named[value.type-256].name);
+        Scalar name = bb_error_name(b, value.type);
         size_t used = strlen(msg);
         snprintf(msg+used, sizeof msg-used, " (%.*s)", (int)name.length, (const char *)name.text);
     }
@@ -208,10 +208,8 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             if (kind == 'A') count = read_le(b, &r, 2);
             if (kind == 'S') {
                 Scalar value = source(b, frame, globals, modes & 3, x);
-                if (op == 0xb3) {
-                    Scalar original = bb_target(modes & 3 ? globals[x] : frame->slots[x]);
-                    if (original.type == ALIAS) value = original;
-                }
+                if (op == 0xb3)
+                    value = bb_prepare_argument(b, modes & 3 ? globals[x] : frame->slots[x], value);
                 operands[n++] = value;
             }
             if (kind == 'L') {

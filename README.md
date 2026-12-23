@@ -142,6 +142,26 @@ print(apply(gcd, 54, 24))  # 6
 [Function values](docs/language/#named-functions-as-values) use the experimental
 BBVM 0.2 callable instructions. Existing 0.1 images remain supported.
 
+## C extensions
+
+The experimental [C extension SDK](docs/extensions/sdk.md) supports Linux
+x86-64 and ARM64. A module can combine BlueBird and C functions. Each
+function has one implementation. The compiler reads its signature from a
+`.bbi` interface and generates the C registration table on request.
+
+Try the [vector example](bluebird/examples/vector/) from the repository
+root after running `make`. BlueBird formats the result of a C dot product.
+
+```sh
+make -C bluebird/examples/vector BLUEBIRD="$PWD/build/bluebird"
+./build/bluebird bluebird/examples/vector/main.bb
+# dot = 23
+```
+
+Use `make install-sdk PREFIX="$HOME/.local/bluebird"` for a standalone
+installation. Native libraries run with host permissions. Use
+`--no-native` to reject native dependencies before initialization.
+
 ## Portable bytecode
 
 The compiler and standalone runner share the same verifier and slot VM.
@@ -154,8 +174,10 @@ The compiler verifies output before replacing the destination.
 ```
 
 A successful verification is silent. Invalid images produce a diagnostic
-and a nonzero exit status. Copy just the `.bbc` file to another machine with
-a compatible `bbvm`. Both scalar and heap operations run without the source.
+and a nonzero exit status. For pure BlueBird applications, copy the `.bbc` file
+to another machine with a compatible `bbvm`. Both scalar and heap operations
+run without the source. For native dependencies, provide a trusted module
+root with the target libraries, manifests and interfaces via `--module-root DIR`.
 The developer CLI also accepts `./build/bluebird build/fib.bbc`.
 
 ### Inspect a program
@@ -408,7 +430,9 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 
 - [x] Define [local function imports, exports and name resolution](docs/language/README.md#local-modules). Compile a [multi-file program](bluebird/examples/modules/) and diagnose missing or cyclic imports.
 - [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
-- [ ] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
+- [x] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
+- [x] Stage a relocatable [C SDK](docs/extensions/sdk.md), generate registrations from interfaces and verify the mixed vector example on Linux x86-64 and ARM64.
+- [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics

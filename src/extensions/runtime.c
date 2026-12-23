@@ -263,7 +263,7 @@ static BBStatus finish(BBContext *c) {
 
 static BBStatus raise_error(BBContext *c, const char *name, const char *bytes, size_t n) {
     ENTER(c);
-    Id type = native_error_type(c->image, name);
+    Id type = native_error_type(c->image, name, c->fn->effect == 18);
     if (!type || (c->fn->effect != 18 && c->fn->effect != type))
         return fail(c, "undeclared or unknown error");
     c->returned = string_value(c, bytes, n);
@@ -345,7 +345,7 @@ static BBStatus prepare(BBContext *c, const Scalar *args) {
         BBParam p = c->fn->params[i];
         Scalar v = args[i];
         if (p.mode == BB_REF) {
-            v = reference(c, v);
+            v = reference(c, bb_argument_ref(v));
             if (v.object->binding.type != p.type)
                 return fail(c, "reference type mismatch");
         } else v = bb_copy(c->image, bb_constrain(c->image, p.type, bb_read(v)));
