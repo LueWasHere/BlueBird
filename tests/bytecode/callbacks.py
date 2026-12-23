@@ -1,4 +1,5 @@
 """Synchronous C callbacks under forced collection in all three launch paths."""
+import re
 import shutil
 import unittest
 import dynamic
@@ -26,6 +27,15 @@ pub fn update(operation: callable, x: ref int32) -> none
         self.command("build", self.src, "-o", self.img)
         for args, vm in [([self.src], False), (self.args, False), (self.args, True)]:
             self.assertEqual(self.command(*args, vm=vm, error=error, events=events), output)
+
+    def test_documented_callback(self):
+        page = (BUILD.parent / "docs/extensions/runtime.md").read_text()
+        signature, caller = re.findall(r"```bluebird\n(.*?)```", page, re.S)
+        self.assertIn(signature, self.interface.read_text())
+        self.src.write_text(caller)
+        self.command("build", self.src, "-o", self.img)
+        for args, vm in [([self.src], False), (self.args, True)]:
+            self.assertEqual(self.command(*args, vm=vm, events="C"), "42\n")
 
     def test_nested(self):
         self.check("""fn inner(n: int32) -> int32 { return twice(n) }

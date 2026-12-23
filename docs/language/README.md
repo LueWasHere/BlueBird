@@ -1,4 +1,8 @@
-# BlueBird language notes
+# BlueBird language reference
+
+[Documentation](../README.md) · [Built-ins](../builtins/README.md) · [Standard library](../stdlib/README.md)
+
+[Types and syntax](#executable-subset) · [Functions](#functions-and-arguments) · [Modules](#local-modules) · [Operators](#operators-and-collections) · [References](#references-across-scopes) · [Exceptions](#guards-and-exceptions) · [Classes](#classes-and-methods)
 
 ## Executable subset
 
@@ -41,6 +45,31 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   Each loop chooses braces or indentation independently. A brace must
   close with a brace. See tests/integration/mixed.bb.
 
+### Branches and loops
+
+`if`, `elif` and `else` accept the same blocks as loops. Conditions require
+`bool`. The expression `a if condition else b` evaluates only the selected
+branch. Use `continue` to skip a turn and `break` to stop the innermost loop.
+
+```bluebird
+imut limit: int32 = 6
+total = 0
+for n in 0..limit {
+    if n % 2 == 0
+        continue
+    total = total + n
+}
+print(total)
+```
+
+**Output**
+
+```text
+9
+```
+
+## Functions and arguments
+
 - Top-level functions use fn with optional parameter lists and optional
   parameter and result types. Calls require parentheses. Declare functions
   before use. Direct recursion works. Functions can read previously
@@ -54,11 +83,29 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
 - A bare return or fallthrough produces no value. A function declared
   -> none cannot return a value. A typed result must be present on the
   executed path. A statement call discards any result.
-- if, elif and else accept the same blocks as loops. Conditions require
-  bool. Equality (== and !=) compares scalar values of the same type. Ordering
-  (<, <=, >, >=) compares numbers. Addition and subtraction bind more
-  tightly than comparison. Parentheses group expressions. The conditional
-  expression `a if condition else b` evaluates only the selected branch.
+
+For a reference parameter, pass an explicit reference to a mutable binding
+of the exact declared type. An untyped target or different width fails the
+call. Ordinary arguments capture their value when evaluated. A parameter such as
+`x: ref int32` requires a reference. Write through it with `@x`. If a later
+argument changes the target, a reference observes that change while an
+earlier value argument keeps its original value.
+
+```bluebird
+fn increment(x: ref int32)
+    @x = x + 1
+
+score: int32 = 4
+alias = ref score
+increment(alias)
+print(score)
+```
+
+**Output**
+
+```text
+5
+```
 
 See [recursive Fibonacci and nested calls](../../tests/integration/functions.bb).
 
@@ -78,6 +125,12 @@ fn apply(operation: callable, value: int32) -> int32
 
 operation = twice
 print(apply(operation, 21))  # 42
+```
+
+**Output**
+
+```text
+42
 ```
 
 A `callable` binding accepts named free functions, including visible imports
@@ -101,6 +154,12 @@ function from [geometry.bb](../../bluebird/examples/modules/geometry.bb).
 from geometry import distance_squared
 
 print(distance_squared(3, 4))
+```
+
+**Output**
+
+```text
+25
 ```
 
 Place imports before other statements, one per line. Each module name is
@@ -132,6 +191,9 @@ write `from std.math import gcd` to make the dependency explicit.
 
 ## Operators and collections
 
+Equality (`==` and `!=`) compares scalar values of the same type. Ordering
+(`<`, `<=`, `>`, `>=`) compares numbers. Parentheses group expressions.
+
 From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
 `*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then
 `or`. Boolean operators require booleans. Both `and` and `or` short-circuit.
@@ -159,6 +221,12 @@ r[0] = 9
 print(items, r)  # [1, 2] [9, 2]
 ```
 
+**Output**
+
+```text
+[1, 2] [9, 2]
+```
+
 ```bluebird
 items = [1, 2]
 append(items, 3)
@@ -168,6 +236,12 @@ for item in items
     counts["total"] = counts["total"] + item
 for key in counts
     print(f"{key}: {counts[key]}")
+```
+
+**Output**
+
+```text
+total: 9
 ```
 
 Collection loops visit a snapshot of the list or dictionary keys in
@@ -192,6 +266,12 @@ r = make(1)
 print(r)
 ```
 
+**Output**
+
+```text
+2
+```
+
 ## Guards and exceptions
 
 ```bluebird
@@ -204,6 +284,12 @@ try
     print(require_positive(0))
 catch reason
     print(reason)
+```
+
+**Output**
+
+```text
+expected a positive number
 ```
 
 `guard condition else` runs its block when false. The alternative
@@ -221,6 +307,12 @@ catch err: InputError
     print(err.message)
 catch other
     print(other.type)
+```
+
+**Output**
+
+```text
+empty name
 ```
 
 Each entry into a catch clause creates a fresh binding. An escaped reference
@@ -253,6 +345,13 @@ class Counter
 print(Counter.description())
 c = Counter(4)
 print(c.step())
+```
+
+**Output**
+
+```text
+counter
+5
 ```
 
 Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. Constructors run through the class call and cannot be called as ordinary methods.

@@ -139,7 +139,7 @@ fn twice(x: int32) -> int32
 print(apply(twice, 21))
 ```
 
-The [callback fixture](../../tests/extensions/callbacks.c) also retains
+The example prints `42`. The [callback fixture](../../tests/extensions/callbacks.c) also retains
 a callable and a reference across invocations, then calls the function
 twice after the original BlueBird frame has returned. Run the
 [callback tests](../../tests/bytecode/callbacks.py) with forced collection.

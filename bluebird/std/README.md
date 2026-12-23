@@ -1,5 +1,7 @@
 # BlueBird standard library
 
+[Function reference](../../docs/stdlib/README.md) · [File I/O examples](../../docs/stdlib/io.md)
+
 Call the functions below directly in a program or local module. The compiler
 loads a library module when it sees a call that needs it. Built-ins such as
 `print` and `len` work even without the library directory.
@@ -7,6 +9,12 @@ loads a library module when it sees a call that needs it. Built-ins such as
 ```bluebird
 words = split(trim("  blue bird  "), " ")
 print(join(reverse(words), "-"))  # bird-blue
+```
+
+**Output**
+
+```text
+bird-blue
 ```
 
 Local functions, classes and explicit imports take precedence over default
@@ -40,6 +48,12 @@ try
     print(read_text("notes.txt"))
 catch err: IOError
     print(err.message)
+```
+
+**Output**
+
+```text
+cannot read file
 ```
 
 The modules throw `IOError` on filesystem failure, empty or NUL-containing

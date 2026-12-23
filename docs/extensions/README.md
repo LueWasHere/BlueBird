@@ -27,7 +27,7 @@ from vector import dot_report
 print(dot_report(2.0, 3.0, 4.0, 5.0))
 ```
 
-The interface in `vector/vector.bbi` is the public contract. Both declarations
+The example prints `dot = 23`. The interface in `vector/vector.bbi` is the public contract. Both declarations
 are visible to callers. Neither counts as a definition.
 
 ```bluebird
