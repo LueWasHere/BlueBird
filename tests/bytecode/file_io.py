@@ -13,8 +13,14 @@ def limit_files():
     resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
 
 
+def limit_size():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+
+
 class Files(unittest.TestCase):
-    def check(self, code, output, expected=None, large=False, limited=False, stress=True):
+    def check(self, code, output, expected=None, large=False, limited=False, stress=True,
+              size_limit=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             src = root / "main.bb"
@@ -26,9 +32,10 @@ class Files(unittest.TestCase):
                 env.pop("BBVM_GC_STRESS", None)
 
             def run(exe, *args, cwd=root):
+                limit = limit_files if limited else limit_size if size_limit else None
                 p = subprocess.run([BUILD / exe, *args], cwd=cwd, env=env,
                                    capture_output=True, text=True, timeout=30,
-                                   preexec_fn=limit_files if limited else None)
+                                   preexec_fn=limit if cwd != root else None)
                 self.assertEqual(p.returncode, 0, p.stderr)
                 self.assertEqual(p.stderr, "")
                 return p.stdout
@@ -48,6 +55,79 @@ class Files(unittest.TestCase):
                     self.assertEqual(run(exe, "--no-native", program, cwd=work), output)
                     if expected is not None:
                         self.assertEqual(path.read_bytes(), expected)
+
+    def test_shortcuts_collect_before_retry(self):
+        # Three inherited descriptors leave exactly 61 available slots.
+        # Stop before another open can recover on the shortcut's behalf.
+        setup = '''fn temporary()
+    f = open("data", "a")
+    f.write(".")
+for i in 0..61
+    temporary()
+'''
+        for action, expected in [('print(len(read_text("data")))', b"." * 61),
+                                 ('write_text("data", "fresh")', b"fresh"),
+                                 ('append_text("data", "!")', b"." * 61 + b"!")]:
+            with self.subTest(action=action):
+                output = "61\n" if action.startswith("print") else ""
+                self.check(setup + action, output, expected, limited=True, stress=False)
+
+    def test_live_handles_survive_retry(self):
+        self.check('''files = []
+for i in 0..61
+    append(files, open("data", "a"))
+try { write_text("data", "wrong") }
+catch e: IOError { print(e.type) }
+files[0].write("alive")
+for f in files
+    f.close()
+print(read_text("data"))''', "IOError\nalive\n", b"alive", limited=True)
+
+    def test_size_limit(self):
+        for operation, state, length in [
+                ('f.write("ab")', b"\0" * 4095 + b"a", 4096),
+                ('f.truncate(4097)', b"", 4095)]:
+            with self.subTest(operation=operation):
+                self.check('''f = open("data", "w")
+f.seek(4095)
+try { ''' + operation + ''' }
+catch e: IOError { print(e.type, f.tell()) }
+f.close()
+print("continued")''', f"IOError {length}\ncontinued\n", state, size_limit=True)
+
+    def test_shortcut_size_limit(self):
+        self.check('''f = open("data", "w")
+f.truncate(4096)
+f.close()
+try { append_text("data", "x") }
+catch e: IOError { print(e.type) }
+try { write_text("data", read_text("data") + "x") }
+catch e: IOError { print(e.type) }
+print(len(read_text("data")))''', "IOError\nIOError\n4096\n", b"\0" * 4096, size_limit=True)
+
+    def test_virtual_file(self):
+        path = Path("/proc/version")
+        if not path.is_file() or path.stat().st_size != 0:
+            self.skipTest("requires Linux procfs")
+        content = path.read_bytes()
+        self.assertGreater(len(content), 8)
+        self.check('''f = open("/proc/version", "rb")
+print(f.read(8))
+print(f.tell())
+f.seek(0)
+print(len(f.readline()), len(f.read(1)))
+f.close()
+print(len(read_text("/proc/version")))''',
+                   f"{list(content[:8])}\n8\n{len(content.splitlines(True)[0])} 0\n{len(content)}\n")
+
+    def test_read_limits(self):
+        self.check('''f = open("data", "rb")
+try { f.read(1048577) }
+catch e: IOError { print(e.type, f.tell()) }
+print(len(f.read(1048576)))
+f.seek(16777216)
+print(f.read(1048577), f.read())
+f.close()''', "IOError 0\n1048576\n[101, 110, 100] []\n", large=True)
 
     def test_text(self):
         self.check(r'''f = open("data", "w+")
