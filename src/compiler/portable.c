@@ -180,10 +180,16 @@ static Id arguments(Node *args, Id *count, bool preserve) {
             op(0xb3, a->global ? 4 : 0);
             arg(i);
             arg(a->global ? (Id)a->binding->entry : slot(a));
-        } else {
-            if (preserve) a->retain_ref = 1;
-            expression(a, i);
-        }
+        } else if (preserve && (a->form == CALL || a->form == INDIRECT || a->form == METHOD)) {
+            // A function can return a reference. Prepare it before a later
+            // argument has a chance to modify its target.
+            Id temp = temps(1);
+            a->retain_ref = 1;
+            expression(a, temp);
+            reset(i);
+            op(0xb3, 0); arg(i); arg(temp);
+            fn.top = temp;
+        } else expression(a, i);
     }
     return base;
 }
@@ -739,24 +745,30 @@ static void native_tables(Node *root) {
     patch(&signatures, 0, signatures.count);
 }
 
+static bool has_ref_parameter(Node *function) {
+    for (Node *a = function->args; a; a = a->next)
+        if (a->through_ref) return true;
+    return false;
+}
+
 static void generate(Node *root, int slots) {
     for (int i = 0; i < 7; i++) if (sections[i] != &code) word(sections[i], 0);
     native_tables(root);
-    for (Node *n = root; n; n = n->next)
-        if (n->form == FUNCTION)
-            for (Node *a = n->args; a; a = a->next)
-                if (a->through_ref) callables = true;
     Node *main_fn = NULL;
     int id = 1;
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION && !n->provider) {
+            if (has_ref_parameter(n)) callables = true;
             n->entry = id++;
             if (!n->token->module && !strcmp(n->token->text, "main")) main_fn = n;
         } else if (n->form == CLASS) {
             n->entry = id++;
             owners[classes.count++] = n->klass;
-            for (Node *m = n->body; m; m = m->next)
-                if (m->form == FUNCTION) m->entry = id++;
+            for (Node *m = n->body; m; m = m->next) {
+                if (m->form != FUNCTION) continue;
+                if (has_ref_parameter(m)) callables = true;
+                m->entry = id++;
+            }
         }
     }
     function(NULL, root, slots, main_fn);

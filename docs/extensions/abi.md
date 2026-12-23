@@ -74,6 +74,13 @@ conflicting results as fatal contract violations. `none` is a return
 descriptor only. SDK functions report status with typed out-parameters.
 A convenience macro can return early only where no C cleanup is owed.
 
+An unrestricted throw can raise a named error even when the caller uses
+only a generic `Error` handler. The VM preserves its type name and message
+through rethrows. Runtime-only names begin with an ASCII uppercase letter,
+contain only ASCII letters, digits and underscores, end in `Error` and fit
+in 127 bytes. Each image can intern up to 4096 distinct runtime-only names.
+This does not add descriptors to the bytecode or expand declared effects.
+
 A callback throw returns BB_THROW with the original rooted error and trace.
 The C caller can release resources and propagate it. A panic is sticky.
 Cleanup and status propagation remain permitted. No new callback may run

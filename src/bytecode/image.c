@@ -130,6 +130,8 @@ void release_until(BBImage *b, Block *mark) {
 void bb_free(BBImage *b) {
     if (!b) return;
     bb_native_shutdown(b);
+    for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
+    free(b->runtime_errors);
     release_until(b, NULL);
     free(b->bytes);
     free(b);
@@ -268,7 +270,10 @@ static bool literal(BBImage *b, Id id, const char *text) {
 }
 
 bool is_error(BBImage *b, Id t) {
-    return t == 18 || (t >= 256 && t - 256 < b->types && b->named[t - 256].kind == 2);
+    if (t < 256) return t == 18;
+    Id index = t - 256;
+    if (index < b->types) return b->named[index].kind == 2;
+    return index - b->types < b->runtime_error_count;
 }
 
 static void descriptor(BBImage *b, Id t) {

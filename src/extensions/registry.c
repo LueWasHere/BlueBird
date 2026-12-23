@@ -28,7 +28,15 @@ const char *bb_native_error(BBImage *b) {
     return b->native ? b->native->error : "native runtime unavailable";
 }
 
-Id native_error_type(BBImage *b, const char *name) {
+static char *copy_name(const char *s) {
+    if (!s || !*s) return NULL;
+    size_t len = strlen(s) + 1;
+    char *copy = malloc(len);
+    if (copy) memcpy(copy, s, len);
+    return copy;
+}
+
+Id native_error_type(BBImage *b, const char *name, bool unrestricted) {
     if (!name) return 0;
     if (!strcmp(name, "Error")) return 18;
     size_t length = strlen(name);
@@ -37,15 +45,22 @@ Id native_error_type(BBImage *b, const char *name) {
         Constant c = b->pool[b->named[i].name];
         if (length == c.length && !memcmp(name, b->bytes + c.start, length)) return i + 256;
     }
-    return 0;
-}
-
-static char *copy_name(const char *s) {
-    if (!s || !*s) return NULL;
-    size_t len = strlen(s) + 1;
-    char *copy = malloc(len);
-    if (copy) memcpy(copy, s, len);
-    return copy;
+    // Runtime-only names follow the immutable bytecode descriptor range.
+    if (!unrestricted || length <= 5 || length >= 128 ||
+        name[0] < 'A' || name[0] > 'Z' || strcmp(name + length - 5, "Error") ||
+        strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != length)
+        return 0;
+    for (Id i = 0; i < b->runtime_error_count; i++)
+        if (!strcmp(name, b->runtime_errors[i])) return 256 + b->types + i;
+    if (b->runtime_error_count >= MAX_SLOTS) return 0;
+    if (!b->runtime_errors)
+        b->runtime_errors = calloc(MAX_SLOTS, sizeof *b->runtime_errors);
+    if (!b->runtime_errors) return 0;
+    char *copy = copy_name(name);
+    if (!copy) return 0;
+    Id index = b->runtime_error_count++;
+    b->runtime_errors[index] = copy;
+    return 256 + b->types + index;
 }
 
 static void dispose(BBModule *m) {
@@ -76,7 +91,7 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     if (s->count != want->count || s->result != want->result ||
         (s->result != BB_NONE && (!s->result || (s->result > BB_DICT && s->result != BB_CALLABLE))) ||
         strcmp(s->effect, want->effect)) return false;
-    fn->effect = native_error_type(m->image, s->effect);
+    fn->effect = native_error_type(m->image, s->effect, false);
     fn->name = copy_name(s->name);
     if (!fn->effect || !fn->name) return false;
     fn->function = entry->function;

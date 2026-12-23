@@ -97,14 +97,20 @@ Id bb_method(BBImage *b, Scalar *receiver, Id name, Id flags) {
     return id;
 }
 
+Scalar bb_error_name(BBImage *b, Id type) {
+    if (!is_error(b, type)) reject(b, "invalid error type");
+    if (type >= 256 && type - 256 < b->types)
+        return bb_constant(b, b->named[type - 256].name);
+    const char *name = type == 18 ? "Error" : b->runtime_errors[type - 256 - b->types];
+    return (Scalar){.type=STRING, .length=strlen(name), .text=(const unsigned char *)name};
+}
+
 Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
     if (!value && is_error(b, receiver.type)) {
         Constant c = b->pool[name];
         const unsigned char *s = b->bytes+c.start;
         if (c.length == 4 && !memcmp(s, "type", 4))
-            return receiver.type == 18 ?
-                (Scalar){.type=STRING,.length=5,.text=(const unsigned char *)"Error"} :
-                bb_constant(b, b->named[receiver.type-256].name);
+            return bb_error_name(b, receiver.type);
         if (c.length == 7 && !memcmp(s, "message", 7)) {
             // A new error built from .message starts its own trace.
             if (receiver.object && receiver.object->trace_depth)

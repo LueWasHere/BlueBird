@@ -57,12 +57,13 @@ remains reserved in 0.1.
 | b2 | CALL_EXTERNAL | D? externalID args | Invoke a statically named C function through the resolved provider. |
 | b3 | PREP_ARG | D S | Snapshot a local or global argument binding into a fresh unconstrained local. |
 
-PREP_ARG preserves an explicit alias to its resolved target, including write
-restrictions. For an ordinary value it copies the value. Constant and immediate
-source modes are invalid. MOV continues to read through aliases. This distinction
-lets the compiler prepare a contiguous argument window before it knows the
-signature of an indirect call. The selected callee checks reference mode and
-reads through aliases for ordinary parameters.
+PREP_ARG captures the argument value when the expression is evaluated.
+For an explicit alias it also preserves the resolved target and its write
+restrictions. Ordinary parameters use the captured value even when evaluating
+a later argument changes the target. Reference parameters use the live target.
+This applies to BlueBird and native calls, including calls that return references
+used as arguments. Constant and immediate source modes are invalid. MOV
+continues to read through aliases.
 
 LOAD_FUNCTION rejects other kinds, entry points, class-owned functions and
 invalid indices. The callable keeps its runtime target alive. Moves, argument
