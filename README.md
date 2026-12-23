@@ -432,6 +432,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
 - [x] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
 - [x] Stage a relocatable [C SDK](docs/extensions/sdk.md), generate registrations from interfaces and verify the mixed vector example on Linux x86-64 and ARM64.
+- [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
