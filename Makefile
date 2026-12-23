@@ -41,6 +41,7 @@ test: docs-test bytecode-conformance all build/value-test build/heap-test build/
 	python3 tests/phase2.py
 	python3 tests/modules.py
 	python3 tests/stdlib.py
+	python3 tests/bytecode/file_io.py
 	python3 tests/bytecode/callables.py
 	python3 tests/bytecode/linkage.py
 	python3 tests/bytecode/dynamic.py
