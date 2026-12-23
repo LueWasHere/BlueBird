@@ -17,7 +17,7 @@ Wrong argument types and exhausted VM resources can terminate execution.
 
 ## [std.io](io.md)
 
-[`read_text`](io.md#read_text) · [`write_text`](io.md#write_text) · [`append_text`](io.md#append_text)
+[`open`](io.md#open) · [Handle methods](io.md#handle-methods) · [`read_text`](io.md#read_text) · [`write_text`](io.md#write_text) · [`append_text`](io.md#append_text)
 
 ## [std.path](path.md)
 

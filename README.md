@@ -75,7 +75,7 @@ project root. The default branch is `master`. For development, clone with
 
 [Start here](docs/README.md) · [Tutorial](docs/tutorial/README.md) · [CLI](docs/cli/README.md) · [Built-ins](docs/builtins/README.md) · [Standard library](docs/stdlib/README.md)
 
-For example, see [file I/O](docs/stdlib/io.md) to read, replace or append to a file and handle errors.
+For example, see [file I/O](docs/stdlib/io.md) for text and binary modes, streaming, in-place edits and error handling.
 
 ## The language
 
@@ -475,10 +475,10 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
 - [x] Stage a relocatable [C SDK](docs/extensions/sdk.md), generate registrations from interfaces and verify the mixed vector example on Linux x86-64 and ARM64.
 - [x] **[Programmer documentation](docs/README.md).** Link a getting-started guide and tutorial from this README. Cover the language, CLI, built-ins and each standard library module. Document every public function’s signature, parameters, return value, exceptions, limits and related functions. Run examples in CI and check their expected output.
-- [ ] **File handles and binary I/O.** Extend `std.io` with `open(path, mode)` for text and binary files. Keep `read_text`, `write_text` and `append_text` as whole-file shortcuts.
-  - [ ] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
-  - [ ] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
-  - [ ] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
+- [x] **[File handles and binary I/O](docs/stdlib/io.md#open).** Extend `std.io` with `open(path, mode)` for text and binary files. Keep `read_text`, `write_text` and `append_text` as whole-file shortcuts.
+  - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
+  - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
+  - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
 - [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 

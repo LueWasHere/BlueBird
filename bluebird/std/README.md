@@ -34,7 +34,7 @@ functions they need, so standalone BBVM needs no library directory.
 | [std.string](string.bb) | `starts_with`, `ends_with`, `find`, `trim`, `split`, `join` | Byte offsets. Find returns -1 on a miss. Trim removes spaces, tabs, LF and CR. Split preserves empty fields and throws `ValueError` for an empty separator. |
 | [std.collections](collections.bb) | `contains`, `count`, `reverse`, `sum` | List helpers use ordinary equality and addition. Reverse returns a new list. Empty sums yield zero. |
 | [std.path](path.bb) | `basename`, `dirname`, `join_path` | Linux slash-separated paths. An absolute child replaces the base. No filesystem access or normalization of dot segments. |
-| [std.io](io.bb) | `read_text`, `write_text`, `append_text` | Whole regular files. Read returns a byte-preserving string. Write replaces contents. Append adds bytes. Both create missing files and return no value. |
+| [std.io](io.bb) | [`open`](../../docs/stdlib/io.md#open), `read_text`, `write_text`, `append_text` | Open a shared file handle for text or binary I/O, or use whole-file shortcuts. Read returns a byte-preserving string. Write replaces contents. Append adds bytes. Both create missing files and return no value. |
 
 ## File access
 
@@ -57,7 +57,7 @@ cannot read file
 ```
 
 The modules throw `IOError` on filesystem failure, empty or NUL-containing
-paths, paths over 4095 bytes and reads over 16 MiB. VM resource exhaustion
+paths, paths over 4095 bytes and whole-file reads over 16 MiB. Use [bounded reads](../../docs/stdlib/io.md#handle-methods) for larger files. VM resource exhaustion
 is still fatal. Checking, building, inspecting and verifying do not execute
 the program's file operations.
 
