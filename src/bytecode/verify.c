@@ -67,6 +67,7 @@ const Opcode bb_opcodes[256] = {
     [0xc1] = {"READ_FILE", "DS"},
     [0xc2] = {"WRITE_FILE", "DSS"},
     [0xc3] = {"APPEND_FILE", "DSS"},
+    [0xc4] = {"OPEN_FILE", "DTSS"},
 };
 
 typedef struct {
@@ -82,7 +83,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1 || op == 0xb2 || op == 0xb3))) reject(b, "unknown opcode");
+    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1 || op == 0xb2 || op == 0xb3 || op == 0xc4))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
     Signature *native = NULL;
@@ -122,7 +123,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "expected boolean");
                 if ((op == 0x91 || op == 0x92) && type && type != 15 && !is_error(b, type))
                     reject(b, "invalid error operand");
-                if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc3)) && type && type != 15)
+                if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc4)) && type && type != 15)
                     reject(b, "expected string");
                 if (op == 0x11 && type && type != 19 && type != 20)
                     in->scalar_move = true;
@@ -188,6 +189,13 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         }
         case 'M': name_id(b, x); break;
         case 'T':
+            if (op == 0xc4) {
+                if (x < 256 || !is_error(b, x)) reject(b, "expected IOError");
+                Constant name = b->pool[b->named[x-256].name];
+                if (name.length != 7 || memcmp(b->bytes + name.start, "IOError", 7))
+                    reject(b, "expected IOError");
+                break;
+            }
             if (op == 0x90 ? !is_error(b, x) : (!x || x > 15))
                 reject(b, "invalid type operand");
             break;
@@ -296,7 +304,7 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
             if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
         }
         Id op = in->op;
-        if (op == 0x91 || op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
+        if (op == 0xc4 || op == 0x91 || op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
             charge(b, b->handlers);
             for (Id j = 0; j < b->handlers; j++) {
                 Handler *h = &b->handler[j];

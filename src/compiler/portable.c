@@ -264,6 +264,13 @@ static void expression(Node *n, Id d) {
         op(0xb0, 0); arg(d); arg(n->function->provider != NULL); arg(n->function->entry);
         break;
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
+    case FILE_OPEN:
+        x = evaluate(n->left);
+        y = evaluate(n->right);
+        line(t);
+        callables = true; // OPEN_FILE is part of the experimental 0.2 profile.
+        op(0xc4, 0); arg(d); arg(descriptor("IOError")); arg(x); arg(y);
+        break;
     case FILE_READ: case FILE_WRITE: case FILE_APPEND:
         x = evaluate(n->left);
         y = n->right ? evaluate(n->right) : 0;

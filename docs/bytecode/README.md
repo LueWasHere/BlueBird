@@ -26,6 +26,17 @@ Descriptor 20 is a callable binding or result. No new constant tags are valid.
 | b1 | CALL_INDIRECT | D? S args |
 | b2 | CALL_EXTERNAL | D? externalID args |
 | b3 | PREP_ARG | D S |
+| c4 | OPEN_FILE | D IOError:typeID S S |
+
+OPEN_FILE takes a verified named `IOError` descriptor, string path and
+string mode. Success produces an opaque shared handle in an untyped slot.
+Failure throws before assignment. The handle is a runtime value only and
+cannot appear as a constant or descriptor. BORROW_RECEIVER and INVOKE
+accept handles for the [file methods](../stdlib/io.md#handle-methods).
+The collector closes unreachable handles. Explicit close invalidates
+all copies. This instruction requires the experimental 0.2 profile.
+Rebuild the runtime before running newly compiled programs that include
+`std.io`. Older 0.1 and 0.2 programs remain readable.
 
 Kind 0 selects a free function other than the entry. Kind 1 selects an external.
 The verifier tracks known targets through straight-line local moves. It
@@ -264,7 +275,11 @@ The [standard library](../../bluebird/std/) translates failures to catchable
 `IOError`. Both runners use ordinary host permissions and the current working
 directory. Only regular files are supported. Reject empty paths, embedded NUL
 in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.
-Writes are not atomic. Verification must never run an instruction.
+Read until the requested bound or actual EOF, including on seekable files
+whose metadata reports zero bytes. Retry a descriptor-exhausted open once
+after collection. Never replay a partially completed transfer. Linux
+file-size limit errors follow the ordinary I/O failure path. Writes are
+not atomic. Verification must never run an instruction.
 
 Execution advances by encoded length except for taken branches, calls,
 returns and error transfer. Calls resume at the next instruction on normal

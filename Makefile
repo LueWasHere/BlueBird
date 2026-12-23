@@ -8,9 +8,9 @@ runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions
 .PHONY: all test clean sanitize docs-test
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
-	$(CC) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/bluebird: $(objects)
-	$(CC) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -23,7 +23,7 @@ build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | buil
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 -include build/provider.d
 build/%-test: tests/unit/%.c $(engine)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
 bytecode-fixtures: all
 	python3 tests/bytecode/conformance.py
@@ -33,14 +33,16 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
 	build/heap-test
+	build/file_limits-test
 	build/extensions-test
 	build/value-test
 	python3 tests/run.py --strict
 	python3 tests/phase2.py
 	python3 tests/modules.py
 	python3 tests/stdlib.py
+	python3 tests/bytecode/file_io.py
 	python3 tests/bytecode/callables.py
 	python3 tests/bytecode/linkage.py
 	python3 tests/bytecode/dynamic.py
