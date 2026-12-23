@@ -154,7 +154,7 @@ static Token *import_one(Module *m, Token *t) {
 static const struct { const char *name, *module; } defaults[] = {
     {"contains", "collections"}, {"count", "collections"},
     {"reverse", "collections"}, {"sum", "collections"},
-    {"read_text", "io"}, {"write_text", "io"}, {"append_text", "io"},
+    {"open", "io"}, {"read_text", "io"}, {"write_text", "io"}, {"append_text", "io"},
     {"min", "math"}, {"max", "math"}, {"clamp", "math"}, {"gcd", "math"},
     {"basename", "path"}, {"dirname", "path"}, {"join_path", "path"},
     {"starts_with", "string"}, {"ends_with", "string"}, {"find", "string"},

@@ -8,3 +8,6 @@ pub fn write_text(path: string, data: string) -> none | !IOError
 
 pub fn append_text(path: string, data: string) -> none | !IOError
     if not __append_file(path, data) { throw IOError("cannot append file") }
+
+pub fn open(path: string, mode: string)
+    return __open_file(path, mode)

@@ -303,6 +303,12 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
                 target.readonly |= self.readonly;
                 if (!target.type) reject(b, "base not initialized");
             }
+            if (target.type == FILE_HANDLE) {
+                Scalar result = bb_file_method(b, target, fields[2], frame->slots + fields[3], count);
+                if (is_error(b, result.type)) frame = propagate(b, frame, result, stop, out);
+                else assign(b, frame, d, result);
+                break;
+            }
             Id fn = bb_method(b, &target, fields[2], 0);
             frame = dispatch(b, frame, target, fn, d, fields[3], count);
             break;
@@ -329,7 +335,7 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         case 0x67:
             // Capture the resolved instance (including inherited permissions)
             // before an argument can replace its binding.
-            if (target.type != CLASS && !bb_instance(b, target.type))
+            if (target.type != CLASS && target.type != FILE_HANDLE && !bb_instance(b, target.type))
                 reject(b, "expected instance");
             frame->slots[d] = target;
             break;
@@ -370,6 +376,12 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             if (op == 0x92) report(b, "panic", x);
             frame = propagate(b, frame, x, stop, out);
             break;
+        case 0xc4: {
+            Scalar result = bb_open_file(b, frame, globals, fields[1], x, y);
+            if (is_error(b, result.type)) frame = propagate(b, frame, result, stop, out);
+            else assign(b, frame, d, result);
+            break;
+        }
         case 0xc1: case 0xc2: case 0xc3:
             assign(b, frame, d, bb_file_op(b, op, x, y));
             break;

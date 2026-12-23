@@ -3,7 +3,7 @@
 
 /* Strings borrow image bytes or retain a heap owner.
    Type zero is an empty binding and can never be read as a value. */
-enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23 };
+enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23, FILE_HANDLE = 24 };
 typedef struct {
     Id type, length;
     struct HeapObject *object;
@@ -23,7 +23,7 @@ typedef struct HeapObject {
     size_t bytes;
     Id count, trace_depth;
     Binding binding;
-    bool marked;
+    bool marked, file;
     Scalar items[];
 } HeapObject;
 
@@ -35,6 +35,10 @@ typedef struct Frame {
     Id stage;
     Scalar slots[];
 } Frame;
+
+Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar path, Scalar mode);
+Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count);
+void bb_finalize_file(HeapObject *o);
 
 HeapObject *bb_object(BBImage *b, Id count, size_t bytes);
 size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals);
