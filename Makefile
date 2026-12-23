@@ -8,9 +8,9 @@ runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions
 .PHONY: all test clean sanitize docs-test
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
-	$(CC) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/bluebird: $(objects)
-	$(CC) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -23,7 +23,7 @@ build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | buil
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 -include build/provider.d
 build/%-test: tests/unit/%.c $(engine)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
 bytecode-fixtures: all
 	python3 tests/bytecode/conformance.py

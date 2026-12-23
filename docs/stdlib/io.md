@@ -11,11 +11,17 @@ your OS permissions and follow symbolic links. Run the examples in a scratch
 directory because they create or replace files. Use [join_path](path.md#join_path)
 to assemble a path.
 
-Only regular files are supported. Filesystem failures, empty paths,
+Use regular files that support seeking and positioned reads. The VM
+determines EOF by reading, so a reported size of zero does not by itself
+mean an empty file. Pipes and sockets are unsupported. Filesystem failures, empty paths,
 embedded NULs in paths and paths longer than 4095 bytes raise `IOError`.
 Text uses byte-preserving strings with no encoding or newline conversion.
-Writes can partially change the file before an error. VM resource
-exhaustion is fatal.
+A Linux file-size limit can raise `IOError` during a write or truncation.
+Bytes written before the failure remain in the file. Check the cursor
+before deciding whether to resume a write. If descriptors run out,
+both handles and shortcuts collect unreachable handles and retry opening
+once. Live handles stay open. If the retry fails, the call raises `IOError`.
+VM memory exhaustion remains fatal.
 
 ## open
 

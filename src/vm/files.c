@@ -2,63 +2,36 @@
 #include "vm/slots.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-// Reserve GC storage before opening descriptors. No VM operations that can
-// unwind are allowed while a descriptor is live.
-static bool transfer(const char *name, Id op, unsigned char *input, const unsigned char *output, size_t length) {
-    bool read_only = op == 0xc1;
-    int flags = read_only ? O_RDONLY : O_WRONLY | O_CREAT | (op == 0xc3 ? O_APPEND : 0);
-    int fd = open(name, flags | O_NONBLOCK | O_CLOEXEC | O_NOCTTY, 0666);
-    if (fd < 0) return false;
-    struct stat info;
-    bool ok = fstat(fd, &info) == 0 && S_ISREG(info.st_mode);
-    if (ok && read_only) ok = info.st_size == (off_t)length;
-    if (ok && op == 0xc2) ok = ftruncate(fd, 0) == 0;
-    while (ok && length) {
-        ssize_t n = read_only ? read(fd, input, length) : write(fd, output, length);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { ok = false; break; }
-        length -= (size_t)n;
-        if (read_only) input += n;
-        else output += n;
+// Linux sends SIGXFSZ to the calling thread on a file-size limit. Keep the
+// host's disposition intact and leave any previously pending signal alone.
+// No VM calls or nonlocal exits while the thread mask is changed.
+static ssize_t resize_or_write(int fd, const unsigned char *data, size_t length, off_t size) {
+    sigset_t set, old, pending;
+    sigemptyset(&set);
+    sigaddset(&set, SIGXFSZ);
+    int rc = pthread_sigmask(SIG_BLOCK, &set, &old);
+    if (rc) {
+        errno = rc;
+        return -1;
     }
-    if (ok && read_only) {
-        unsigned char end;
-        ok = read(fd, &end, 1) == 0;
-    }
-    return close(fd) == 0 && ok;
-}
-
-Scalar bb_file_op(BBImage *b, Id op, Scalar path, Scalar data) {
-    path = bb_constrain(b, STRING, path);
-    Scalar result = {.type=BOOLEAN};
-    if (op == 0xc1) {
-        result.type = LIST;
-        result.object = bb_object(b, 1, 0);
-    } else data = bb_constrain(b, STRING, data);
-    if (!path.length || path.length >= 4096 || memchr(path.text, 0, path.length)) return result;
-    char name[4096];
-    memcpy(name, path.text, path.length);
-    name[path.length] = 0;
-    struct stat info;
-    bool exists = stat(name, &info) == 0;
-    if (exists ? !S_ISREG(info.st_mode) : errno != ENOENT) return result;
-    if (op == 0xc1) {
-        if (!exists || info.st_size < 0 || info.st_size > MAX_FILE) return result;
-        Id length = (Id)info.st_size;
-        HeapObject *owner = bb_object(b, 0, length);
-        unsigned char *bytes = (unsigned char *)owner->items;
-        if (transfer(name, op, bytes, NULL, length)) {
-            result.length = 1;
-            result.object->items[0] = (Scalar){.type=STRING, .object=owner,
-                                               .text=bytes, .length=length};
+    ssize_t result = -1;
+    if (sigpending(&pending) == 0) {
+        do {
+            result = data ? write(fd, data, length) : ftruncate(fd, size);
+        } while (result < 0 && errno == EINTR);
+        if (result < 0 && errno == EFBIG && !sigismember(&pending, SIGXFSZ)) {
+            // An ignored signal may never become pending.
+            const struct timespec now = {0};
+            while (sigtimedwait(&set, NULL, &now) < 0 && errno == EINTR) {}
         }
-    } else {
-        result.i = transfer(name, op, NULL, data.text, data.length);
     }
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
     return result;
 }
 
@@ -133,7 +106,7 @@ Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar 
     }
     if (file.fd < 0) return failure(error, "cannot open file");
     if (fstat(file.fd, &info) || !S_ISREG(info.st_mode) ||
-        (mode.text[0] == 'w' && ftruncate(file.fd, 0)) ||
+        (mode.text[0] == 'w' && resize_or_write(file.fd, NULL, 0, 0)) ||
         (mode.text[0] == 'a' && lseek(file.fd, 0, SEEK_END) < 0)) {
         close_file(&file);
         return failure(error, "cannot initialize file");
@@ -158,65 +131,72 @@ static bool integer(Scalar v, int64_t *out) {
 // of the size of the file so a caller can stream arbitrarily large inputs.
 enum { BINARY_LIMIT = 1 << 20 };
 
+// Stage only bytes actually read. Some Linux virtual files report size zero.
+// A single extra byte distinguishes an exact fit from an oversized read.
+// Positioned reads leave the cursor unchanged until the result is ready.
+typedef struct Chunk {
+    struct Chunk *next;
+    Id length;
+    unsigned char data[];
+} Chunk;
+
 static Scalar read_chunk(BBImage *b, OpenFile *file, bool line, Id count, Scalar size) {
     if (!file->readable) return failure(file->error, "file is not readable");
-    int64_t requested = 0;
+    int64_t requested = INT64_MAX;
     if (count && (!integer(size, &requested) || requested < 0))
         return failure(file->error, "invalid read size");
-    struct stat info;
     off_t pos = lseek(file->fd, 0, SEEK_CUR);
-    if (pos < 0 || fstat(file->fd, &info)) return failure(file->error, "cannot measure file");
-    int64_t remaining = info.st_size > pos ? info.st_size - pos : 0;
-    if (!count || requested > remaining) requested = remaining;
+    if (pos < 0) return failure(file->error, "cannot get file position");
     Id limit = file->binary ? BINARY_LIMIT : MAX_FILE;
-    if (requested > limit && !line) return failure(file->error, "read too large, use smaller chunks");
-    Id capacity = requested > limit ? limit : (Id)requested;
-    // Size a line before allocating a list. A short first line in a large
-    // file should not keep a megabyte of unused scalar slots alive.
-    if (line) {
-        unsigned char block[4096];
-        Id scanned = 0;
-        while (scanned < capacity) {
-            Id chunk = capacity - scanned;
-            if (chunk > sizeof block) chunk = sizeof block;
-            ssize_t n = pread(file->fd, block, chunk, pos + scanned);
-            if (n < 0 && errno == EINTR) continue;
-            if (n < 0) return failure(file->error, "cannot read line");
-            if (!n) break;
-            unsigned char *lf = memchr(block, '\n', (size_t)n);
-            if (lf) {
-                scanned += (Id)(lf - block) + 1;
-                break;
-            }
-            scanned += (Id)n;
+    Id goal = requested > limit ? limit + !line : (Id)requested;
+    Block *mark = b->blocks;
+    Chunk *head = NULL, *chunk = NULL;
+    Id used = 0, capacity = 0;
+    while (used < goal) {
+        // Short reads can occur before EOF. Fill the current block first.
+        if (!chunk || chunk->length == capacity) {
+            capacity = goal - used;
+            if (capacity > 16384) capacity = 16384;
+            Chunk *next = allocate(b, 1, sizeof *next + capacity);
+            if (chunk) chunk->next = next;
+            else head = next;
+            chunk = next;
         }
-        capacity = scanned;
-    }
-    HeapObject *owner = bb_object(b, file->binary ? capacity : 0, file->binary ? 0 : capacity);
-    unsigned char *data = (unsigned char *)owner->items;
-    Id used = 0;
-    while (used < capacity) {
-        size_t chunk = capacity - used;
-        ssize_t n = read(file->fd, data + used, chunk);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) return failure(file->error, "cannot read file");
+        unsigned char *start = chunk->data + chunk->length;
+        ssize_t n;
+        do {
+            n = pread(file->fd, start, capacity - chunk->length, pos + used);
+        } while (n < 0 && errno == EINTR);
+        if (n < 0) {
+            release_until(b, mark);
+            return failure(file->error, "cannot read file");
+        }
         if (!n) break;
-        unsigned char *lf = line ? memchr(data + used, '\n', (size_t)n) : NULL;
-        used += (Id)n;
-        if (lf) {
-            Id end = (Id)(lf - data) + 1;
-            if (end < used && lseek(file->fd, pos + end, SEEK_SET) < 0)
-                return failure(file->error, "cannot restore file position");
-            used = end;
-            break;
-        }
+        unsigned char *lf = line ? memchr(start, '\n', (size_t)n) : NULL;
+        Id take = lf ? (Id)(lf - start) + 1 : (Id)n;
+        chunk->length += take;
+        used += take;
+        if (lf) break;
     }
-    if (!file->binary)
-        return (Scalar){.type=STRING, .object=owner, .text=data, .length=used};
-    // Expand backwards so a scalar never overwrites an unread byte.
-    for (Id i = used; i; i--) owner->items[i-1] = number(data[i-1]);
-    owner->count = used;
-    return (Scalar){.type=LIST, .object=owner, .length=used};
+    if (used > limit) {
+        release_until(b, mark);
+        return failure(file->error, "read too large, use smaller chunks");
+    }
+    HeapObject *owner = bb_object(b, file->binary ? used : 0, file->binary ? 0 : used);
+    unsigned char *data = (unsigned char *)owner->items;
+    Id at = 0;
+    for (chunk = head; chunk; chunk = chunk->next) {
+        if (file->binary) {
+            for (Id i = 0; i < chunk->length; i++)
+                owner->items[at+i] = number(chunk->data[i]);
+        } else memcpy(data + at, chunk->data, chunk->length);
+        at += chunk->length;
+    }
+    release_until(b, mark);
+    if (used && lseek(file->fd, pos + used, SEEK_SET) < 0)
+        return failure(file->error, "cannot advance file position");
+    if (file->binary) return (Scalar){.type=LIST, .object=owner, .length=used};
+    return (Scalar){.type=STRING, .object=owner, .text=data, .length=used};
 }
 
 static Scalar write_chunk(BBImage *b, OpenFile *file, Scalar value) {
@@ -238,12 +218,32 @@ static Scalar write_chunk(BBImage *b, OpenFile *file, Scalar value) {
     } else data = value.text;
     Id done = 0;
     while (done < value.length) {
-        ssize_t n = write(file->fd, data + done, value.length - done);
-        if (n < 0 && errno == EINTR) continue;
+        ssize_t n = resize_or_write(file->fd, data + done, value.length - done, 0);
         if (n <= 0) return failure(file->error, "cannot write file");
         done += (Id)n;
     }
     return number(done);
+}
+
+// Keep the original bytecode results (empty/singleton list or boolean).
+// Opening can collect, so build the result only after descriptor recovery.
+Scalar bb_file_op(BBImage *b, Frame *frame, Scalar *globals, Id op, Scalar path, Scalar data) {
+    bool reading = op == 0xc1;
+    if (!reading) data = bb_constrain(b, STRING, data);
+    const char *mode = reading ? "r" : op == 0xc2 ? "w" : "a";
+    Scalar handle = bb_open_file(b, frame, globals, 18, path,
+        (Scalar){.type=STRING, .text=(const unsigned char *)mode, .length=1});
+    Scalar value = {0};
+    bool ok = false;
+    if (handle.type == FILE_HANDLE) {
+        OpenFile *file = (OpenFile *)handle.object->items;
+        value = reading ? read_chunk(b, file, false, 0, (Scalar){0}) : write_chunk(b, file, data);
+        ok = close_file(file) && value.type != 18;
+    }
+    if (!reading) return (Scalar){.type=BOOLEAN, .i=ok};
+    HeapObject *items = bb_object(b, ok, 0);
+    if (ok) items->items[0] = value;
+    return (Scalar){.type=LIST, .object=items, .length=ok};
 }
 
 static bool named(BBImage *b, Id id, const char *name) {
@@ -284,7 +284,7 @@ Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count
         if (!file->writable) return failure(error, "file is not writable");
         if (!count) size = lseek(file->fd, 0, SEEK_CUR);
         else if (!integer(first, &size)) return failure(error, "invalid truncate size");
-        if (size < 0 || ftruncate(file->fd, size)) return failure(error, "cannot truncate file");
+        if (size < 0 || resize_or_write(file->fd, NULL, 0, size)) return failure(error, "cannot truncate file");
         return none;
     }
     return failure(error, "unknown file operation or wrong argument count");

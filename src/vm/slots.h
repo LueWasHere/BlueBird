@@ -11,7 +11,6 @@ typedef struct {
     union { int64_t i; uint64_t u; double real; const unsigned char *text; };
 } Scalar;
 
-Scalar bb_file_op(BBImage *b, Id op, Scalar path, Scalar data);
 Scalar bb_constant(BBImage *b, Id id);
 Scalar bb_cast(BBImage *b, Id type, Scalar value);
 Scalar bb_constrain(BBImage *b, Id type, Scalar value);
@@ -36,6 +35,7 @@ typedef struct Frame {
     Scalar slots[];
 } Frame;
 
+Scalar bb_file_op(BBImage *b, Frame *frame, Scalar *globals, Id op, Scalar path, Scalar data);
 Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar path, Scalar mode);
 Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count);
 void bb_finalize_file(HeapObject *o);

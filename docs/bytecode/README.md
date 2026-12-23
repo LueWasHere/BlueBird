@@ -275,7 +275,11 @@ The [standard library](../../bluebird/std/) translates failures to catchable
 `IOError`. Both runners use ordinary host permissions and the current working
 directory. Only regular files are supported. Reject empty paths, embedded NUL
 in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.
-Writes are not atomic. Verification must never run an instruction.
+Read until the requested bound or actual EOF, including on seekable files
+whose metadata reports zero bytes. Retry a descriptor-exhausted open once
+after collection. Never replay a partially completed transfer. Linux
+file-size limit errors follow the ordinary I/O failure path. Writes are
+not atomic. Verification must never run an instruction.
 
 Execution advances by encoded length except for taken branches, calls,
 returns and error transfer. Calls resume at the next instruction on normal

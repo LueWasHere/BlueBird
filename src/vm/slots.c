@@ -383,7 +383,7 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             break;
         }
         case 0xc1: case 0xc2: case 0xc3:
-            assign(b, frame, d, bb_file_op(b, op, x, y));
+            assign(b, frame, d, bb_file_op(b, frame, globals, op, x, y));
             break;
         case 0xc0:
             for (Id i = 0; i < count; i++) {
