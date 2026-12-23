@@ -1,0 +1,5 @@
+pub fn create(n: int32) -> resource
+pub fn read_box(item: resource) -> int32 | !ClosedError
+pub fn close_box(item: resource) -> none
+pub fn visit(item: resource, callback: callable) -> int32
+pub fn keep(item: resource) -> none

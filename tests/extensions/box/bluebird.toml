@@ -1,0 +1,11 @@
+format = 1
+[module]
+name = "box"
+version = "1.0.0"
+interface = "box.bbi"
+[native]
+abi = "0.2"
+functions = ["create", "read_box", "close_box", "visit", "keep"]
+[native.targets]
+linux-x86_64 = "box.so"
+linux-arm64 = "box.so"

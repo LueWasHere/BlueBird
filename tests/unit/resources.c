@@ -1,10 +1,11 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdlib.h>
-#include "extensions/private.h"
+#include "extensions/runtime.h"
 
 // Exercise runtime ownership independently of the future .bbi type encoding.
 static const BBApi *api;
+static const BBApiV2 *resources;
 static BBPersistent saved;
 static int finalized, stopped;
 static BBContext *during;
@@ -26,7 +27,7 @@ static BBStatus adopt(BBContext *c, BBHandle *out) {
     int *data = malloc(sizeof *data);
     assert(data);
     *data = 42;
-    BBStatus status = native_resource_adopt(c, KIND, data, cleanup, out);
+    BBStatus status = resources->resource_adopt(c, KIND, data, cleanup, out);
     if (status != BB_OK) free(data);
     return status;
 }
@@ -43,11 +44,11 @@ static BBStatus close_saved(BBContext *c) {
     BBHandle h;
     assert(api->borrow(c, saved, &h) == BB_OK);
     during = c;
-    assert(native_resource_close(c, h, KIND) == BB_OK);
+    assert(resources->resource_close(c, h, KIND) == BB_OK);
     during = NULL;
-    assert(native_resource_close(c, h, KIND) == BB_OK);
+    assert(resources->resource_close(c, h, KIND) == BB_OK);
     void *data = &finalized;
-    assert(native_resource_borrow(c, h, KIND, &data) == BB_OK && !data);
+    assert(resources->resource_borrow(c, h, KIND, &data) == BB_OK && !data);
     assert(api->release(c, saved) == BB_OK);
     return api->finish(c);
 }
@@ -56,28 +57,28 @@ static BBStatus nested(BBContext *c) {
     BBHandle h, callback;
     void *ptr;
     assert(api->borrow(c, saved, &h) == BB_OK);
-    assert(native_resource_borrow(c, h, KIND, &ptr) == BB_OK && ptr);
-    assert(native_resource_borrow(c, h, KIND, &ptr) == BB_OK && ptr);
+    assert(resources->resource_borrow(c, h, KIND, &ptr) == BB_OK && ptr);
+    assert(resources->resource_borrow(c, h, KIND, &ptr) == BB_OK && ptr);
     int before = finalized;
     assert(api->arg(c, 0, &callback) == BB_OK);
     assert(api->call(c, callback, NULL, 0, NULL) == BB_OK);
     assert(api->collect(c) == BB_OK && finalized == before);
     assert(*(int *)ptr == 42);
-    assert(native_resource_borrow(c, h, KIND, &ptr) == BB_OK && !ptr);
+    assert(resources->resource_borrow(c, h, KIND, &ptr) == BB_OK && !ptr);
     return api->finish(c);
 }
 
 static BBStatus wrong_kind(BBContext *c) {
     BBHandle h;
     assert(api->borrow(c, saved, &h) == BB_OK);
-    return native_resource_close(c, h, KIND + 1);
+    return resources->resource_close(c, h, KIND + 1);
 }
 
 static BBStatus foreign(BBContext *c) {
     BBHandle h;
     void *data;
     assert(api->borrow(c, saved, &h) == BB_OK);
-    return native_resource_borrow(c, h, KIND, &data);
+    return resources->resource_borrow(c, h, KIND, &data);
 }
 
 static BBStatus drop(BBContext *c) {
@@ -123,22 +124,31 @@ static BBExport exports[] = {
 enum { COUNT = sizeof exports / sizeof *exports };
 static BBExport other[] = {PROC(foreign)};
 
-static BBStatus init(const BBApi *table, BBModule *module) {
-    api = table;
+static BBStatus init(const BBApiV2 *table, BBModule *module) {
+    assert(bb_compatible_v2(table));
+    resources = table;
+    api = &table->base;
     return api->define(module, "demo", "1.0.0", exports, COUNT, &finalized, shutdown_provider);
 }
 
-static BBStatus other_init(const BBApi *table, BBModule *module) {
-    return table->define(module, "other", "1.0.0", other, 1, NULL, NULL);
+static BBStatus other_init(const BBApiV2 *table, BBModule *module) {
+    return table->base.define(module, "other", "1.0.0", other, 1, NULL, NULL);
 }
 
 int main(void) {
+    BBApiV2 probe = *bb_native_api_v2();
+    assert(bb_compatible_v2(&probe) && !bb_compatible(&probe.base));
+    probe.base.struct_size--;
+    assert(!bb_compatible_v2(&probe));
+    probe.base.struct_size++;
+    probe.base.abi_minor = 1;
+    assert(!bb_compatible_v2(&probe));
     BBImage *b = calloc(1, sizeof *b);
     assert(b);
     BBSignature signatures[COUNT];
     for (int i = 0; i < COUNT; i++) signatures[i] = exports[i].signature;
-    assert(bb_native_register(b, "demo", "1.0.0", signatures, COUNT, init) == BB_OK);
-    assert(bb_native_register(b, "other", "1.0.0", &other->signature, 1, other_init) == BB_OK);
+    assert(bb_native_register_v2(b, "demo", "1.0.0", signatures, COUNT, init) == BB_OK);
+    assert(bb_native_register_v2(b, "other", "1.0.0", &other->signature, 1, other_init) == BB_OK);
     Scalar out = {0};
 #define CALL(name) bb_native_call(b, "demo", name, NULL, 0, &out, NULL, NULL)
     assert(CALL("bad_adoption") == BB_PANIC);
