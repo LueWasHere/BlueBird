@@ -231,3 +231,17 @@ the two expected panics. Strict mode also rejects any known failure.
 - [unsigned_negative.bb](rejects/unsigned_negative.bb)
 - [void_value.bb](rejects/void_value.bb)
 - [wrong_catch_type.bb](rejects/wrong_catch_type.bb)
+
+## Documentation examples
+
+Run `make docs-test` for the programmer guides. A fenced `bluebird` program
+must be followed by **Output** in bold and a fenced `text` block containing
+exact stdout, including newlines. Each example runs twice in separate
+temporary directories, once as source and once through standalone BBVM.
+The module example uses the sibling geometry fixture. Use relative paths
+for scratch files. The runners use normal OS permissions.
+
+The checks also compare public signatures against `bluebird/std/*.bb`,
+check local link destinations and compare the vector snippets with the SDK
+example. The full `make test` suite runs in CI and also exercises the vector
+and callback examples with native providers.

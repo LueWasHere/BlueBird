@@ -5,7 +5,7 @@ objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard
 engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
 runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
-.PHONY: all test clean sanitize
+.PHONY: all test clean sanitize docs-test
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
 	$(CC) $(LDFLAGS) $^ -ldl -o $@
@@ -30,7 +30,10 @@ bytecode-fixtures: all
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
+docs-test: all
+	python3 tests/docs.py
+
+test: docs-test bytecode-conformance all build/value-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
 	build/heap-test
 	build/extensions-test
 	build/value-test

@@ -162,6 +162,12 @@ operation = twice
 print(apply(operation, 21))
 ```
 
+**Output**
+
+```text
+42
+```
+
 A bare visible free function name in value position denotes its callable.
 Local bindings win. Calls through a callable check its concrete target at
 runtime. Direct calls keep their existing checks. Only named free functions
@@ -176,6 +182,12 @@ x: int32 = 10
 r = ref x
 increment(r)
 print(x)
+```
+
+**Output**
+
+```text
+11
 ```
 
 Require an explicit reference argument for a reference parameter. Bind the

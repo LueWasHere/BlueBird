@@ -12,6 +12,7 @@
   <a href="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml"><img src="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml/badge.svg?branch=master" alt="C17 build and tests on master"></a>
   <br>
   <a href="#quick-start">Quick start</a> ·
+  <a href="docs/README.md">Documentation</a> ·
   <a href="#the-language">Language</a> ·
   <a href="#portable-bytecode">Bytecode</a> ·
   <a href="#performance">Performance</a> ·
@@ -23,7 +24,7 @@ syntax and want to say exactly when a value is copied, shared, or constrained
 to a type. Run a single source file directly or compile it once and take the
 same bytecode from an x86-64 laptop to a Raspberry Pi.
 
-```BlueBird
+```bluebird
 fn make(n)
     local: int32 = n
     return ref local
@@ -31,6 +32,12 @@ fn make(n)
 counter = make(10)
 @counter = 20
 print(f"Value: {counter}")  # Value: 20
+```
+
+**Output**
+
+```text
+Value: 20
 ```
 
 The reference keeps `local` alive after `make` returns. The `int32` constraint
@@ -64,6 +71,12 @@ project root. The default branch is `master`. For development, clone with
 | `./build/bluebird check main.bb` | Compile and verify without executing or saving an image. |
 | `./build/bluebird build main.bb` | Write a verified `main.bbc` beside the source. |
 
+## Documentation
+
+[Start here](docs/README.md) · [Tutorial](docs/tutorial/README.md) · [CLI](docs/cli/README.md) · [Built-ins](docs/builtins/README.md) · [Standard library](docs/stdlib/README.md)
+
+For example, see [file I/O](docs/stdlib/io.md) to read, replace or append to a file and handle errors.
+
 ## The language
 
 BlueBird aims for readable, expressive code and predictable execution.
@@ -86,7 +99,7 @@ that boundary and checks the panic at 94.
 
 **Indentation and a guard with `else`**
 
-```BlueBird
+```bluebird
 fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
     guard nth <= 93 else
         panic ValueError("nth > 93 overflows Uint64")
@@ -100,12 +113,20 @@ fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
         a, b = b, a + b
 
     return b
+
+print(fib_idiomatic(10))
+```
+
+**Output**
+
+```text
+55
 ```
 
 <details>
 <summary><strong>Show the equivalent version with braces and semicolons</strong></summary>
 
-```BlueBird
+```bluebird
 fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
     guard ( nth > 93 ) { panic ValueError("Fibonacci overflow beyond 93rd term."); }
 
@@ -120,6 +141,14 @@ fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
 
     return b;
 }
+
+print(fib_naive(10))
+```
+
+**Output**
+
+```text
+55
 ```
 
 </details>
@@ -137,6 +166,12 @@ fn apply(operation: callable, a, b)
     return operation(a, b)
 
 print(apply(gcd, 54, 24))  # 6
+```
+
+**Output**
+
+```text
+6
 ```
 
 [Function values](docs/language/#named-functions-as-values) use the experimental
@@ -347,6 +382,13 @@ The verifier is silent and each runner prints `42`.
 ├── benchmarks/          # Source workloads
 ├── tools/               # Measurement scripts
 └── docs/
+    ├── README.md        # Documentation index
+    ├── getting-started/ # Build and run a first program
+    ├── tutorial/        # Guided projects
+    ├── builtins/        # Statements and conversions
+    ├── stdlib/          # Public functions by module
+    ├── cli/             # Compiler and VM commands
+    ├── extensions/      # C ABI, native modules and SDK
     ├── bytecode/        # Experimental BBVM file and instruction specification
     ├── language/        # Supported syntax and planned semantics
     └── architecture/    # Build, execution and bootstrap plans
@@ -432,6 +474,11 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [x] Ship tested [string, math, file I/O, collection and path modules](bluebird/std/).
 - [x] Implement the [C extension specification](docs/extensions/) with one implementation per function, mixed BlueBird/C modules and checked callbacks. Run identical callers against separate BlueBird and C fixtures under GC pressure.
 - [x] Stage a relocatable [C SDK](docs/extensions/sdk.md), generate registrations from interfaces and verify the mixed vector example on Linux x86-64 and ARM64.
+- [x] **[Programmer documentation](docs/README.md).** Link a getting-started guide and tutorial from this README. Cover the language, CLI, built-ins and each standard library module. Document every public function’s signature, parameters, return value, exceptions, limits and related functions. Run examples in CI and check their expected output.
+- [ ] **File handles and binary I/O.** Extend `std.io` with `open(path, mode)` for text and binary files. Keep `read_text`, `write_text` and `append_text` as whole-file shortcuts.
+  - [ ] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
+  - [ ] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
+  - [ ] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
 - [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
