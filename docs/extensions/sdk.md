@@ -55,7 +55,7 @@ Run `bluebird check main.bb` for the caller and imported bodies.
 
 1. Include the generated header once in the provider translation unit.
 2. Implement each declared `static BBStatus bb_impl_NAME(BBContext *)`.
-3. Export `bb_module_init_v1`. Check `bb_compatible`, then call
+3. For ABI 0.1 export `bb_module_init_v1`. Check `bb_compatible`, then call
    `bb_register_exports(api, module, state, shutdown)`. Pass NULL for
    unused state and shutdown. Keep per-runtime data in module state.
 4. Regenerate when the interface, manifest or SDK changes. Compile a
@@ -79,23 +79,71 @@ cross-compilation, use the target compiler, sysroot and manifest target
 directory explicitly. The generated header contains no machine addresses
 or filesystem paths.
 
+## Provider-owned resources
+
+`bluebird sdk --abi` reports the newest supported provider ABI, currently
+0.2. Select the ABI for each package using `abi = "0.2"` under `[native]`.
+Keep `format = 1`. Regenerate the registration header. A 0.1 provider can
+keep using its original binary, manifest and initializer.
+
+Declare your functions in the package interface, for example:
+
+```text
+pub fn create(n: int32) -> resource
+pub fn read_box(item: resource) -> int32 | !ClosedError
+pub fn close_box(item: resource) -> none
+```
+
+Export the versioned initializer below. Use the common API through
+`table->base`. Keep per-runtime mutable state in the module.
+
+```c
+static const BBApiV2 *resources;
+static const BBApi *api;
+
+BBStatus bb_module_init_v2(const BBApiV2 *table, BBModule *module) {
+    if (!bb_compatible_v2(table)) return BB_PANIC;
+    resources = table;
+    api = &table->base;
+    return bb_register_exports(table, module, NULL, NULL);
+}
+```
+
+Each operation returns a `BBStatus`. Use a nonzero 32-bit kind assigned by
+the provider. A mismatched provider or kind is a fatal contract violation.
+
+| API field | Ownership |
+|---|---|
+| `resource_adopt(ctx, kind, payload, destroy, &handle)` | Supply a non-null payload and a `void destroy(void *)` function. On success return the handle through `api->result`. On failure the provider must dispose of the payload. |
+| `resource_borrow(ctx, handle, kind, &ptr)` | Pass the address of a `void *`. A successful call with a null pointer means closed. Raise a domain error before dereferencing. A non-null pointer stays valid until this native invocation returns, even across callbacks. Never store it for later calls. |
+| `resource_close(ctx, handle, kind)` | Close all aliases immediately. Repeated calls succeed. Destruction waits for outstanding borrows. |
+
+Copies, including collection elements, share identity. Explicit close is
+preferred. Unreachable or retained resources are also cleaned up exactly
+once by collection or shutdown before provider state is destroyed. Destructors
+must not call the VM. Retain a handle and borrow again for later use.
+`resource` is opaque and cannot be constructed with a cast or integer.
+
+The repository includes a [tested C provider](../../tests/extensions/box/provider.c)
+and [BlueBird callers](../../tests/bytecode/resources.py). Run `make test`
+from the checkout to exercise both provider versions together.
+
 ## Compatibility
 
 | Property | Linux x86-64 | Linux ARM64 |
 |---|---|---|
 | Manifest target | linux-x86_64 | linux-arm64 |
 | Provider | ELF64 x86-64 .so | ELF64 AArch64 .so |
-| Native ABI | 0.1, LP64 | 0.1, LP64 |
+| Native ABI | 0.1 and 0.2, LP64 | 0.1 and 0.2, LP64 |
 | Manifest format | 1 | 1 |
 | Bytecode with native dependencies | BBVM 0.2 | BBVM 0.2 |
-| Entry point | bb_module_init_v1 | bb_module_init_v1 |
-| BBApi size | 256 bytes | 256 bytes |
+| Entry point | bb_module_init_v1 or bb_module_init_v2 | bb_module_init_v1 or bb_module_init_v2 |
+| BBApi / BBApiV2 size | 256 / 280 bytes | 256 / 280 bytes |
 
 The installed bluebird_abi.h lists the exact field offsets and validates
 them at compile time. Both targets use 64-bit handles, 32-bit status values
 and an 8-byte pointer alignment. Runtime compatibility requires the expected
-major and minor, zero flags and sufficient table size. Rebuild providers
-when updating the experimental SDK.
+major and minor, zero flags and sufficient table size. Regenerate and rebuild a provider when changing its declared ABI.
 
 Calls are synchronous on the VM owner thread. Local handles expire at
 return. Retain values needed later and release them once. Propagate

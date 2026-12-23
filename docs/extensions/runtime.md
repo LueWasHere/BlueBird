@@ -2,7 +2,7 @@
 
 ## Testing a static C extension
 
-The [public header](../../include/bluebird.h) defines the experimental ABI 0.1.
+The [public header](../../include/bluebird.h) defines experimental ABIs 0.1 and 0.2.
 The [test provider](../../tests/extensions/provider.c) builds with only that
 header and system headers. The [host test](../../tests/unit/extensions.c)
 links it directly and supplies the expected module contract.
@@ -152,11 +152,12 @@ python3 tests/bytecode/callbacks.py
 See the [callback contract](abi.md#synchronous-callbacks) for cleanup,
 argument ownership, return values and nesting limits.
 
-## Native resource lifetime (internal)
+## Native resource lifetime
 
-The runtime has an internal ownership mechanism for provider-managed
-payloads. It is not exposed by SDK 0.1. There is no public resource
-descriptor, interface annotation or bytecode constant in this change.
+A provider using [ABI 0.2](sdk.md#provider-owned-resources) can return a
+`resource` through a declared interface. The loader compares each module's
+ABI in the image and manifest before opening libraries. It looks up only
+`bb_module_init_v2` for 0.2 and only `bb_module_init_v1` for 0.1.
 
 - Adoption transfers ownership only after a local root exists. On failure
   the caller still owns the payload.
