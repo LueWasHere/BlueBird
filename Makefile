@@ -33,9 +33,10 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
 	build/heap-test
 	build/file_limits-test
+	build/resources-test
 	build/extensions-test
 	build/value-test
 	python3 tests/run.py --strict
