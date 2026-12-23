@@ -88,7 +88,8 @@ composition. Its design favors visible decisions at the point of use.
 | Block style | Choose indentation or braces for each block. Close a braced block with `}`. Semicolons are optional. |
 | Types | Untyped bindings can change type. An annotation fixes the type. Use explicit conversions between numeric families. |
 | Memory | Assignment copies a value. `ref` shares a binding and `@` writes through it. A nonmoving mark-and-sweep collector reclaims unreachable objects. |
-| Failure | `guard` states a precondition. `throw` can be caught. `panic` terminates execution. These are language keywords, with no macro expansion. |
+| [Guards](docs/language/README.md#guards-and-exceptions) | `guard condition` runs its block when true. `guard condition else` runs it when false. Parentheses and block style do not change this rule. Neither form exits automatically. |
+| Failure | `throw` can be caught. `panic` terminates execution. These are language keywords, with no macro expansion. |
 | Objects | `init` constructs an instance. Methods use `this` to access it and `super` to work with a base class. |
 
 ### Two ways to write Fibonacci
