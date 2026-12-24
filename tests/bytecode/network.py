@@ -10,7 +10,8 @@ import unittest
 
 BUILD = Path(__file__).resolve().parents[2] / "build"
 IMPORTS = "".join(f"from net import {name}\n" for name in
-                  ("listen", "local_port", "connect", "accept", "send", "receive", "close"))
+                  ("listen", "local_port", "connect", "accept", "send", "receive", "close",
+                   "resolve", "connect_host", "send_all", "receive_exact", "shutdown_write"))
 
 
 def limit_descriptors():
@@ -66,6 +67,34 @@ close(server)
 try { receive(server, 1, 0) }
 catch e: NetworkError { print(e.type) }
 ''', "4\n[0, 255, 128, 65] 0\nNetworkError\n")
+
+    def test_resolve(self):
+        self.check('''print(resolve("127.0.0.1")[0], resolve("::1")[0])
+print(len(resolve("localhost")) > 0)
+for host in ["", string(bytes([108, 0, 104]))]
+    try { resolve(host) }
+    catch e: NetworkError { print(e.type) }
+''', "127.0.0.1 ::1\ntrue\nNetworkError\nNetworkError\n")
+
+    def test_tcp_helpers(self):
+        self.check('''listener = listen("127.0.0.1", 0, 4)
+client = connect_host("localhost", local_port(listener), 1000)
+server = accept(listener, 1000)
+print(send_all(client, bytes([0, 255, 65]), 1000))
+shutdown_write(client)
+shutdown_write(client)
+print(list(receive_exact(server, 3, 1000)))
+print(len(receive_exact(server, 0, 0)), len(receive(server, 1, 1000)))
+print(send_all(server, bytes("ok"), 1000))
+shutdown_write(server)
+try { receive_exact(client, 3, 1000) }
+catch e: NetworkError { print(e.message) }
+try { send_all(client, bytes("x"), 0) }
+catch e: NetworkError { print(e.message) }
+close(client)
+close(server)
+close(listener)
+''', "3\n[0, 255, 65]\n0 0\n2\nreceive_exact reached EOF after 2 bytes\nsend_all failed after 0 bytes\n")
 
     def test_ipv6(self):
         try:
