@@ -24,16 +24,23 @@ pub fn test_case(name: string, body: callable) -> list
     return [name, body]
 
 fn report_message(message)
-    # Keep failures on one line even when a callback throws multiline text.
+    # Escape control bytes and backslashes so one failure occupies one line.
+    digits = bytes("0123456789abcdef")
     result = []
     for octet in bytes(message)
-        if octet == 10
+        if octet == 10 or octet == 13 or octet == 9 or octet == 92
             append(result, 92)
-            append(result, 110)
+            escaped = octet
+            if octet == 10 { escaped = 110 }
+            if octet == 13 { escaped = 114 }
+            if octet == 9 { escaped = 116 }
+            append(result, escaped)
         else
-            if octet == 13
+            if octet < 32 or octet == 127
                 append(result, 92)
-                append(result, 114)
+                append(result, 120)
+                append(result, digits[octet / 16])
+                append(result, digits[octet % 16])
             else
                 append(result, octet)
     return string(bytes(result))

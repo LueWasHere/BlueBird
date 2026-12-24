@@ -27,7 +27,8 @@ The example prints one passing case and a totals line.
 | `run_or_fail(cases, filter)` | Print the same report and exit with a test failure if any case fails or if the filter selects none. |
 
 A catchable assertion failure or other thrown error is recorded on its
-case. The runner then continues. Panics terminate the process immediately.
+case. Control characters and backslashes in failure messages are escaped
+to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
 Case discovery, setup and teardown, fixtures, timeouts, and Python harness
 migration are later milestones.
 
