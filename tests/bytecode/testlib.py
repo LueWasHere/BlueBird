@@ -80,6 +80,12 @@ Tests: 2 passed, 3 failed, 1 skipped
 2 3 1
 """)
 
+    def test_reference_fixture_and_failure_status(self):
+        self.check("ref_fixture", """teardown 10
+FAIL ref [test ValueError] body interrupted
+Tests: 0 passed, 1 failed, 0 skipped
+""", "test suite failed")
+
     def test_empty_selection_status(self):
         self.check("empty", "Tests: 0 passed, 0 failed, 1 skipped\n", "test suite failed")
 
