@@ -498,8 +498,24 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
   - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
   - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
-- [ ] Build BlueBird’s first library outside the standard library. The optional [TCP sockets foundation](docs/networking/README.md) provides hostname resolution, listeners, connected streams, and helpers for exact transfers. The [HTTP/1.1 parser](docs/networking/README.md#http11-parser) handles request and response framing. The [plain HTTP client](docs/networking/README.md#http11-client) supports one request per TCP connection. Add server adapters.
-- [ ] **BlueBird test library.** After the networking library, build a testing library in BlueBird and rewrite the existing Python test suite in BlueBird. Preserve fixture coverage and behavior across source execution, compiled images, and standalone `bbvm`.
+- [ ] **Networking library (`net`).**
+  - [x] Build the [Linux TCP socket foundation](docs/networking/README.md) on x86-64 and ARM64, with resource-backed sockets, IPv4 and IPv6, timeouts, and packed bytes.
+  - [x] Add hostname resolution, address fallback, exact transfers, and write-side shutdown.
+  - [x] Parse [HTTP/1.1 requests and responses](docs/networking/README.md#http11-parser), including fragmented and chunked messages.
+  - [x] Ship a [plain HTTP/1.1 client](docs/networking/README.md#http11-client) for one request per connection.
+  - [ ] Add a plain HTTP/1.1 server adapter that parses requests, calls a handler, writes framed responses, and closes connections on errors or timeouts.
+  - [ ] Define and test connection reuse, streaming, and message limits for client and server adapters.
+  - [ ] Add UDP sockets with explicit peer addresses and tests for packet boundaries, empty datagrams, and truncation.
+  - [ ] Add TLS support using an established library and verify certificate and hostname checks.
+  - [ ] Document supported protocols and limits, add runnable examples, and verify package builds and loopback suites on Linux x86-64 and ARM64.
+- [ ] **BlueBird test library.** Start after the networking library.
+  - [ ] Define test cases, assertions, fixtures, setup and teardown, and stable failure reporting.
+  - [ ] Build a runner with case discovery, filtering, timeouts, and CI-friendly exit codes.
+  - [ ] Add the helpers needed to replace Python harnesses, including temporary directories, subprocess execution, output capture, and binary fixtures.
+  - [ ] Port language and diagnostics tests, executable documentation, and standard library tests.
+  - [ ] Port bytecode conformance, malformed and frozen images, native SDK and extension tests, networking loopback tests, and seeded checks.
+  - [ ] Run Python and BlueBird suites side by side. Compare coverage and expected outcomes across source execution, compiled images, and standalone `bbvm`.
+  - [ ] Switch the test targets and CI to the BlueBird runner once parity is verified. Retire the superseded Python tests and document how to add cases.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
