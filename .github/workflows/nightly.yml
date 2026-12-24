@@ -16,12 +16,14 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
-      - name: Build with sanitizers
-        run: |
-          make -j2 CC=gcc CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie"
-      - name: Exercise generated programs and rejection cases
+      - name: Exercise 1,000 BlueBird cases with sanitizers
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
-          SEED: ${{ github.run_id }}
-        run: python3 tests/randomized.py --seed "$SEED" --cases 1000
+          BB_SANITIZED: 1
+          BB_TEST_SEED: ${{ github.run_id }}
+          BB_TEST_CASES: 1000
+        run: |
+          make -j2 CC=gcc SELFTEST_FILTER=seeded SELFTEST_TIMEOUT_MS=600000 \
+            CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" \
+            LDFLAGS="-fsanitize=address,undefined -no-pie" test-selfhosted

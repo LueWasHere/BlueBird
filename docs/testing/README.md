@@ -29,7 +29,7 @@ The example prints one passing case and a totals line.
 A catchable assertion failure or other thrown error is recorded on its
 case. Control characters and backslashes in failure messages are escaped
 to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
-Run `make test` to check the BlueBird runner alongside the Python suite.
+Run `make test` for the BlueBird regression suite and C unit tests.
 
 ## Fixtures
 
@@ -102,11 +102,10 @@ cleanup. The [conformance case](../../tests/testlib/environment.bb) shows
 the API in use.
 
 
-## Python suite migration
+## Repository regression suite
 
-Run `make test-selfhosted` to execute the BlueBird suite on its own. The full
-`make test` target runs the Python and BlueBird suites side by side pending
-the migration audit and CI cutover.
+Run `make test` for the full suite, or `make test-selfhosted` to run the
+BlueBird files on their own. Set `SELFTEST_FILTER` to select test filenames.
 
 | Area | BlueBird coverage |
 |---|---|
@@ -134,7 +133,7 @@ The final regression ports live in `tests/selftest/test_cli.bb`,
 checks that malformed images are rejected before producing output.
 `test_generated_images.bb` verifies the disassembler and both execution runners.
 
-The seeded suite uses a separate deterministic sequence from Python. Use
+The seeded suite generates deterministic arithmetic and malformed inputs. Use
 `BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence. For
 longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make. Use
 `SELFTEST_FILTER=seeded` to run the seeded test file on its own.

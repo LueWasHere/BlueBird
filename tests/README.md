@@ -7,11 +7,11 @@ program directly after building, use the path shown in the index below.
 ```sh
 build/bluebird tests/programs/fibonacci_boundary.bb
 build/bluebird tests/rejects/duplicate_init.bb
-python3 tests/run.py --strict
-python3 tests/sdk.py
+make test-selfhosted SELFTEST_FILTER=corpus
+make test-selfhosted SELFTEST_FILTER=sdk
 ```
 
-- [sdk.py](sdk.py) stages and relocates the SDK in a temporary directory.
+- [test_sdk.bb](selftest/test_sdk.bb) stages and relocates the SDK in a temporary directory.
   It uses the installed compiler, headers and example to build a provider
   outside the checkout. The consuming machine needs Make and a C17 compiler.
 - [programs](programs/) contains standalone examples. Each `# out: ` line
@@ -23,15 +23,15 @@ python3 tests/sdk.py
   Location tests exercise truncated files, CRLF, tabs, Unicode,
   interpolation, semantic errors and VM failures.
 - Both directories are discovered automatically. Every file runs in a
-  separate process with a three-second timeout. A crash, sanitizer report,
+  separate subprocess with a bounded timeout. A crash, sanitizer report,
   timeout or unexpected diagnostic fails the run.
 - [integration](integration/) and [regression](regression/) keep their
-  existing expectations in [run.py](run.py).
+  existing expectations in [test_examples.bb](selftest/test_examples.bb).
 
 ## Phase 2 stress tests
 
-`make test` includes [phase2.py](phase2.py). Run it separately with
-`python3 tests/phase2.py -v` after a normal build. The tests generate
+`make test` includes [test_runtime.bb](selftest/test_runtime.bb). Run it separately with
+`make test-selfhosted SELFTEST_FILTER=runtime` after a normal build. The tests generate
 large programs in temporary files, including a 1 MiB comment, more than
 16,000 instructions, 300 functions and 10,000 consecutive branches.
 The memory exhaustion test limits one Linux child to 64 MiB of virtual
@@ -60,7 +60,7 @@ name. Tests check those historical diagnostics separately from current syntax.
 
 The runner also executes every current example directly. Example 09 gets
 a second run that prints the declared values. Example 10 checks both loops
-from 0 through 93 against Python integer arithmetic and the recursive
+from 0 through 93 against a direct integer arithmetic oracle and the recursive
 version from 0 through 12. Example 99 exercises the scope demonstration
 and runs its invalid calls and immutable assignment in separate processes.
 
@@ -262,35 +262,32 @@ The corpus runner picks up both directories automatically.
 To reproduce the compiler comparison from the repository root, run
 
 ```sh
-snapshot=$(mktemp -d)
+builds=$(mktemp -d)
 make clean
 make CC=gcc
-python3 tests/bytecode/conformance.py --vm --record "$snapshot/corpus"
-make clean
+mv build "$builds/gcc"
 make CC=clang
-python3 tests/bytecode/conformance.py --vm --compare "$snapshot/corpus"
+BB_GCC_BUILD="$builds/gcc" BB_CLANG_BUILD="$PWD/build" make CC=clang test-cross-compiler
 make CC=clang test
 ```
 
 ### Extended checks
 
 The GCC job runs on x86-64 and native ARM64. Both matrix entries must pass
-for the required `test` check to succeed. After `make`, run the extra
-checks locally with
+for the required `test` check. Frozen images and seeded checks run during
+`make test`. Run either separately with
 
 ```sh
-python3 tests/compat/check.py
-python3 tests/randomized.py --seed 42
+make test-selfhosted SELFTEST_FILTER=compat
+BB_TEST_SEED=42 make test-selfhosted SELFTEST_FILTER=seeded
 ```
 
-The randomized test generates integer expressions in several block styles.
-It compares Python arithmetic with source execution and both bytecode
-runners, verifies each image, and checks that incomplete expressions and
-truncated headers are rejected. PRs use 12 repeatable cases. Nightly runs
-use 1,000 cases under ASan and UBSan on `dev` at 06:23 UTC. GitHub starts
-the schedule once the workflow reaches the default branch. Replay a
-failure on the same commit with `python3 tests/randomized.py --seed RUN_ID
---cases 1000`, replacing RUN_ID with the numeric Actions run ID.
+The seeded suite uses an independent arithmetic oracle for source and both
+bytecode runners. It verifies each image and checks rejected expressions
+and truncated headers. Regular runs use 12 cases. Nightly runs use 1,000
+cases under ASan and UBSan on `dev` at 06:23 UTC. Replay with the numeric
+Actions run ID in `BB_TEST_SEED`, `BB_TEST_CASES=1000`, and
+`SELFTEST_TIMEOUT_MS=600000`.
 
 ### Bytecode compatibility
 

@@ -52,7 +52,7 @@ travels with it. An out-of-range write still fails.
 ## Quick start
 
 On Linux, install GNU Make and a C17 compiler such as GCC. The clone command
-uses Git and GitHub CLI. Python 3 is needed for tests.
+uses Git and GitHub CLI. The regression suite also uses OpenSSL for loopback TLS tests.
 
 ```sh
 gh repo clone LueWasHere/BlueBird
@@ -350,7 +350,7 @@ make clean
 make
 ```
 
-`make test` runs C unit tests, strict CLI checks, examples, both README
+`make test` runs C unit tests and the BlueBird regression suite, including CLI checks, examples, both README
 functions and bytecode conformance. `make sanitize` rebuilds and tests with
 GCC's address and undefined behavior sanitizers. The last two commands
 restore a normal build. See the [test guide](tests/) and
@@ -521,9 +521,9 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Add bounded binary fixture creation and comparison helpers and sorted file enumeration.
   - [x] Port the language and diagnostic corpus, original examples, module tests, runtime stress tests, executable documentation, and standard library tests.
   - [x] Port the native SDK and extension tests, plus the TCP, UDP, HTTP, and TLS loopback suites.
-  - [x] Port supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regressions. [See migration coverage.](docs/testing/README.md#python-suite-migration)
+  - [x] Port supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regressions. [See migration coverage.](docs/testing/README.md#repository-regression-suite)
   - [x] Verify the Python and BlueBird suites side by side on Linux x86-64, including source execution, compiled images, and standalone `bbvm`.
-  - [ ] Switch the test targets and CI to the BlueBird runner once parity is verified. Retire the superseded Python tests and document how to add cases.
+  - [x] Switch the test targets and CI to the BlueBird runner, retire the superseded Python tests, and document how to add cases.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics

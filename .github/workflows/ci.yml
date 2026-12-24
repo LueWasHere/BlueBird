@@ -31,10 +31,6 @@ jobs:
         run: |
           make -j2 CC=gcc
           test "$(build/bluebird bluebird/examples/00_minimal.bb)" = ok
-      - name: Verify frozen BBVM images with both runners
-        run: python3 tests/compat/check.py
-      - name: Run seeded grammar and verifier checks
-        run: python3 tests/randomized.py --seed 42
       - name: Run unit tests, examples and regressions
         run: make CC=gcc test
 
@@ -46,15 +42,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Record GCC images and execution results
+      - name: Record GCC images and execution results with BlueBird
         run: |
           make -j2 CC=gcc
-          python3 tests/bytecode/conformance.py --vm --record "$RUNNER_TEMP/gcc-corpus"
+          BB_SNAPSHOT_MODE=record BB_SNAPSHOT_DIR="$RUNNER_TEMP/gcc-corpus" make CC=gcc test-cross-compiler
       - name: Compare Clang images and run GCC images with both Clang runners
         run: |
           make clean
           make -j2 CC=clang
-          python3 tests/bytecode/conformance.py --vm --compare "$RUNNER_TEMP/gcc-corpus"
+          BB_SNAPSHOT_MODE=compare BB_SNAPSHOT_DIR="$RUNNER_TEMP/gcc-corpus" make CC=clang test-cross-compiler
       - name: Run the full suite with Clang
         run: make CC=clang test
 

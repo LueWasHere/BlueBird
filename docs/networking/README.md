@@ -39,7 +39,7 @@ bytes already read, and callers should avoid replaying a partial send.
 Use `127.0.0.1` or `::1` for a loopback listener. Use normal OS permissions
 and network policy when choosing an address to bind or connect to.
 
-The [integration tests](../../tests/bytecode/network.py) include a loopback
+The [integration tests](../../tests/selftest/test_network.bb) include a loopback
 example with an ephemeral port and binary data. See the HTTP and TLS sections below for higher-level interfaces.
 
 ## HTTP/1.1 parser
@@ -233,7 +233,7 @@ close(receiver)
 The `net` provider uses OpenSSL 3.x. Building it requires the OpenSSL
 development headers and libraries. Install `pkg-config` or set
 `OPENSSL_CFLAGS` and `OPENSSL_LIBS` when building `make net`. Running the TLS
-loopback tests also requires the `openssl` command and Python with SSL.
+loopback tests also requires the `openssl` command and OpenSSL development libraries.
 
 `tls_connect(host, port, ca_file, timeout_ms)` opens a verified TLS stream.
 It requires TLS 1.2 or later and matches a DNS or IP subject alternative
