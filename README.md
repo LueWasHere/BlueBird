@@ -2,9 +2,10 @@
   <img src="BlueBird.png" width="156" alt="BlueBird logo">
 </p>
 
-<h1 align="center">BlueBird</h1>
+<h1 align="center">BlueBird Programming language</h1>
 
 <p align="center">
+  The BlueBird Programming language.
   <strong>No macros. No magic. Just flight.</strong>
 </p>
 
