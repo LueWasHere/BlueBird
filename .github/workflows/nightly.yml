@@ -1,0 +1,27 @@
+name: BlueBird nightly grammar and verifier fuzzing
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  randomized:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - name: Build with sanitizers
+        run: |
+          make -j2 CC=gcc CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie"
+      - name: Exercise generated programs and rejection cases
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1
+          SEED: ${{ github.run_id }}
+        run: python3 tests/randomized.py --seed "$SEED" --cases 1000
