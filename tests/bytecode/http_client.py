@@ -84,9 +84,9 @@ catch e: Error
                         raise errors[0]
 
     def test_fragmented_response(self):
-        wire = (b"POST /test HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\n"
+        wire = (b"POST /test%20file?q=a%2Fb&x=? HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\n"
                 b"Content-Length: 2\r\n\r\n\x00\xff")
-        self.exercise("POST", "/test", "[0, 255]",
+        self.exercise("POST", "/test%20file?q=a%2Fb&x=?", "[0, 255]",
                       [b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r",
                        b"\nTransfer-Encoding: chunked\r\n\r\n2\r\n\x00", b"\xff\r\n0\r\n\r\n"],
                       "200 [0, 255]\n", wire)
@@ -96,7 +96,15 @@ catch e: Error
         self.exercise("GET", "/", "[]", [], "NetworkError\n", wire)
 
     def test_invalid_target(self):
-        self.exercise("GET", "/bad path", "[]", [], "HTTPError\n")
+        for target in ("/bad path", "/bad%q0", "/bad%", "/bad|path", "/bad#fragment"):
+            with self.subTest(target=target):
+                self.exercise("GET", target, "[]", [], "HTTPError\n")
+
+    def test_truncated_response_cleanup(self):
+        wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        self.exercise("GET", "/", "[]",
+                      [b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nx"],
+                      "HTTPError\n", wire)
 
 
 if __name__ == "__main__":
