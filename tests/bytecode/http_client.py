@@ -12,7 +12,7 @@ BUILD = ROOT / "build"
 
 
 class Client(unittest.TestCase):
-    def exercise(self, verb, target, payload, reply, expected, wire=None):
+    def exercise(self, verb, target, payload, reply, expected, wire=None, program=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ("http.bb", "http_client.bb"):
@@ -29,7 +29,7 @@ class Client(unittest.TestCase):
                     listener.settimeout(3)
                     port = listener.getsockname()[1]
                     source = root / "main.bb"
-                    source.write_text(f'''from http_client import request
+                    source.write_text(program.replace('PORT', str(port)) if program else f'''from http_client import request
 try
     r = request("{verb}", "127.0.0.1", {port}, "{target}", bytes({payload}), 500)
     print(r["status"], list(r["body"]))
@@ -42,17 +42,19 @@ catch e: Error
                         try:
                             with listener.accept()[0] as conn:
                                 conn.settimeout(2)
-                                wanted = wire.replace(b"PORT", str(port).encode())
-                                received = b""
-                                while len(received) < len(wanted):
-                                    data = conn.recv(len(wanted) - len(received))
-                                    if not data:
-                                        break
-                                    received += data
-                                self.assertEqual(received, wanted)
-                                for fragment in reply:
-                                    conn.sendall(fragment)
-                                if reply:
+                                exchanges = wire if isinstance(wire, list) else [(wire, reply)]
+                                for request, response in exchanges:
+                                    wanted = request.replace(b"PORT", str(port).encode())
+                                    received = b""
+                                    while len(received) < len(wanted):
+                                        data = conn.recv(len(wanted) - len(received))
+                                        if not data:
+                                            break
+                                        received += data
+                                    self.assertEqual(received, wanted)
+                                    for fragment in response:
+                                        conn.sendall(fragment)
+                                if exchanges[-1][1]:
                                     conn.shutdown(socket.SHUT_WR)
                                 self.assertEqual(conn.recv(1), b"")
                         except Exception as error:
@@ -90,6 +92,25 @@ catch e: Error
                       [b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r",
                        b"\nTransfer-Encoding: chunked\r\n\r\n2\r\n\x00", b"\xff\r\n0\r\n\r\n"],
                       "200 [0, 255]\n", wire)
+
+    def test_sequential_requests_share_one_connection(self):
+        program = '''from http_client import open_session
+from http_client import request_next
+from http_client import close_session
+session = open_session("127.0.0.1", PORT, 1000)
+first = request_next(session, "GET", "/one", bytes([]), 1000)
+print(first["status"], first["reusable"], string(first["body"]))
+second = request_next(session, "GET", "/two", bytes([]), 1000)
+print(second["status"], second["reusable"], string(second["body"]))
+close_session(session)
+'''
+        wire = [
+            (b"GET /one HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nContent-Length: 0\r\n\r\n",
+             [b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\none"]),
+            (b"GET /two HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nContent-Length: 0\r\n\r\n",
+             [b"HTTP/1.1 200 OK\r\nConnection: keep-alive, ClOsE\r\nContent-Length: 3\r\n\r\ntwo"]),
+        ]
+        self.exercise("GET", "/", "[]", [], "200 true one\n200 false two\n", wire, program)
 
     def test_timeout_cleanup(self):
         wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
