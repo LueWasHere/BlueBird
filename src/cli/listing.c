@@ -33,7 +33,7 @@ static void type(FILE *out, Id t) {
     static const char *const types[] = {
         "any", "bool", "int8", "int16", "int32", "int64", "Uint8", "Uint16",
         "Uint32", "Uint64", "float32", "float64", "Ufloat32", "Ufloat64",
-        "char", "string", "list", "dict", "Error", "class"
+        "char", "string", "list", "dict", "Error", "class", "callable"
     };
     if (t == NONE) fputs("none", out);
     else if (t >= 256) fprintf(out, "type%u", t);
@@ -59,7 +59,8 @@ static void constants(FILE *out, BBImage *b) {
 
 static void directory(FILE *out, BBImage *b) {
     static const char *const names[] = {
-        "", "CONST", "TYPE", "GLOBAL", "FUNC", "CLASS", "CODE", "EXCP", "DEBUG"
+        "", "CONST", "TYPE", "GLOBAL", "FUNC", "CLASS", "CODE", "EXCP", "DEBUG",
+        "SIGNATURE", "MODULE", "EXTERNAL"
     };
     Reader header = {12, 32};
     Id count = word(b, &header);
@@ -68,7 +69,7 @@ static void directory(FILE *out, BBImage *b) {
     // Verified files are capped at 16 MiB. The upper halves of file
     // offsets and sizes have already been checked to be zero.
     Id size = word(b, &header);
-    fprintf(out, "BBVM 0.1  |  %u bytes  |  entry fn%u  |  debug %s\n", size, b->entry,
+    fprintf(out, "BBVM 0.%u  |  %u bytes  |  entry fn%u  |  debug %s\n", b->minor, size, b->entry,
             b->sections[8].pos ? "present" : "absent");
     fprintf(out, "Constants %u   Types %u   Globals %u   Functions %u   Classes %u   Handlers %u\n",
             b->constants, b->types, b->globals, b->functions, b->classes, b->handlers);
@@ -81,12 +82,24 @@ static void directory(FILE *out, BBImage *b) {
         word(b, &r);
         Id bytes = word(b, &r);
         word(b, &r);
-        fprintf(out, "%-7s %8u %8u %9u   %s\n", id <= 8 ? names[id] : "UNKNOWN", id,
+        fprintf(out, "%-7s %8u %8u %9u   %s\n", id <= (b->minor == 2 ? 11u : 8u) ? names[id] : "UNKNOWN", id,
                 start, bytes, flags ? "required" : "optional");
     }
 }
 
 static void metadata(FILE *out, BBImage *b) {
+    for (Id i = 0; i < b->externals; i++) {
+        External e = b->external[i];
+        fprintf(out, ".external ext%u %s@%s.%s(", i, e.module->name, e.module->version, e.name);
+        for (Id j = 0; j < e.signature->arity; j++) {
+            Parameter a = e.signature->params[j];
+            fprintf(out, "%s%s: %s", j ? ", " : "", a.name, a.mode ? "ref " : "");
+            type(out, a.type);
+        }
+        fputs(") -> ", out);
+        type(out, e.signature->result);
+        fprintf(out, " effect %u\n", e.signature->effect);
+    }
     for (Id i = 0; i < b->types; i++) {
         Named t = b->named[i];
         fprintf(out, ".type type%u ", i+256);
@@ -172,13 +185,14 @@ static void operand(FILE *out, char kind, Id x, Id mode, Id op) {
         return;
     }
     switch (kind) {
+    case 'E': fprintf(out, "ext%u", x); break;
     case 'F': fprintf(out, "fn%u", x); break;
     case 'G': fprintf(out, "$%u", x); break;
     case 'C': case 'B': fprintf(out, "class%u", x); break;
     case 'M': fprintf(out, "%%%u", x); break;
     case 'J': fprintf(out, ":L%u", x); break;
     case 'T': type(out, x); break;
-    case 'V': fprintf(out, "%u", x); break;
+    case 'K': case 'V': fprintf(out, "%u", x); break;
     }
 }
 
@@ -197,14 +211,16 @@ static Id instructions(FILE *out, BBImage *b, Function *f, unsigned char *labels
             if (labels[pc]) fprintf(out, ":L%u\n", pc);
             fprintf(out, "    %s", spec.name);
         }
+        bool external = false;
         for (const char *p = spec.layout; *p; p++) {
             Id x = read_le(b, &r, *p == 'V' ? 2 : 4);
+            if (*p == 'K') external = x;
             if (*p == 'J' && labels) labels[x] = 1;
             if (out) fputs(p == spec.layout ? " " : ", ", out);
             if (*p == 'A') {
                 Id length = read_le(b, &r, 2);
                 if (out) fprintf(out, "@%u, %u", x, length);
-            } else if (out) operand(out, *p, x, modes & 3, op);
+            } else if (out) operand(out, external && *p == 'F' ? 'E' : *p, x, modes & 3, op);
             if (strchr("DQLS", *p)) modes >>= 2;
         }
         if (out) fprintf(out, "    ; pc %u%s\n", pc, op == 0xc0 ? "  print" : "");
@@ -218,7 +234,7 @@ static bool render(FILE *out, BBImage *b, bool assembly) {
     unsigned char *targets = assembly ? calloc(length, 1) : NULL;
     if (assembly && !targets) { perror("disasm"); return false; }
     if (assembly) {
-        fprintf(out, ".bbvm 0.1\n.entry fn%u\n\n", b->entry);
+        fprintf(out, ".bbvm 0.%u\n.entry fn%u\n\n", b->minor, b->entry);
         constants(out, b);
         for (Id i = 0; i < b->handlers; i++) {
             Handler h = b->handler[i];
@@ -249,7 +265,7 @@ static bool render(FILE *out, BBImage *b, bool assembly) {
             if (!slot.type && !slot.flags) continue;
             fprintf(out, "    .slot @%u ", j);
             type(out, slot.type);
-            fputs(slot.flags ? " imut\n" : "\n", out);
+            fputs(slot.flags & 2 ? " ref\n" : slot.flags ? " imut\n" : "\n", out);
         }
         instructions(out, b, f, labels);
         fputs(".end\n", out);

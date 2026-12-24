@@ -3,20 +3,23 @@
 
 typedef enum { LITERAL, CONDITIONAL, READ, BINARY, UNARY, AND, OR, CAST, ARRAY, MAP, UPDATE, APPEND, INDEX, LENGTH, ASSIGN, PRINT, LOOP, EACH, WHILE, BREAK, CONTINUE, ADDRESS_OF, REF, WRITE,
                CLASS, THIS, CLASS_NAME, MEMBER, METHOD, FIELD_SET, SUPER, SUPER_INIT, CONSTRUCT, MAKE_ERROR, CATCH,
-               FUNCTION, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
+               FILE_READ, FILE_WRITE, FILE_APPEND, FILE_OPEN, FUNCTION, FUNCTION_VALUE, INDIRECT, CALL, RETURN, IF, TRY, THROW, PANIC } Form;
 typedef struct Node Node;
 struct Node {
     Form form;
     Token *token, *type, *effect;
     struct Class *klass;
     struct Method *method;
-    int private_member, constructor;
+    const char *provider, *version;
+    int private_member, constructor, exported;
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int slot_count;
     int entry, discard, through_ref, retain_ref;
     int global, shared;
     Node *binding;
-    int immutable, declaration, slot, limit;
+    int immutable, declaration, slot, limit, addressed;
 };
 Node *parse(Token *tokens);
 int resolve(Node *root);
+int uses_function_values(void);
+Node *parse_interface(Token *tokens);

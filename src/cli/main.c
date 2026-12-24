@@ -1,12 +1,14 @@
+#include "compiler/modules.h"
 #include "cli/listing.h"
+#include "cli/sdk.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
-#include "diagnostics/error.h"
 #include <stdio.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && !strcmp(argv[1], "sdk")) return sdk_command(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "inspect") || !strcmp(argv[1], "disasm"))) {
         bool assembly = !strcmp(argv[1], "disasm");
         if (argc == 3) return list_image(argv[2], NULL, assembly);
@@ -15,13 +17,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: bluebird inspect FILE.bbc\n       bluebird disasm FILE.bbc [-o FILE.bba]\n");
         return 2;
     }
-    if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false);
+    if (argc == 3 && !strcmp(argv[1], "verify")) return bb_file(argv[2], false, (LaunchOptions){0});
     const char *command = argc > 1 ? argv[1] : "";
     bool build = !strcmp(command, "build");
     BuildOptions options = {.check = !strcmp(command, "check")};
+    if (!build && !options.check && !launch_options(&argc, argv, &options.launch)) return 2;
+    command = argc > 1 ? argv[1] : "";
     bool explicit = build || options.check || !strcmp(command, "run");
     if (!strcmp(command, "--help") || (build ? argc < 3 : argc != (explicit ? 3 : 2))) {
-        fprintf(stderr, "Usage: bluebird [run] FILE.bb | FILE.bbc\n       bluebird check FILE.bb\n"
+        fprintf(stderr, "Usage: bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird sdk --help\n       bluebird check FILE.bb\n"
                         "       bluebird verify FILE.bbc\n       bluebird inspect FILE.bbc\n"
                         "       bluebird disasm FILE.bbc [-o FILE.bba]\n"
                         "       bluebird build FILE.bb [-o FILE.bbc] [--release]\n"
@@ -51,29 +55,12 @@ int main(int argc, char **argv) {
             sprintf(dest, "%s%s", path, ext && !strcmp(ext, ".bb") ? "c" : ".bbc");
             output = dest;
         }
-    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check);
-    FILE *file = fopen(path, "rb");
-    if (!file) {
-        perror(path);
-        return 1;
+    } else if (ext && !strcmp(ext, ".bbc")) return bb_file(path, !options.check, options.launch);
+    if (options.launch.root) {
+        fputs("--module-root applies only to saved images\n", stderr);
+        return 2;
     }
-    enum { CHUNK = 16 * 1024 };
-    static Buffer input;
-    size_t n = 0;
-    char *source;
-    do {
-        source = reserve(&input, n + CHUNK + 1, 1, -1);
-        size_t got = fread(source + n, 1, CHUNK, file);
-        if (ferror(file) || memchr(source + n, 0, got)) {
-            fclose(file);
-            fail(-1, "expected a readable text file");
-        }
-        n += got;
-    } while (!feof(file));
-    fclose(file);
-    source[n] = 0;
-    diagnostic_source(path, source);
-    Node *root = parse(lex(source));
+    Node *root = load_program(path, output);
     int slots = resolve(root);
-    return build_image(root, slots, source, path, output, options);
+    return build_image(root, slots, path, output, options);
 }

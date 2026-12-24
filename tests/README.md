@@ -8,8 +8,12 @@ program directly after building, use the path shown in the index below.
 build/bluebird tests/programs/fibonacci_boundary.bb
 build/bluebird tests/rejects/duplicate_init.bb
 python3 tests/run.py --strict
+python3 tests/sdk.py
 ```
 
+- [sdk.py](sdk.py) stages and relocates the SDK in a temporary directory.
+  It uses the installed compiler, headers and example to build a provider
+  outside the checkout. The consuming machine needs Make and a C17 compiler.
 - [programs](programs/) contains standalone examples. Each `# out: ` line
   describes one expected line of standard output, in order.
 - [rejects](rejects/) contains deliberate failures. Each first-line
@@ -227,3 +231,85 @@ the two expected panics. Strict mode also rejects any known failure.
 - [unsigned_negative.bb](rejects/unsigned_negative.bb)
 - [void_value.bb](rejects/void_value.bb)
 - [wrong_catch_type.bb](rejects/wrong_catch_type.bb)
+
+## Documentation examples
+
+Run `make docs-test` for the programmer guides. A fenced `bluebird` program
+must be followed by **Output** in bold and a fenced `text` block containing
+exact stdout, including newlines. Each example runs twice in separate
+temporary directories, once as source and once through standalone BBVM.
+The module example uses the sibling geometry fixture. Use relative paths
+for scratch files. The runners use normal OS permissions.
+
+The checks also compare public signatures against `bluebird/std/*.bb`,
+check local link destinations and compare the vector snippets with the SDK
+example. The full `make test` suite runs in CI and also exercises the vector
+and callback examples with native providers.
+
+## GitHub Actions
+
+On pushes and pull requests to `dev` and `master`, the required `test`
+check waits for the GCC suite, the Clang and bytecode comparison job,
+and the sanitizer suite. Open the failed job for the diagnostic.
+The comparison checks byte-for-byte image equality across compiler builds
+and runs the GCC images with both Clang-built runners.
+
+For a syntax change, add a small program with `# out: ` lines under
+`tests/programs/`. Include an operation that uses the resulting value so
+the test checks runtime behavior. Add invalid forms under `tests/rejects/`.
+The corpus runner picks up both directories automatically.
+
+To reproduce the compiler comparison from the repository root, run
+
+```sh
+snapshot=$(mktemp -d)
+make clean
+make CC=gcc
+python3 tests/bytecode/conformance.py --vm --record "$snapshot/corpus"
+make clean
+make CC=clang
+python3 tests/bytecode/conformance.py --vm --compare "$snapshot/corpus"
+make CC=clang test
+```
+
+### Extended checks
+
+The GCC job runs on x86-64 and native ARM64. Both matrix entries must pass
+for the required `test` check to succeed. After `make`, run the extra
+checks locally with
+
+```sh
+python3 tests/compat/check.py
+python3 tests/randomized.py --seed 42
+```
+
+The randomized test generates integer expressions in several block styles.
+It compares Python arithmetic with source execution and both bytecode
+runners, verifies each image, and checks that incomplete expressions and
+truncated headers are rejected. PRs use 12 repeatable cases. Nightly runs
+use 1,000 cases under ASan and UBSan on `dev` at 06:23 UTC. GitHub starts
+the schedule once the workflow reaches the default branch. Replay a
+failure on the same commit with `python3 tests/randomized.py --seed RUN_ID
+--cases 1000`, replacing RUN_ID with the numeric Actions run ID.
+
+### Bytecode compatibility
+
+The three stripped BBVM 0.1 images under `tests/compat` come from master
+commit `3bde81142c2e3666ef9c7a3b6b484cd14dc8f58d`, before any tagged
+release. They exercise class methods, exception handling and list search.
+To reproduce one in a checkout of that commit, run `make` and then
+`build/bluebird build tests/programs/account.bb --release --strip -o /tmp/account.bbc`.
+Keep the original files when adding future release samples. An intentional
+format break needs an explicit decision on support for the old images.
+
+### PR benchmark results
+
+The advisory job compares the proposed merge against the PR base on the
+same runner. It checks output for gcd, primes and squares in source and
+standalone VM modes. Each side builds its own release image before timing.
+The job summary reports median wall time including process startup after
+one warmup and eight alternating samples per side. Slowdowns over 25%
+produce warnings. Recheck on a quiet machine before drawing conclusions.
+
+Build both checkouts with the same compiler, then run
+`python3 tests/performance.py /path/to/base-checkout` from the candidate.

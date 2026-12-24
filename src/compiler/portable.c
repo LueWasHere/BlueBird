@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "compiler/modules.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
@@ -17,9 +18,9 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct;
+static bool direct, callables;
 static Buffer declarations;
-static const char *source_text;
+
 
 static void append(Section *s, const void *data, size_t n) {
     if (!n) return;
@@ -79,14 +80,13 @@ static Id class_id(Class *owner) {
 }
 
 static Id descriptor(const char *name) {
-    static const Id tags[] = {[INT]=5,[BOOL]=1,[STR]=15,[LIST]=16,[I8]=2,[I16]=3,[I32]=4,
-        [U8]=6,[U16]=7,[U32]=8,[U64]=9,[REAL]=11,[F32]=10,[UF32]=12,[UF64]=13,[CHAR]=14,[DICT]=17};
     static const char *named[LIMIT];
     if (!name) return 0;
     if (!strcmp(name, "none")) return NONE;
     if (!strcmp(name, "Error")) return 18;
     Type t = type_name(name);
-    if (t) return tags[t];
+    if (t == CALLABLE) callables = true;
+    if (t) return wire_type(t);
     Class *owner = find_class(name);
     if (!owner && !error_name(name)) fail(-1, "unknown type '%s'", name);
     for (Id i = 0; i < types.count; i++) if (!strcmp(name, named[i])) return 256+i;
@@ -127,11 +127,12 @@ static Id temps(Id count) {
 static void line(Token *t) {
     if (options.strip || options.no_map || fn.last_location == pc()) return;
     fn.last_location = pc();
+    const char *source_text = module_source(t->module);
     int col = 1;
     while (col <= t->offset && source_text[t->offset-col] != '\n') col++;
     word(&locations, fn.id);
     word(&locations, pc());
-    word(&locations, 0);
+    word(&locations, t->module);
     word(&locations, t->line);
     word(&locations, col);
     locations.count++;
@@ -168,12 +169,28 @@ static Id evaluate(Node *n) {
     return d;
 }
 
-static Id arguments(Node *args, Id *count) {
+static Id arguments(Node *args, Id *count, bool preserve) {
     *count = 0;
     for (Node *a = args; a; a = a->next) (*count)++;
     if (!*count) return 0;
     Id base = temps(*count), i = base;
-    for (Node *a = args; a; a = a->next) expression(a, i++);
+    for (Node *a = args; a; a = a->next, i++) {
+        if (preserve && a->form == READ) {
+            reset(i);
+            op(0xb3, a->global ? 4 : 0);
+            arg(i);
+            arg(a->global ? (Id)a->binding->entry : slot(a));
+        } else if (preserve && (a->form == CALL || a->form == INDIRECT || a->form == METHOD)) {
+            // A function can return a reference. Prepare it before a later
+            // argument has a chance to modify its target.
+            Id temp = temps(1);
+            a->retain_ref = 1;
+            expression(a, temp);
+            reset(i);
+            op(0xb3, 0); arg(i); arg(temp);
+            fn.top = temp;
+        } else expression(a, i);
+    }
     return base;
 }
 
@@ -227,6 +244,25 @@ static Id binary(Node *n) {
     }
 }
 
+/* True when evaluating n cannot call user code or mutate a binding. Used to
+   avoid copying a plain variable into a temporary before a pure operand. */
+static bool pure(Node *n) {
+    if (!n) return true;
+    switch (n->form) {
+    case LITERAL: case READ: case THIS: case CLASS_NAME: return true;
+    case UNARY: case LENGTH: case CAST: return pure(n->left);
+    case BINARY: case INDEX: return pure(n->left) && pure(n->right);
+    case MEMBER: return pure(n->left);
+    case CONDITIONAL: return pure(n->left) && pure(n->right) && pure(n->otherwise);
+    case AND: case OR: return pure(n->left) && pure(n->right);
+    case ARRAY: case MAP:
+        for (Node *arg = n->args; arg; arg = arg->next)
+            if (!pure(arg)) return false;
+        return true;
+    default: return false;
+    }
+}
+
 /* Each expression owns its temporaries until its destination is complete.
    Argument windows are reserved before lowering any nested calls. */
 static void expression(Node *n, Id d) {
@@ -242,7 +278,26 @@ static void expression(Node *n, Id d) {
         else move(d, slot(n), 0);
         break;
     case THIS: move(d, fn.receiver, 0); break;
+    case FUNCTION_VALUE:
+        callables = true;
+        op(0xb0, 0); arg(d); arg(n->function->provider != NULL); arg(n->function->entry);
+        break;
     case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
+    case FILE_OPEN:
+        x = evaluate(n->left);
+        y = evaluate(n->right);
+        line(t);
+        callables = true; // OPEN_FILE is part of the experimental 0.2 profile.
+        op(0xc4, 0); arg(d); arg(descriptor("IOError")); arg(x); arg(y);
+        break;
+    case FILE_READ: case FILE_WRITE: case FILE_APPEND:
+        x = evaluate(n->left);
+        y = n->right ? evaluate(n->right) : 0;
+        line(t);
+        op(n->form == FILE_READ ? 0xc1 : n->form == FILE_WRITE ? 0xc2 : 0xc3, 0);
+        arg(d); arg(x);
+        if (n->right) arg(y);
+        break;
     case MAKE_ERROR: case MEMBER:
         x = evaluate(n->left);
         line(t);
@@ -250,23 +305,28 @@ static void expression(Node *n, Id d) {
         else { op(0x90, 0); arg(d); arg(descriptor(t->text)); arg(x); }
         break;
     case ARRAY: case MAP:
-        base = arguments(n->args, &count);
+        base = arguments(n->args, &count, false);
         line(t);
         op(n->form == ARRAY ? 0x70 : 0x71, 0);
         arg(d); window(base, count);
         break;
-    case METHOD: case SUPER_INIT: case CONSTRUCT: case CALL:
+    case METHOD: case SUPER_INIT: case CONSTRUCT: case INDIRECT: case CALL:
         x = 0;
         if (n->form == METHOD && n->left->form != SUPER) x = receiver(n->left);
-        if (n->form == CONSTRUCT) {
+        if (n->form == INDIRECT && n->left) x = evaluate(n->left);
+        else if (n->form == CONSTRUCT || n->form == INDIRECT) {
             x = temps(1);
             if (n->klass) { op(0x60, 0); arg(x); arg(class_id(n->klass)); }
+            else if (n->global) move(x, n->binding->entry, 1);
             else move(x, slot(n), 0);
         }
-        base = arguments(n->args, &count);
+        base = arguments(n->args, &count, callables || uses_function_values());
         line(t);
         if (n->form == CALL) {
-            op(0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
+            op(n->function->provider ? 0xb2 : 0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
+        } else if (n->form == INDIRECT && (uses_function_values() || callables)) {
+            callables = true;
+            op(0xb1, 0); arg(n->discard ? ABSENT : d); arg(x);
         } else if (n->form == METHOD) {
             bool super = n->left->form == SUPER;
             op(super ? 0x65 : 0x51, 0); arg(n->discard ? ABSENT : d);
@@ -274,7 +334,7 @@ static void expression(Node *n, Id d) {
         } else if (n->form == SUPER_INIT) { op(0x64, 0); arg(class_id(n->klass)); }
         else { op(0x61, 0); arg(d); arg(x); }
         window(base, count);
-        if ((n->form == CALL || n->form == METHOD) && !n->discard && !n->retain_ref)
+        if ((n->form == CALL || n->form == INDIRECT || n->form == METHOD) && !n->discard && !n->retain_ref)
             move(d, d, 0);
         break;
     case CAST:
@@ -290,12 +350,20 @@ static void expression(Node *n, Id d) {
         op(n->form == LENGTH ? 0x75 : t->kind == '-' ? 0x25 : t->kind == '+' ? 0x26 : 0x36, 0);
         arg(d); arg(x);
         break;
-    case INDEX: case BINARY:
-        x = evaluate(n->left);
+    case INDEX: case BINARY: {
+        x = ABSENT;
+        if (n->left->form == READ && !n->left->global && pure(n->right)) {
+            Id local = slot(n->left), type = fn.locals[local].type;
+            // Keep the temporary where a typed operand could make the
+            // verifier reject an expression that normally fails at runtime.
+            if (n->form == INDEX || !type || (type >= 2 && type <= 13)) x = local;
+        }
+        if (x == ABSENT) x = evaluate(n->left);
         y = evaluate(n->right);
         line(t);
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
         break;
+    }
     case CONDITIONAL:
         x = evaluate(n->left);
         line(t);
@@ -427,6 +495,12 @@ static void update_collection(Node *n) {
 
     // Legacy PUT and APPEND follow aliases. Update a value temporary and
     // replace the named binding only after the collection operation succeeds.
+    // Bindings that can never hold a reference cell update in place.
+    if (!n->binding->addressed && !n->binding->shared) {
+        op(n->right ? 0x73 : 0x74, 0); arg(dest); arg(first);
+        if (n->right) arg(second);
+        return;
+    }
     Id copy = temps(1);
     move(copy, dest, 0);
     op(n->right ? 0x73 : 0x74, 0); arg(copy); arg(first);
@@ -467,7 +541,7 @@ static void statements(Node *root, Loop *outer) {
             op(n->form == THROW ? 0x91 : 0x92, 0); arg(x);
             break;
         case PRINT:
-            x = arguments(n->args, &y);
+            x = arguments(n->args, &y, false);
             op(0xc0, 0); number(&code, 0, 2); window(x, y);
             break;
         case RETURN:
@@ -478,7 +552,7 @@ static void statements(Node *root, Loop *outer) {
             else if (n->left->form == ADDRESS_OF) { op(3, 0); arg(slot(n->left)); }
             else { x = evaluate(n->left); op(2, 0); arg(x); }
             break;
-        case METHOD: case CONSTRUCT: case CALL: case SUPER_INIT:
+        case METHOD: case CONSTRUCT: case INDIRECT: case CALL: case SUPER_INIT:
             evaluate(n);
             break;
         case FIELD_SET:
@@ -500,7 +574,7 @@ static void statements(Node *root, Loop *outer) {
             link_global(n);
             break;
         case ASSIGN:
-            if (!n->global && !n->body && (n->left->form == CALL || n->left->form == METHOD)) {
+            if (!n->global && !n->body && (n->left->form == CALL || n->left->form == INDIRECT || n->left->form == METHOD)) {
                 if (n->declaration) { declare(n); reset(slot(n)); }
                 n->left->retain_ref = 1;
                 expression(n->left, slot(n));
@@ -540,7 +614,13 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     for (Node *a = n ? n->args : NULL; a; a = a->next) fn.arity++;
     fn.receiver = flags & 1 ? fn.arity : ABSENT;
     temps(slots + (flags & 1));
-    for (Node *a = n ? n->args : NULL; a; a = a->next) declare(a);
+    for (Node *a = n ? n->args : NULL; a; a = a->next) {
+        declare(a);
+        if (a->through_ref) {
+            callables = true;
+            fn.locals[slot(a)].flags = 2;
+        }
+    }
     if (flags & 1)
         fn.locals[fn.receiver] = (Local){descriptor(owner->name), 0, options.strip ? 0 : text("this")+1, 0};
     if (defaults) {
@@ -561,7 +641,16 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     if (n) line(n->token);
     if (result && result != NONE) { op(0x92, 2); arg(text("missing return value")); }
     else op(1, 0);
-    word(&functions, text(!n ? "<entry>" : defaults ? "<defaults>" : n->token->text));
+    const char *name = !n ? "<entry>" : defaults ? "<defaults>" : n->token->text;
+    char qualified[2 * sizeof n->token->text + 9];
+    if (n && n->token->module) {
+        const char *path = module_path(n->token->module);
+        const char *slash = strrchr(path, '/');
+        snprintf(qualified, sizeof qualified, "%s%s::%s",
+                 standard_module(n->token->module) ? "std." : "", slash ? slash+1 : path, name);
+        name = qualified;
+    }
+    word(&functions, text(name));
     word(&functions, owner ? class_id(owner) : ABSENT);
     number(&functions, flags, 2);
     number(&functions, fn.arity, 2);
@@ -608,7 +697,8 @@ static void emit_class(Node *n) {
 
 // The invocation directory is the project root for single-file builds.
 // Never expose directories outside it unless explicitly requested.
-static void debug_file(const char *path) {
+static void debug_file(int id) {
+    const char *path = module_path(id);
     char *file = realpath(path, NULL);
     char *root = realpath(".", NULL);
     const char *name = file ? file : path;
@@ -625,32 +715,115 @@ static void debug_file(const char *path) {
     word(&debug, text(name));
     free(root);
     free(file);
-    word(&debug, options.embed ? text(source_text) : ABSENT);
+    word(&debug, options.embed ? text(module_source(id)) : ABSENT);
 }
 
-static void generate(Node *root, int slots, const char *path) {
+static Section signatures, modules, externals;
+
+static int external_order(const void *left, const void *right) {
+    Node *a = *(Node *const *)left, *b = *(Node *const *)right;
+    int cmp = strcmp(a->provider, b->provider);
+    return cmp ? cmp : strcmp(a->token->text, b->token->text);
+}
+
+static void native_tables(Node *root) {
+    static Node *exports[LIMIT];
+    static Node *unique[LIMIT];
+    Id count = 0;
+    for (Node *n = root; n; n = n->next) if (n->provider) {
+        if (count == LIMIT) fail(-1, "too many externals");
+        exports[count++] = n;
+    }
+    if (count) callables = true;
+    qsort(exports, count, sizeof *exports, external_order);
+    word(&modules, 0);
+    word(&signatures, 0);
+    word(&externals, count);
+
+    for (Id i = 0; i < count; i++) {
+        Node *n = exports[i];
+        n->entry = i;
+        if (!i || strcmp(exports[i-1]->provider, n->provider)) {
+            word(&modules, text(n->provider));
+            word(&modules, text(n->version));
+            word(&modules, 1u << 16);
+            modules.count++;
+        } else if (exports[i-1]->token->module != n->token->module)
+            fail(-1, "conflicting module '%s'", n->provider);
+        Id id = 0;
+        for (; id < signatures.count; id++) {
+            Node *other = unique[id];
+            if (strcmp(n->type->text, other->type->text) ||
+                strcmp(n->effect ? n->effect->text : "", other->effect ? other->effect->text : "")) continue;
+            Node *a = n->args, *p = other->args;
+            while (a && p && a->through_ref == p->through_ref &&
+                   !strcmp(a->token->text, p->token->text) && !strcmp(a->type->text, p->type->text)) {
+                a = a->next;
+                p = p->next;
+            }
+            if (!a && !p) break;
+        }
+        if (id == signatures.count) {
+            unique[signatures.count++] = n;
+            Id start = signatures.size, arity = 0;
+            word(&signatures, 0);
+            for (Node *a = n->args; a; a = a->next) {
+                word(&signatures, text(a->token->text));
+                word(&signatures, descriptor(a->type->text));
+                word(&signatures, a->through_ref);
+                arity++;
+            }
+            patch(&signatures, start, arity);
+            word(&signatures, descriptor(n->type->text));
+            word(&signatures, n->effect ? descriptor(n->effect->text) : 0);
+        }
+        word(&externals, modules.count-1);
+        word(&externals, text(n->token->text));
+        word(&externals, id);
+    }
+    patch(&modules, 0, modules.count);
+    patch(&signatures, 0, signatures.count);
+}
+
+static bool has_ref_parameter(Node *function) {
+    for (Node *a = function->args; a; a = a->next)
+        if (a->through_ref) return true;
+    return false;
+}
+
+static void generate(Node *root, int slots) {
     for (int i = 0; i < 7; i++) if (sections[i] != &code) word(sections[i], 0);
+    native_tables(root);
     Node *main_fn = NULL;
     int id = 1;
     for (Node *n = root; n; n = n->next) {
-        if (n->form == FUNCTION) {
+        if (n->form == FUNCTION && !n->provider) {
+            if (has_ref_parameter(n)) callables = true;
             n->entry = id++;
-            if (!strcmp(n->token->text, "main")) main_fn = n;
+            if (!n->token->module && !strcmp(n->token->text, "main")) main_fn = n;
         } else if (n->form == CLASS) {
             n->entry = id++;
             owners[classes.count++] = n->klass;
-            for (Node *m = n->body; m; m = m->next)
-                if (m->form == FUNCTION) m->entry = id++;
+            for (Node *m = n->body; m; m = m->next) {
+                if (m->form != FUNCTION) continue;
+                if (has_ref_parameter(m)) callables = true;
+                m->entry = id++;
+            }
         }
     }
     function(NULL, root, slots, main_fn);
     for (Node *n = root; n; n = n->next) {
-        if (n->form == FUNCTION) function(n, n->body, n->slot_count, NULL);
+        if (n->form == FUNCTION && !n->provider) {
+            select_module(n->token->module);
+            function(n, n->body, n->slot_count, NULL);
+            select_module(0);
+        }
         if (n->form == CLASS) emit_class(n);
     }
     if (!options.strip) {
-        word(&debug, !options.no_map);
-        if (!options.no_map) debug_file(path);
+        int files = options.no_map ? 0 : module_count();
+        word(&debug, files);
+        for (int i = 0; i < files; i++) debug_file(i);
         word(&debug, locations.count);
         append(&debug, locations.bytes.data, locations.size);
         word(&debug, symbols.count);
@@ -662,16 +835,26 @@ static void generate(Node *root, int slots, const char *path) {
 
 static int write_image(const char *path, const char *output) {
     static Section header;
-    Id count = options.strip ? 7 : 8;
+    Id legacy = options.strip ? 7 : 8;
+    Id count = legacy + (callables ? 3 : 0);
+    Section *payload[11];
+    for (Id i = 0; i < legacy; i++) payload[i] = sections[i];
+
+    if (callables) {
+        payload[legacy] = &signatures;
+        payload[legacy+1] = &modules;
+        payload[legacy+2] = &externals;
+    }
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
-    number(&header, 0, 2); number(&header, 1, 2);
+    number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
     word(&header, 0); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
-        word(&header, i+1); word(&header, i < 7);
-        number(&header, offset, 8); number(&header, sections[i]->size, 8);
-        offset += sections[i]->size;
+        Id id = i < legacy ? i+1 : 9+i-legacy;
+        word(&header, id); word(&header, id != 8);
+        number(&header, offset, 8); number(&header, payload[i]->size, 8);
+        offset += payload[i]->size;
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
@@ -682,7 +865,7 @@ static int write_image(const char *path, const char *output) {
         memcpy(bytes, header.bytes.data, header.size);
         size_t pos = header.size;
         for (Id i = 0; i < count; i++) {
-            Section *s = sections[i];
+            Section *s = payload[i];
             memcpy(bytes+pos, s->bytes.data, s->size);
             pos += s->size;
         }
@@ -690,9 +873,18 @@ static int write_image(const char *path, const char *output) {
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
         if (!image) fail(0, "%s", error);
         if (options.check) { bb_free(image); return 0; }
-        BBSource context = {.source=source_text};
-        bool ok = bb_execute_source(image, &context, error, sizeof error);
-        int where = context.offset;
+        BBSource context = {0};
+        bool ok = load_providers(image, options.launch, source_manifest, error, sizeof error);
+        select_module(0);
+        if (ok) ok = bb_execute_source(image, &context, error, sizeof error);
+        int where = 0;
+        if (!ok && context.line) {
+            select_module(context.file);
+            const char *source = module_source(context.file), *p = source;
+            while (context.line > 1 && *p) if (*p++ == '\n') context.line--;
+            if (context.line == 1 && context.column <= strlen(p)+1)
+                where = (int)(p-source) + (int)context.column - 1;
+        }
         if (!ok && context.declaration) {
             Node *function = ((Node **)declarations.data)[context.function];
             if (function) {
@@ -701,7 +893,10 @@ static int write_image(const char *path, const char *output) {
                     at = function->args;
                     for (Id i = 1; at && i < context.parameter; i++) at = at->next;
                 }
-                if (at) where = at->token->offset;
+                if (at) {
+                    select_module(at->token->module);
+                    where = at->token->offset;
+                }
             }
         }
         if (!ok) {
@@ -716,7 +911,7 @@ static int write_image(const char *path, const char *output) {
     FILE *out = file.stream;
     bool ok = fwrite(header.bytes.data, 1, header.size, out) == header.size;
     for (Id i = 0; ok && i < count; i++) {
-        Section *s = sections[i];
+        Section *s = payload[i];
         ok = fwrite(s->bytes.data, 1, s->size, out) == s->size;
     }
     if (fclose(out) || !ok) { perror(output); return finish_output(&file, 0); }
@@ -730,11 +925,10 @@ static int write_image(const char *path, const char *output) {
     return finish_output(&file, 1);
 }
 
-int build_image(Node *root, int slots, const char *source, const char *path,
+int build_image(Node *root, int slots, const char *path,
                 const char *output, BuildOptions opts) {
     options = opts;
     direct = !output && !opts.check;
-    source_text = source;
-    generate(root, slots, path);
+    generate(root, slots);
     return write_image(path, output);
 }

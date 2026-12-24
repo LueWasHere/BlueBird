@@ -1,6 +1,6 @@
 # BBVM 0.1 — portable bytecode specification
 
-**Experimental draft for Phase 3.** The [C implementation](../architecture/)
+**Experimental draft including Phase 4 file instructions.** The [C implementation](../architecture/)
 uses this format for both direct source execution and saved images.
 
 A conforming reader must accept version 0.1 exactly, subject to documented
@@ -9,6 +9,43 @@ where statically decidable. Dynamic contract failures terminate execution
 unless explicitly specified as throws. Experimental revisions may break
 compatibility. Starting with 1.0, preserve meanings within a major version,
 never reuse retired opcode numbers and reject unsupported required features.
+
+## Implemented 0.2 subset
+
+This document specifies 0.1. The reader also accepts a limited 0.2 profile
+for [function values](../language/#named-functions-as-values). The version
+minor becomes 2 and required sections 9 (SIGNATURE), 10 (MODULE) and
+11 (EXTERNAL) describe [native linkage](../extensions/bytecode.md).
+Programs with only BlueBird functions use empty vectors. Reference parameters
+use slot flag 2 and require a writable cell of the declared type.
+Descriptor 20 is a callable binding or result. No new constant tags are valid.
+
+| Hex | Instruction | Operands |
+|---|---|---|
+| b0 | LOAD_FUNCTION | D kind:u32 functionID:u32 |
+| b1 | CALL_INDIRECT | D? S args |
+| b2 | CALL_EXTERNAL | D? externalID args |
+| b3 | PREP_ARG | D S |
+| c4 | OPEN_FILE | D IOError:typeID S S |
+
+OPEN_FILE takes a verified named `IOError` descriptor, string path and
+string mode. Success produces an opaque shared handle in an untyped slot.
+Failure throws before assignment. The handle is a runtime value only and
+cannot appear as a constant or descriptor. BORROW_RECEIVER and INVOKE
+accept handles for the [file methods](../stdlib/io.md#handle-methods).
+The collector closes unreachable handles. Explicit close invalidates
+all copies. This instruction requires the experimental 0.2 profile.
+Rebuild the runtime before running newly compiled programs that include
+`std.io`. Older 0.1 and 0.2 programs remain readable.
+
+Kind 0 selects a free function other than the entry. Kind 1 selects an external.
+The verifier tracks known targets through straight-line local moves. It
+rejects provable argument-count mismatches and captures of NONE. Dynamic
+dispatch checks the actual target again, including on paths that merge.
+A throw reaches handlers before the destination is assigned. In mixed
+programs an untyped variable holding a class still invokes the existing
+constructor path. A class cannot be stored in a typed callable slot.
+0.1 images continue to reject these opcodes and descriptor 20.
 
 ## Execution model
 
@@ -212,19 +249,37 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | a1 | FORMAT | D S | render using print formatting |
 | a2 | CONCAT | D S S | concatenate strings |
 | c0 | SERVICE | serviceID:u16 args | invoke runtime service |
+| c1 | READ_FILE | D S | read path into an empty or singleton list |
+| c2 | WRITE_FILE | D S S | replace path contents with bytes, return success |
+| c3 | APPEND_FILE | D S S | append bytes to path, return success |
 
 ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
 retain their more specific contracts. Experimental 0.1 now defines
-56 instructions. Earlier readers reject images
+59 instructions. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
 Service 0 is `print`, emitting argument renderings separated by one space
 and ending with LF. Reject other services. This is a bootstrap facility
 until standard library linkage exists.
+
+File instructions require string sources. Reject statically known mismatches
+during verification and check dynamic sources before touching the filesystem.
+READ_FILE returns a singleton list containing the bytes on success, including
+an empty string for a zero-length file. Failure returns an empty list.
+WRITE_FILE and APPEND_FILE create missing files and return a boolean.
+The [standard library](../../bluebird/std/) translates failures to catchable
+`IOError`. Both runners use ordinary host permissions and the current working
+directory. Only regular files are supported. Reject empty paths, embedded NUL
+in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.
+Read until the requested bound or actual EOF, including on seekable files
+whose metadata reports zero bytes. Retry a descriptor-exhausted open once
+after collection. Never replay a partially completed transfer. Linux
+file-size limit errors follow the ordinary I/O failure path. Writes are
+not atomic. Verification must never run an instruction.
 
 Execution advances by encoded length except for taken branches, calls,
 returns and error transfer. Calls resume at the next instruction on normal
@@ -453,4 +508,6 @@ manifests. Support separate dependencies and bundled distribution.
 A package manager may resolve logical dependencies using registry or URL
 metadata and record a lockfile. The VM must never silently fetch code.
 Keep the compiler front end shared with the future native backend.
-These extensions have no assigned wire representation in 0.1.
+These extensions have no assigned wire representation in 0.1. The
+[proposed 0.2 profile](../extensions/bytecode.md) specifies callable values
+and native dependencies separately.

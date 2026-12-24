@@ -9,7 +9,7 @@
 
 _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "BBVM needs IEEE binary32/64");
 
-Scalar bb_constant(BBImage *b, Id id) {
+static Scalar decode_constant(BBImage *b, Id id) {
     Constant c = b->pool[id];
     const unsigned char *p = b->bytes + c.start;
     if (c.tag >= 14)
@@ -35,9 +35,21 @@ Scalar bb_constant(BBImage *b, Id id) {
     return v;
 }
 
+Scalar bb_constant(BBImage *b, Id id) {
+    if (b->constant_values) return b->constant_values[id];
+    return decode_constant(b, id);
+}
+
+void bb_cache_constants(BBImage *b) {
+    Scalar *values = bb_cache_alloc(b, b->constants, sizeof *values);
+    if (!values) return;
+    for (Id i = 0; i < b->constants; i++) values[i] = decode_constant(b, i);
+    b->constant_values = values;
+}
+
 Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
-    if (bb_subclass(b, v.type, t)) return v;
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
+    if (v.type >= 256 && t >= 256 && bb_subclass(b, v.type, t)) return v;
     if (t == 14 && v.type == STRING && v.length == 1) return v;
     if (t >= 2 && t <= 5 && v.type == SIGNED) {
         int64_t max = INT64_MAX >> (64 - (8 << (t-2)));
@@ -155,6 +167,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     case UNSIGNED: n = snprintf(text, sizeof text, "%" PRIu64, v.u); break;
     case BOOLEAN: n = snprintf(text, sizeof text, "%s", v.i ? "true" : "false"); break;
     case FLOATING: n = snprintf(text, sizeof text, "%.15g", v.real); break;
+    case FILE_HANDLE:
+        emit(b, out, "<file>", 6);
+        return;
     case LIST: case DICT:
         if (depth >= 128) reject(b, "format nesting limit");
         emit(b, out, v.type == LIST ? "[" : "{", 1);
@@ -165,7 +180,17 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
         emit(b, out, v.type == LIST ? "]" : "}", 1);
         return;
     default:
-        if (v.type == CLASS || bb_instance(b, v.type)) {
+        if (v.type == CALLABLE) {
+            emit(b, out, "<fn ", 4);
+            if (v.length >= b->functions) {
+                External e = b->external[v.length-b->functions];
+                emit(b, out, e.name, strlen(e.name));
+            } else {
+                Scalar name = bb_constant(b, b->fn[v.length].name);
+                emit(b, out, name.text, name.length);
+            }
+            emit(b, out, ">", 1);
+        } else if (v.type == CLASS || bb_instance(b, v.type)) {
             Id t = v.type == CLASS ? b->class[v.length].type : v.type;
             Scalar name = bb_constant(b, b->named[t-256].name);
             emit(b, out, "<", 1);

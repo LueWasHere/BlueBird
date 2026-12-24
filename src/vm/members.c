@@ -33,8 +33,11 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
     if (!bb_instance(b, v.type)) return v;
     if (depth >= 128) reject(b, "instance nesting limit");
     HeapObject *o = bb_object(b, v.object->count, 0);
-    for (Id i = 0; i < o->count; i++)
-        o->items[i] = clone(b, v.object->items[i], depth+1);
+    for (Id i = 0; i < o->count; i++) {
+        Scalar item = clone(b, v.object->items[i], depth+1);
+        bb_retain(item);
+        o->items[i] = item;
+    }
     v.object = o;
     v.readonly = false;
     return v;
@@ -97,14 +100,20 @@ Id bb_method(BBImage *b, Scalar *receiver, Id name, Id flags) {
     return id;
 }
 
+Scalar bb_error_name(BBImage *b, Id type) {
+    if (!is_error(b, type)) reject(b, "invalid error type");
+    if (type >= 256 && type - 256 < b->types)
+        return bb_constant(b, b->named[type - 256].name);
+    const char *name = type == 18 ? "Error" : b->runtime_errors[type - 256 - b->types];
+    return (Scalar){.type=STRING, .length=strlen(name), .text=(const unsigned char *)name};
+}
+
 Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
     if (!value && is_error(b, receiver.type)) {
         Constant c = b->pool[name];
         const unsigned char *s = b->bytes+c.start;
         if (c.length == 4 && !memcmp(s, "type", 4))
-            return receiver.type == 18 ?
-                (Scalar){.type=STRING,.length=5,.text=(const unsigned char *)"Error"} :
-                bb_constant(b, b->named[receiver.type-256].name);
+            return bb_error_name(b, receiver.type);
         if (c.length == 7 && !memcmp(s, "message", 7)) {
             // A new error built from .message starts its own trace.
             if (receiver.object && receiver.object->trace_depth)
@@ -125,7 +134,7 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
     if (value) {
         if (receiver.readonly) reject(b, "immutable instance");
         if (field->type && (binding.flags & 1)) reject(b, "immutable field");
-        bb_store(b, field, binding, *value);
+        bb_store_fast(b, field, binding, *value);
     }
     if (!field->type) reject(b, "uninitialized field");
     Scalar result = *field;

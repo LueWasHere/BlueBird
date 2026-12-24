@@ -66,7 +66,12 @@ static Node *arguments(int parameters) {
         do {
             if (parameters) {
                 *tail = node(ASSIGN, expect(NAME));
-                if (take(':')) (*tail)->type = expect(NAME);
+                if (take(':')) {
+                    if (word("ref")) { at++; (*tail)->through_ref = 1; }
+                    (*tail)->type = expect(NAME);
+                    if ((*tail)->through_ref && !type_name((*tail)->type->text))
+                        fail((*tail)->type->offset, "invalid reference parameter");
+                }
             } else *tail = expression();
             tail = &(*tail)->next;
         } while (take(','));
@@ -139,7 +144,15 @@ static Node *parse_expr(int minimum) {
         value = node(UNARY, at++);
         value->left = parse_expr(level);
     } else value = atom();
-    while ((at->kind == '[' || at->kind == '.') && at->line == at[-1].line) {
+    while ((at->kind == '[' || at->kind == '.' || at->kind == '(') &&
+           at->line == at[-1].line) {
+        if (at->kind == '(') {
+            Node *call = node(INDIRECT, at);
+            call->left = value;
+            call->args = arguments(0);
+            value = call;
+            continue;
+        }
         if (take('.')) {
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
@@ -224,7 +237,6 @@ static Node *statement_body(void) {
             at++;
             n->otherwise = suite(start);
         } else {
-            if (at->kind != '{') fail(at->offset, "expected guard else or braces");
             n->body = suite(start);
         }
         return n;
@@ -342,14 +354,21 @@ static Node *statement_body(void) {
         n->body = suite(start);
         return n;
     }
-    if (at->kind == NAME && (at[1].kind == '(' || at[1].kind == '.')) {
+    if (at->kind == '(' || (at->kind == NAME &&
+        (at[1].kind == '(' || at[1].kind == '.' || at[1].kind == '['))) {
         Node *call = expression();
+        if (call->form == INDEX && call->left->form == READ && take('=')) {
+            Node *update = node(UPDATE, call->left->token);
+            update->left = call->right;
+            update->right = expression();
+            return update;
+        }
         if (call->form == MEMBER && take('=')) {
             call->form = FIELD_SET;
             call->right = expression();
             return call;
         }
-        if (call->form != CALL && call->form != METHOD) fail(start->offset, "expected call");
+        if (call->form != CALL && call->form != INDIRECT && call->form != METHOD) fail(start->offset, "expected call");
         call->discard = 1;
         return call;
     }
@@ -402,6 +421,7 @@ static Node *statement(void) {
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");
     n->private_member = priv;
+    n->exported = visible && !priv;
     return n;
 }
 
@@ -424,8 +444,56 @@ static Node *block(int indent, int braces) {
 
 Node *parse(Token *tokens) {
     at = tokens;
-    used = 0;
     Node *root = block(0, 0);
     expect(END);
     return root;
+}
+
+Node *parse_interface(Token *tokens) {
+    at = tokens;
+    Node *head = NULL, **tail = &head;
+    while (at->kind) {
+        int line = at->line;
+        if (!word("pub")) fail(at->offset, "expected public interface declaration");
+        at++;
+        if (!word("fn")) fail(at->offset, "expected fn");
+        at++;
+        Node *f = node(FUNCTION, expect(NAME));
+        for (Node *p = head; p; p = p->next)
+            if (!strcmp(p->token->text, f->token->text))
+                fail(f->token->offset, "duplicate interface function '%s'", f->token->text);
+        f->exported = 1;
+        *tail = f;
+        tail = &f->next;
+        Node **param = &f->args;
+        expect('(');
+        if (!take(')')) {
+            do {
+                Node *a = node(ASSIGN, expect(NAME));
+                for (Node *p = f->args; p; p = p->next)
+                    if (!strcmp(p->token->text, a->token->text))
+                        fail(a->token->offset, "duplicate parameter");
+                expect(':');
+                if (word("ref")) { at++; a->through_ref = 1; }
+                a->type = expect(NAME);
+                if (!type_name(a->type->text)) fail(a->type->offset, "invalid interface parameter");
+                *param = a;
+                param = &a->next;
+            } while (take(','));
+            expect(')');
+        }
+        expect(ARROW);
+        f->type = expect(NAME);
+        if (!type_name(f->type->text) && strcmp(f->type->text, "none"))
+            fail(f->type->offset, "invalid interface result");
+        if (take('|')) {
+            expect('!');
+            f->effect = expect(NAME);
+            if (!error_name(f->effect->text)) fail(f->effect->offset, "expected error type");
+        }
+        if (at[-1].line != line || (at->kind && at->line == line))
+            fail(f->token->offset, "expected one declaration per line");
+    }
+    if (!head) fail(-1, "empty interface");
+    return head;
 }

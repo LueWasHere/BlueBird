@@ -1,4 +1,5 @@
 #include "bytecode/internal.h"
+#include "extensions/runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,11 @@ static void trace_name(const BBImage *b, Constant name) {
 void bb_print_trace(const BBImage *b) {
     for (Id i = b->trace_depth; i; i--) {
         TraceSite site = b->trace[i-1];
+        if (site.external_plus_one) {
+            External e = b->external[site.external_plus_one-1];
+            fprintf(stderr, "  at %s.%s (native)\n", e.module->name, e.name);
+        }
+        if (site.fn == ABSENT) continue; // native frame without a BlueBird body
         Function *fn = &b->fn[site.fn];
         fputs("  at ", stderr);
         if (fn->owner != ABSENT) {
@@ -66,11 +72,9 @@ static void describe_location(BBImage *b) {
     const unsigned char *best = mapping(b, b->current, pc, &path);
     if (!best) return;
     if (b->source) {
-        Id line = debug_word(best+12), col = debug_word(best+16);
-        const char *p = b->source->source;
-        while (line > 1 && *p) if (*p++ == '\n') line--;
-        if (line == 1 && col <= strlen(p)+1)
-            b->source->offset = (int)(p-b->source->source) + (int)col - 1;
+        b->source->file = debug_word(best+8);
+        b->source->line = debug_word(best+12);
+        b->source->column = debug_word(best+16);
         return;
     }
     size_t used = strlen(b->error);
@@ -80,6 +84,10 @@ static void describe_location(BBImage *b) {
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {
+    if (b->native_trap) {
+        if (b->error != message) snprintf(b->error, b->capacity, "%s", message);
+        longjmp(*b->native_trap, 1);
+    }
     if (b->source) snprintf(b->error, b->capacity, "%s", message);
     else if (b->current == ABSENT)
         snprintf(b->error, b->capacity, "byte %zu: %s", b->offset, message);
@@ -119,8 +127,23 @@ void release_until(BBImage *b, Block *mark) {
     }
 }
 
+// Decoded data is optional. Keep its budget independent of verifier
+// scratch space and frame allocations so caching cannot reject an image.
+void *bb_cache_alloc(BBImage *b, size_t count, size_t size) {
+    if (!count || count > (MAX_FILE - b->cached_bytes) / size) return NULL;
+    void *data = malloc(count * size);
+    if (data) b->cached_bytes += count * size;
+    return data;
+}
+
 void bb_free(BBImage *b) {
     if (!b) return;
+    bb_native_shutdown(b);
+    for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
+    free(b->runtime_errors);
+    if (b->fn)
+        for (Id i = 0; i < b->functions; i++) free(b->fn[i].ins);
+    free(b->constant_values);
     release_until(b, NULL);
     free(b->bytes);
     free(b);
@@ -162,7 +185,10 @@ static void finish(BBImage *b, Reader r) {
 static void directory(BBImage *b, size_t length) {
     Reader r = {0, length};
     if (word(b, &r) != 0x4d564242) reject(b, "invalid BBVM magic");
-    if (word(b, &r) != 0x00010000) reject(b, "unsupported BBVM version");
+    Id version = word(b, &r);
+    if (version != 0x00010000 && version != 0x00020000) reject(b, "unsupported BBVM version");
+    b->minor = version >> 16;
+    Id required = 9;
     if (word(b, &r)) reject(b, "unsupported feature");
     Id n = word(b, &r);
     if (word(b, &r) != 32) reject(b, "invalid directory offset");
@@ -174,15 +200,18 @@ static void directory(BBImage *b, size_t length) {
     for (Id i = 0; i < n; i++) {
         Id id = word(b, &r);
         Id flags = word(b, &r);
-        if (id <= previous || (i < 7 && id != i + 1) || flags != (id <= 7))
+        bool extension = b->minor == 2 && id >= 9 && id <= 11;
+        if (id <= previous || (i < 7 && id != i + 1) || flags != (id <= 7 || extension))
             reject(b, "invalid or unsupported section");
         previous = id;
         if (wide(b, &r) != pos) reject(b, "noncontiguous section");
         uint64_t size = wide(b, &r);
         if (size > length - pos) reject(b, "invalid section length");
-        if (id <= 8) b->sections[id] = (Reader){pos, pos + size};
+        if (id <= 8 || extension) b->sections[id] = (Reader){pos, pos + size};
+        if (extension && id != required++) reject(b, "missing extension table");
         pos += size;
     }
+    if (b->minor == 2 && required != 12) reject(b, "missing extension table");
     if (pos != length) reject(b, "incorrect file extent");
 }
 
@@ -253,11 +282,14 @@ static bool literal(BBImage *b, Id id, const char *text) {
 }
 
 bool is_error(BBImage *b, Id t) {
-    return t == 18 || (t >= 256 && t - 256 < b->types && b->named[t - 256].kind == 2);
+    if (t < 256) return t == 18;
+    Id index = t - 256;
+    if (index < b->types) return b->named[index].kind == 2;
+    return index - b->types < b->runtime_error_count;
 }
 
 static void descriptor(BBImage *b, Id t) {
-    if (t > 19 && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
+    if (t > (b->minor == 2 ? 20u : 19u) && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
 }
 
 static Binding binding(BBImage *b, Reader *r, Id mask) {
@@ -279,6 +311,7 @@ static void declarations(BBImage *b) {
         t->name = name_id(b, word(b, &r));
         t->kind = read_le(b, &r, 1);
         t->owner = word(b, &r);
+        if (b->minor == 2 && literal(b, t->name, "callable")) reject(b, "reserved type name");
         static const char *reserved[] = {"bool","int8","int16","int32","int64",
             "Uint8","Uint16","Uint32","Uint64","float32","float64","Ufloat32",
             "Ufloat64","char","string","list","dict","dictionary","Error","class","none"};
@@ -351,7 +384,12 @@ static void functions(BBImage *b) {
         if (f->slots < f->arity + (flags & 1) || f->slots > MAX_SLOTS)
             reject(b, "invalid frame size");
         f->slot = allocate(b, f->slots, sizeof(Binding));
-        for (Id j = 0; j < f->slots; j++) f->slot[j] = binding(b, &r, 1);
+        for (Id j = 0; j < f->slots; j++) {
+            Binding a = binding(b, &r, b->minor == 2 && j < f->arity ? 3 : 1);
+            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20)))
+                reject(b, "invalid reference parameter");
+            f->slot[j] = a;
+        }
         if (flags & 1) {
             Id t = f->slot[f->arity].type;
             if (t < 256 || b->named[t - 256].owner != f->owner)
@@ -426,7 +464,12 @@ static bool parse_image(BBImage *b, size_t length) {
     declarations(b);
     functions(b);
     classes(b);
+    read_linkage(b);
     verify_code(b);
+    bb_cache_constants(b);
+    size_t offset = b->offset;
+    bb_cache_code(b);
+    b->offset = offset;
     return true;
 }
 

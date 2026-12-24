@@ -59,12 +59,20 @@ const Opcode bb_opcodes[256] = {
     [0xa0] = {"CAST", "DTS"},
     [0xa1] = {"FORMAT", "DS"},
     [0xa2] = {"CONCAT", "DSS"},
+    [0xb0] = {"LOAD_FUNCTION", "DKF"},
+    [0xb3] = {"PREP_ARG", "DS"},
+    [0xb2] = {"CALL_EXTERNAL", "QEA"},
+    [0xb1] = {"CALL_INDIRECT", "QSA"},
     [0xc0] = {"SERVICE", "VA"},
+    [0xc1] = {"READ_FILE", "DS"},
+    [0xc2] = {"WRITE_FILE", "DSS"},
+    [0xc3] = {"APPEND_FILE", "DSS"},
+    [0xc4] = {"OPEN_FILE", "DTSS"},
 };
 
 typedef struct {
     Id pc, op, dest, jump, base, count, reads[3], nread;
-    bool reached, queued;
+    bool reached, queued, join, scalar_move;
 } Instruction;
 
 static bool receiver(Function *f, Id slot) {
@@ -75,9 +83,11 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if (!format) reject(b, "unknown opcode");
+    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1 || op == 0xb2 || op == 0xb3 || op == 0xc4))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
+    Signature *native = NULL;
+    Id external = 0;
     Id global = ABSENT;
     for (; *format; format++) {
         char kind = *format;
@@ -85,6 +95,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         if (strchr("DQLS", kind)) {
             Id mode = modes & 3;
             modes >>= 2;
+            if (op == 0xb3 && kind == 'S' && mode > 1) reject(b, "expected argument binding");
             if (kind == 'D' || kind == 'Q') {
                 if (mode || (x >= f->slots && !(kind == 'Q' && x == ABSENT)) ||
                     receiver(f, x)) reject(b, "invalid destination");
@@ -112,8 +123,11 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "expected boolean");
                 if ((op == 0x91 || op == 0x92) && type && type != 15 && !is_error(b, type))
                     reject(b, "invalid error operand");
-                if ((op == 0x90 || op == 0xa2) && type && type != 15)
+                if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc4)) && type && type != 15)
                     reject(b, "expected string");
+                if (op == 0x11 && type && type != 19 && type != 20)
+                    in->scalar_move = true;
+                if (op == 0xb1 && type && type != 20) reject(b, "expected callable");
                 if (op == 0x61 && type && type != 19) reject(b, "expected class object");
                 if (op == 0x77 && type && type != 16 && type != 17)
                     reject(b, "expected collection");
@@ -130,10 +144,33 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
             in->count = read_le(b, r, 2);
             if (x > f->slots || in->count > f->slots - x || (!in->count && x) ||
                 (op == 0x71 && in->count % 2)) reject(b, "invalid argument window");
-            if (callee && in->count != callee->arity) reject(b, "wrong argument count");
+            if ((native && in->count != native->arity) || (callee && in->count != callee->arity)) reject(b, "wrong argument count");
+            break;
+        case 'K':
+            if (x > 1) reject(b, "unsupported callable kind");
+            external = x;
+            break;
+        case 'E':
+            if (x >= b->externals) reject(b, "invalid external ID");
+            native = b->external[x].signature;
+            if (native->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
             break;
         case 'F':
+            if (external) {
+                if (x >= b->externals) reject(b, "invalid external ID");
+                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+                    reject(b, "expected callable destination");
+                in->base = b->functions + x;
+                break;
+            }
             if (x >= b->functions || b->fn[x].owner != ABSENT) reject(b, "invalid callee");
+            if (op == 0xb0) {
+                if (x == b->entry) reject(b, "entry is not callable");
+                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+                    reject(b, "expected callable destination");
+                in->base = x; // LOAD_FUNCTION has no argument window.
+                break;
+            }
             callee = &b->fn[x];
             if (callee->result == NONE && in->dest != ABSENT) reject(b, "capture of none");
             break;
@@ -152,6 +189,13 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         }
         case 'M': name_id(b, x); break;
         case 'T':
+            if (op == 0xc4) {
+                if (x < 256 || !is_error(b, x)) reject(b, "expected IOError");
+                Constant name = b->pool[b->named[x-256].name];
+                if (name.length != 7 || memcmp(b->bytes + name.start, "IOError", 7))
+                    reject(b, "expected IOError");
+                break;
+            }
             if (op == 0x90 ? !is_error(b, x) : (!x || x > 15))
                 reject(b, "invalid type operand");
             break;
@@ -165,8 +209,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
-    if ((op == 0x66 || op == 0x67) && (f->slot[in->dest].type || f->slot[in->dest].flags))
-        reject(b, "expected unconstrained receiver temporary");
+    if ((op == 0x66 || op == 0x67 || op == 0xb3) && (f->slot[in->dest].type || f->slot[in->dest].flags))
+        reject(b, op == 0xb3 ? "expected unconstrained argument temporary" : "expected unconstrained receiver temporary");
     if (op == 0x82) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
     if ((op == 1 && f->result && f->result != NONE) ||
@@ -209,6 +253,36 @@ static void merge(BBImage *b, Flow *flow, Id i, const uint64_t *state, Id caught
     }
 }
 
+// Track provable local targets within a straight-line block. Invalidate
+// facts at joins and across possible alias writes or reentrant calls.
+// Epochs keep invalidation constant-time even with thousands of slots.
+static void check_targets(BBImage *b, Function *f, Flow *flow) {
+    typedef struct { Id epoch, target; } Fact;
+    Fact *known = allocate(b, f->slots, sizeof *known);
+    Id epoch = 1;
+    for (Id i = 0; i < flow->n; i++) {
+        Instruction *in = flow->ins + i;
+        if (in->join) epoch++;
+        Id op = in->op;
+        Fact src = in->nread ? known[in->reads[0]] : (Fact){0};
+        if (op == 0xb1 && src.epoch == epoch) {
+            b->offset = b->sections[6].pos + f->start + in->pc;
+            if (src.target == ABSENT) reject(b, "expected callable");
+            Signature *ext = src.target >= b->functions ?
+                b->external[src.target-b->functions].signature : NULL;
+            if ((ext ? ext->arity : b->fn[src.target].arity) != in->count) reject(b, "wrong argument count");
+            if ((ext ? ext->result : b->fn[src.target].result) == NONE && in->dest != ABSENT) reject(b, "capture of none");
+        }
+        if (op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 ||
+            op == 0x64 || op == 0x65 || op == 0x81 || op == 0x12 ||
+            op == 0x78 || op == 0x79 || op == 0x40) epoch++;
+        if (in->dest != ABSENT)
+            known[in->dest] = op == 0xb0 ? (Fact){epoch, in->base} :
+                              in->scalar_move ? (Fact){epoch, ABSENT} :
+                              op == 0x11 ? src : (Fact){0};
+    }
+}
+
 static void analyze(BBImage *b, Function *f, Flow *flow) {
     Id words = (f->slots + 63) / 64;
     flow->width = 2 * words;
@@ -230,7 +304,7 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
             if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
         }
         Id op = in->op;
-        if (op == 0x91 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
+        if (op == 0xc4 || op == 0x91 || op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
             charge(b, b->handlers);
             for (Id j = 0; j < b->handlers; j++) {
                 Handler *h = &b->handler[j];
@@ -246,10 +320,11 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
                 state[d/64] &= ~bit(d);
                 *fresh |= bit(d);
             } else {
-                if ((op == 0x66 || op == 0x67) && !(*fresh & bit(d)))
-                    reject(b, "receiver temporary already initialized");
+                if ((op == 0x66 || op == 0x67 || op == 0xb3) && !(*fresh & bit(d)))
+                    reject(b, op == 0xb3 ? "argument temporary already initialized" : "receiver temporary already initialized");
                 if (op == 0x80 && !(*fresh & bit(d)))
                     reject(b, "reference destination already initialized");
+                if ((f->slot[d].flags & 2)) reject(b, "write through reference parameter with @");
                 if (f->slot[d].flags && !(*fresh & bit(d)))
                     reject(b, "write to initialized immutable slot");
                 state[d/64] |= bit(d);
@@ -337,6 +412,7 @@ void verify_code(BBImage *b) {
             b->offset = start + in->pc;
             if (in->op >= 0x40 && in->op <= 0x42 && !boundary(b, starts, id, in->jump))
                 reject(b, "invalid jump target");
+            if (in->jump != ABSENT) flow.ins[flow.index[in->jump]].join = true;
         }
         charge(b, b->handlers);
         for (Id i = 0; i < b->handlers; i++) {
@@ -350,14 +426,83 @@ void verify_code(BBImage *b) {
                 (h.target >= h.start && h.target < h.end) ||
                 h.dest >= f->slots || f->slot[h.dest].type || f->slot[h.dest].flags ||
                 h.dest < f->arity) reject(b, "invalid handler range or destination");
+            flow.ins[flow.index[h.target]].join = true;
         }
         b->current = id;
         b->offset = start;
+        if (b->minor == 2) check_targets(b, f, &flow);
         analyze(b, f, &flow);
+        f->nins = flow.n;
         release_until(b, mark);
     }
     b->current = ABSENT;
     debug_info(b, starts);
     release_until(b, scratch);
     b->verified = true;
+}
+
+/* The same runtime representation is used when an image exceeds the
+   optional cache budget. The verifier has already checked every operand. */
+Id bb_decode_verified(BBImage *b, const Function *f, Id pc, DecodedIns *out) {
+    size_t start = b->sections[6].pos + f->start;
+    Reader r = {start + pc, start + f->length};
+    Id op = read_le(b, &r, 1);
+    Id modes = read_le(b, &r, 1);
+    *out = (DecodedIns){.pc=pc, .op=op};
+    const char *layout = bb_opcodes[op].layout;
+    for (Id i = 0; layout[i]; i++) {
+        char kind = layout[i];
+        Id offset = r.pos - start - pc;
+        Id x = out->fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
+        switch (kind) {
+        case 'A': out->count = read_le(b, &r, 2); break;
+        case 'J': out->jump = x; break;
+        case 'L':
+            out->has_link = 1;
+            out->link = x;
+            out->link_offset = offset;
+            out->lmode = modes & 3;
+            modes >>= 2;
+            break;
+        case 'S':
+            out->src[out->nsrc] = x;
+            out->src_offset[out->nsrc] = offset;
+            out->src_mode[out->nsrc++] = modes & 3;
+            modes >>= 2;
+            break;
+        case 'D': case 'Q': modes >>= 2; break;
+        }
+    }
+    return r.pos - start;
+}
+
+static Id instruction_index(const Function *f, Id pc) {
+    Id first = 0, end = f->nins;
+    while (first < end) {
+        Id mid = first + (end - first) / 2;
+        if (f->ins[mid].pc < pc) first = mid + 1;
+        else end = mid;
+    }
+    return first;
+}
+
+void bb_cache_code(BBImage *b) {
+    for (Id i = 0; i < b->functions; i++) {
+        Function *f = b->fn + i;
+        f->ins = bb_cache_alloc(b, f->nins, sizeof *f->ins);
+        if (!f->ins) continue;
+        Id pc = 0;
+        for (Id j = 0; j < f->nins; j++)
+            pc = bb_decode_verified(b, f, pc, f->ins + j);
+        for (Id j = 0; j < f->nins; j++) {
+            DecodedIns *in = f->ins + j;
+            if (in->op >= 0x40 && in->op <= 0x42)
+                in->jump = instruction_index(f, in->jump);
+        }
+    }
+    for (Id i = 0; i < b->handlers; i++) {
+        Handler *h = b->handler + i;
+        Function *f = b->fn + h->fn;
+        h->target_ip = f->ins ? instruction_index(f, h->target) : h->target;
+    }
 }

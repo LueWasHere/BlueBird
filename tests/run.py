@@ -192,7 +192,8 @@ def check_readme():
         for name in ("fib_naive", "fib_idiomatic"):
             fixture = Path("tests/readme") / (name + ".bb")
             source = fixture.read_bytes()
-            if b"```BlueBird\n" + source + b"```" not in readme:
+            example = source + f"\nprint({name}(10))\n".encode()
+            if b"```bluebird\n" + example + b"```" not in readme:
                 raise AssertionError(f"{fixture} differs from the README")
             for n, expected in cases.items():
                 label = f"{name}({n})"

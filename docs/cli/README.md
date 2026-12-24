@@ -1,0 +1,55 @@
+# Command reference
+
+[Documentation](../README.md) · [First program](../getting-started/README.md)
+
+Run these executables from the repository root using the prefix `./build/`.
+Use `bluebird --help`, `bbvm --help` or `bluebird sdk --help` to see usage.
+
+| Command | Effect |
+|---|---|
+| `bluebird [run] FILE.bb` | Compile, verify and execute in memory. |
+| `bluebird check FILE.bb` | Check source and dependencies without running the program or saving bytecode. |
+| `bluebird build FILE.bb [-o FILE.bbc]` | Save verified bytecode. The default output is a sibling file with the extension replaced. |
+| `bluebird [run] FILE.bbc` or `bbvm FILE.bbc` | Run a compiled image. Only the compiler accepts source. |
+| `bluebird verify FILE.bbc` | Check the image without executing it. |
+| `bluebird inspect FILE.bbc` | Examine sections, symbols and metadata. |
+| `bluebird disasm FILE.bbc [-o FILE.bba]` | Print a [listing](../bytecode/README.md#reading-a-bba-listing) or save it to a file. |
+
+## Build profiles
+
+Debug metadata is on by default. Add flags after the source path.
+
+- `--release` encodes small integers directly. It can accompany any debug profile.
+- `--strip` removes debug information and debug-only constants.
+- `--no-source-map` drops source locations but keeps local names.
+- `--embed-source` stores source files including comments. `--absolute-paths`
+  records full paths. Both can expose private information.
+
+Use at most one of `--strip` and `--no-source-map`. Neither combines with
+`--embed-source` or `--absolute-paths`.
+
+```sh
+./build/bluebird build bluebird/examples/00_minimal.bb -o demo.bbc --release
+./build/bluebird inspect demo.bbc
+./build/bluebird disasm demo.bbc -o demo.bba
+./build/bbvm --no-native demo.bbc
+```
+
+## Libraries and diagnostics
+
+The compiler looks for `bluebird/std` relative to its build directory.
+Set `BLUEBIRD_STDLIB` to a trusted alternative library directory if needed.
+Source imports resolve beside the importing file. Program file operations
+use the process working directory.
+
+Place execution flags before the input file. `--module-root DIR` selects a
+[native module root](../extensions/runtime.md). `--no-native` rejects native
+dependencies. File access still uses your OS permissions. A runtime trace
+shows function names and program counters, plus source locations when
+available. Rebuild without stripping to diagnose a failure.
+
+For extension authors, `bluebird sdk generate MODULE_DIR` writes registration
+code to stdout. Use one query at a time with `bluebird sdk` to get the target
+(`--target`), ABI version (`--abi`), header directory (`--include-dir`),
+compiler flags (`--cflags`) or linker flags (`--ldflags`).
+See the [SDK guide](../extensions/sdk.md) for a complete build.

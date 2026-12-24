@@ -10,23 +10,26 @@ make sanitize
 make clean
 ```
 
-The CLI reads one file. The lexer records physical lines and indentation.
+The CLI loads the entry file and its local and standard library dependencies. The lexer records physical lines and indentation.
 The parser builds a syntax tree and resolution maps names to bindings.
 
 ## Portable bytecode
 
-The compiler lowers the resolved tree to [BBVM 0.1](../bytecode/).
+The compiler lowers the resolved tree to [BBVM 0.1 or 0.2](../bytecode/).
 For `bluebird FILE.bb`, the loader takes ownership of the emitted bytes
 and verifies them in memory. No temporary file is needed. Source offsets
 and parameter locations stay available for diagnostics with excerpts
 and carets until execution ends.
 
 Direct execution, `bluebird FILE.bbc` and `bbvm FILE.bbc` share the
-verifier, slot engine and managed heap. Only `bluebird` links the compiler.
+verifier, slot engine, managed heap and [native loader](../extensions/runtime.md).
+Both tools parse manifest and interface metadata. Only `bluebird` resolves
+source programs and emits bytecode.
 Each frame has indexed slots for arguments, locals and temporaries.
 
 The slot engine handles scalar operations, calls, errors, references,
 strings, lists, dictionaries, class instances and checked scalar conversions.
+Both runners execute file instructions with the user's OS permissions.
 The runners do not sandbox programs or limit loop iterations.
 
 `bluebird build main.bb [-o main.bbc] [--strip]` reserves argument windows
@@ -118,6 +121,9 @@ runtime. Keep a reproducible bootstrap path as components move out of C.
 3. Move the VM and runtime to BlueBird once the native backend can build
    a standalone runtime. Test a clean bootstrap without an installed
    BlueBird toolchain before retiring the C implementation.
+
+See the [Phase 4.3 design](../extensions/) for the proposed mixed-module
+contract, callback lifecycle and bytecode changes.
 
 Keep C extensions independent of the compiler implementation. Define a
 versioned C ABI shared by the VM and native backend before shipping the

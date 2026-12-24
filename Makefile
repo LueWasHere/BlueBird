@@ -1,34 +1,87 @@
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
-CPPFLAGS += -Isrc
+CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
-engine := build/bytecode/image.o build/bytecode/verify.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
-runner := build/cli/bbvm.o build/cli/image.o $(engine)
-.PHONY: all test clean sanitize
+engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
+runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
+.PHONY: all test clean sanitize docs-test
 all: build/bluebird build/bbvm
 build/bbvm: $(runner)
-	$(CC) $(LDFLAGS) $^ -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/bluebird: $(objects)
-	$(CC) $(LDFLAGS) $^ -o $@
+	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+build/provider.o: tests/extensions/provider.c
+	@mkdir -p $(@D)
+	$(CC) -Iinclude -pthread $(CFLAGS) -MMD -MP -c $< -o $@
+build/extension-errors.bbc: tests/extensions/errors.bb build/bluebird
+	build/bluebird build $< -o $@
+build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | build/extension-errors.bbc
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
+-include build/provider.d
 build/%-test: tests/unit/%.c $(engine)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
 bytecode-fixtures: all
 	python3 tests/bytecode/conformance.py
 bytecode-conformance: bytecode-fixtures
 	python3 tests/bytecode/conformance.py --vm
 
-test: bytecode-conformance all build/value-test build/heap-test
+docs-test: all
+	python3 tests/docs.py
+
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
 	build/heap-test
+	build/file_limits-test
+	build/extensions-test
 	build/value-test
 	python3 tests/run.py --strict
 	python3 tests/phase2.py
+	python3 tests/modules.py
+	python3 tests/stdlib.py
+	python3 tests/bytecode/file_io.py
+	python3 tests/bytecode/callables.py
+	python3 tests/bytecode/linkage.py
+	python3 tests/bytecode/dynamic.py
+	python3 tests/bytecode/callbacks.py
+	python3 tests/bytecode/contracts.py
+	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
 clean:
 	rm -rf build
 -include $(objects:.o=.d) build/cli/bbvm.d
+
+build/missing.so: CPPFLAGS += -DNO_INIT
+build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h
+	@mkdir -p build
+	$(CC) $(filter -D%,$(CPPFLAGS)) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+
+build/callbacks.so: tests/extensions/callbacks.c include/bluebird.h
+	@mkdir -p build
+	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+
+PREFIX ?= /usr/local
+sdk_prefix = $(DESTDIR)$(PREFIX)
+sdk_share = $(sdk_prefix)/share/bluebird
+vector = bluebird/examples/vector
+.PHONY: install-sdk
+install-sdk: all
+	install -d "$(sdk_prefix)/bin" "$(sdk_prefix)/include" "$(sdk_share)/std" \
+	    "$(sdk_share)/docs" "$(sdk_share)/examples/vector/vector"
+	install -m 755 build/bluebird build/bbvm "$(sdk_prefix)/bin/"
+	install -m 644 include/bluebird.h include/bluebird_abi.h "$(sdk_prefix)/include/"
+	install -m 644 bluebird/std/*.bb "$(sdk_share)/std/"
+	install -m 644 LICENSE "$(sdk_share)/"
+	install -m 644 docs/extensions/sdk.md "$(sdk_share)/docs/"
+	install -m 644 $(vector)/Makefile $(vector)/main.bb "$(sdk_share)/examples/vector/"
+	install -m 644 $(vector)/vector/bluebird.toml $(vector)/vector/provider.c \
+	    $(vector)/vector/vector.bb $(vector)/vector/vector.bbi "$(sdk_share)/examples/vector/vector/"
+
+build/contracts.so: tests/extensions/contracts.c include/bluebird.h
+	@mkdir -p build
+	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@

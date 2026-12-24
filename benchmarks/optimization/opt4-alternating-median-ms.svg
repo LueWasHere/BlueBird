@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="640" viewBox="0 0 1600 640" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="1600" height="640" fill="white"/>
+<text x="800.00" y="36.00" font-size="20" fill="#111827" text-anchor="middle" font-weight="bold">Optimization 4: dead Frame.pc removal (alternating A/B)</text>
+<text x="800.00" y="60.00" font-size="13" fill="#6B7280" text-anchor="middle">median wall time, largest size per workload, 5 rounds, CPU affinity 4</text>
+<rect x="90.00" y="72.00" width="14.00" height="14.00" fill="#4C78A8"/>
+<text x="110.00" y="83.50" font-size="12" fill="#374151" text-anchor="start">Optimization 3 baseline (8265027)</text>
+<rect x="367.68" y="72.00" width="14.00" height="14.00" fill="#F58518"/>
+<text x="387.68" y="83.50" font-size="12" fill="#374151" text-anchor="start">Optimization 4: remove dead Frame.pc</text>
+<line x1="90.00" y1="550.00" x2="1570.00" y2="550.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="554.00" font-size="11" fill="#6B7280" text-anchor="end">0</text>
+<line x1="90.00" y1="474.33" x2="1570.00" y2="474.33" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="478.33" font-size="11" fill="#6B7280" text-anchor="end">50</text>
+<line x1="90.00" y1="398.67" x2="1570.00" y2="398.67" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="402.67" font-size="11" fill="#6B7280" text-anchor="end">100</text>
+<line x1="90.00" y1="323.00" x2="1570.00" y2="323.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="327.00" font-size="11" fill="#6B7280" text-anchor="end">150</text>
+<line x1="90.00" y1="247.33" x2="1570.00" y2="247.33" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="251.33" font-size="11" fill="#6B7280" text-anchor="end">200</text>
+<line x1="90.00" y1="171.67" x2="1570.00" y2="171.67" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="175.67" font-size="11" fill="#6B7280" text-anchor="end">250</text>
+<line x1="90.00" y1="96.00" x2="1570.00" y2="96.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="80.00" y="100.00" font-size="11" fill="#6B7280" text-anchor="end">300</text>
+<line x1="90.00" y1="550.00" x2="1570.00" y2="550.00" stroke="#9CA3AF" stroke-width="1.50"/>
+<line x1="90.00" y1="96.00" x2="90.00" y2="550.00" stroke="#9CA3AF" stroke-width="1.00"/>
+<text x="80.00" y="82.00" font-size="11" fill="#6B7280" text-anchor="end">ms</text>
+<rect x="101.84" y="243.34" width="33.55" height="306.66" fill="#4C78A8"/>
+<rect x="143.28" y="248.17" width="33.55" height="301.83" fill="#F58518"/>
+<text x="118.61" y="237.34" font-size="10" fill="#374151" text-anchor="middle">202.6</text>
+<text x="160.05" y="242.17" font-size="10" fill="#374151" text-anchor="middle">199.4</text>
+<text x="139.33" y="572.00" font-size="11" fill="#374151" text-anchor="middle">int_arith</text>
+<text x="139.33" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">500000</text>
+<rect x="200.51" y="396.75" width="33.55" height="153.25" fill="#4C78A8"/>
+<rect x="241.95" y="399.91" width="33.55" height="150.09" fill="#F58518"/>
+<text x="217.28" y="390.75" font-size="10" fill="#374151" text-anchor="middle">101.3</text>
+<text x="258.72" y="393.91" font-size="10" fill="#374151" text-anchor="middle">99.2</text>
+<text x="238.00" y="572.00" font-size="11" fill="#374151" text-anchor="middle">float_arith</text>
+<text x="238.00" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">200000</text>
+<rect x="299.17" y="193.71" width="33.55" height="356.29" fill="#4C78A8"/>
+<rect x="340.61" y="199.92" width="33.55" height="350.08" fill="#F58518"/>
+<text x="315.95" y="187.71" font-size="10" fill="#374151" text-anchor="middle">235.4</text>
+<text x="357.39" y="193.92" font-size="10" fill="#374151" text-anchor="middle">231.3</text>
+<text x="336.67" y="572.00" font-size="11" fill="#374151" text-anchor="middle">iter_fib</text>
+<text x="336.67" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">20000</text>
+<rect x="397.84" y="414.31" width="33.55" height="135.69" fill="#4C78A8"/>
+<rect x="439.28" y="414.81" width="33.55" height="135.19" fill="#F58518"/>
+<text x="414.61" y="408.31" font-size="10" fill="#374151" text-anchor="middle">89.7</text>
+<text x="456.05" y="408.81" font-size="10" fill="#374151" text-anchor="middle">89.3</text>
+<text x="435.33" y="572.00" font-size="11" fill="#374151" text-anchor="middle">rec_fib</text>
+<text x="435.33" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">26</text>
+<rect x="496.51" y="541.65" width="33.55" height="8.35" fill="#4C78A8"/>
+<rect x="537.95" y="541.68" width="33.55" height="8.32" fill="#F58518"/>
+<text x="513.28" y="535.65" font-size="10" fill="#374151" text-anchor="middle">5.5</text>
+<text x="554.72" y="535.68" font-size="10" fill="#374151" text-anchor="middle">5.5</text>
+<text x="534.00" y="572.00" font-size="11" fill="#374151" text-anchor="middle">sieve</text>
+<text x="534.00" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">5000</text>
+<rect x="595.17" y="352.02" width="33.55" height="197.98" fill="#4C78A8"/>
+<rect x="636.61" y="356.15" width="33.55" height="193.85" fill="#F58518"/>
+<text x="611.95" y="346.02" font-size="10" fill="#374151" text-anchor="middle">130.8</text>
+<text x="653.39" y="350.15" font-size="10" fill="#374151" text-anchor="middle">128.1</text>
+<text x="632.67" y="572.00" font-size="11" fill="#374151" text-anchor="middle">array_ops</text>
+<text x="632.67" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">800</text>
+<rect x="693.84" y="457.07" width="33.55" height="92.93" fill="#4C78A8"/>
+<rect x="735.28" y="458.16" width="33.55" height="91.84" fill="#F58518"/>
+<text x="710.61" y="451.07" font-size="10" fill="#374151" text-anchor="middle">61.4</text>
+<text x="752.05" y="452.16" font-size="10" fill="#374151" text-anchor="middle">60.7</text>
+<text x="731.33" y="572.00" font-size="11" fill="#374151" text-anchor="middle">matmul</text>
+<text x="731.33" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">48</text>
+<rect x="792.51" y="308.41" width="33.55" height="241.59" fill="#4C78A8"/>
+<rect x="833.95" y="312.26" width="33.55" height="237.74" fill="#F58518"/>
+<text x="809.28" y="302.41" font-size="10" fill="#374151" text-anchor="middle">159.6</text>
+<text x="850.72" y="306.26" font-size="10" fill="#374151" text-anchor="middle">157.1</text>
+<text x="830.00" y="572.00" font-size="11" fill="#374151" text-anchor="middle">call_overhead</text>
+<text x="830.00" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">500000</text>
+<rect x="891.17" y="505.95" width="33.55" height="44.05" fill="#4C78A8"/>
+<rect x="932.61" y="506.30" width="33.55" height="43.70" fill="#F58518"/>
+<text x="907.95" y="499.95" font-size="10" fill="#374151" text-anchor="middle">29.1</text>
+<text x="949.39" y="500.30" font-size="10" fill="#374151" text-anchor="middle">28.9</text>
+<text x="928.67" y="572.00" font-size="11" fill="#374151" text-anchor="middle">string_build</text>
+<text x="928.67" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">20000</text>
+<rect x="989.84" y="224.81" width="33.55" height="325.19" fill="#4C78A8"/>
+<rect x="1031.28" y="229.46" width="33.55" height="320.54" fill="#F58518"/>
+<text x="1006.61" y="218.81" font-size="10" fill="#374151" text-anchor="middle">214.9</text>
+<text x="1048.05" y="223.46" font-size="10" fill="#374151" text-anchor="middle">211.8</text>
+<text x="1027.33" y="572.00" font-size="11" fill="#374151" text-anchor="middle">object_alloc</text>
+<text x="1027.33" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">200000</text>
+<rect x="1088.51" y="278.07" width="33.55" height="271.93" fill="#4C78A8"/>
+<rect x="1129.95" y="282.14" width="33.55" height="267.86" fill="#F58518"/>
+<text x="1105.28" y="272.07" font-size="10" fill="#374151" text-anchor="middle">179.7</text>
+<text x="1146.72" y="276.14" font-size="10" fill="#374151" text-anchor="middle">177.0</text>
+<text x="1126.00" y="572.00" font-size="11" fill="#374151" text-anchor="middle">gc_pressure</text>
+<text x="1126.00" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">300000</text>
+<rect x="1187.17" y="431.95" width="33.55" height="118.05" fill="#4C78A8"/>
+<rect x="1228.61" y="434.22" width="33.55" height="115.78" fill="#F58518"/>
+<text x="1203.95" y="425.95" font-size="10" fill="#374151" text-anchor="middle">78.0</text>
+<text x="1245.39" y="428.22" font-size="10" fill="#374151" text-anchor="middle">76.5</text>
+<text x="1224.67" y="572.00" font-size="11" fill="#374151" text-anchor="middle">insertion_sort</text>
+<text x="1224.67" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">768</text>
+<rect x="1285.84" y="384.13" width="33.55" height="165.87" fill="#4C78A8"/>
+<rect x="1327.28" y="386.18" width="33.55" height="163.82" fill="#F58518"/>
+<text x="1302.61" y="378.13" font-size="10" fill="#374151" text-anchor="middle">109.6</text>
+<text x="1344.05" y="380.18" font-size="10" fill="#374151" text-anchor="middle">108.3</text>
+<text x="1323.33" y="572.00" font-size="11" fill="#374151" text-anchor="middle">collatz</text>
+<text x="1323.33" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">4000</text>
+<rect x="1384.51" y="391.42" width="33.55" height="158.58" fill="#4C78A8"/>
+<rect x="1425.95" y="393.01" width="33.55" height="156.99" fill="#F58518"/>
+<text x="1401.28" y="385.42" font-size="10" fill="#374151" text-anchor="middle">104.8</text>
+<text x="1442.72" y="387.01" font-size="10" fill="#374151" text-anchor="middle">103.7</text>
+<text x="1422.00" y="572.00" font-size="11" fill="#374151" text-anchor="middle">nested_loops</text>
+<text x="1422.00" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">600</text>
+<rect x="1483.17" y="307.13" width="33.55" height="242.87" fill="#4C78A8"/>
+<rect x="1524.61" y="311.19" width="33.55" height="238.81" fill="#F58518"/>
+<text x="1499.95" y="301.13" font-size="10" fill="#374151" text-anchor="middle">160.5</text>
+<text x="1541.39" y="305.19" font-size="10" fill="#374151" text-anchor="middle">157.8</text>
+<text x="1520.67" y="572.00" font-size="11" fill="#374151" text-anchor="middle">slot_pressure</text>
+<text x="1520.67" y="588.00" font-size="10" fill="#6B7280" text-anchor="middle">100000</text>
+</svg>
