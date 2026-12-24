@@ -89,19 +89,19 @@ static BBStatus borrow_socket(BBContext *ctx, Socket **out) {
     return BB_OK;
 }
 
-static int64_t now_ms(void) {
+static int64_t now_ns(void) {
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t) < 0) return -1;
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
 }
 
 static BBStatus deadline_for(BBContext *ctx, size_t index, int64_t *deadline) {
     int64_t timeout;
     if (number(ctx, index, &timeout)) return BB_PANIC;
     if (timeout < 0) return network_error(ctx, "timeout must be nonnegative");
-    int64_t start = now_ms();
+    int64_t start = now_ns();
     if (start < 0) return network_error(ctx, "cannot read monotonic clock");
-    *deadline = start + timeout;
+    *deadline = start + timeout * 1000000;
     return BB_OK;
 }
 
@@ -110,10 +110,15 @@ static BBStatus deadline_for(BBContext *ctx, size_t index, int64_t *deadline) {
 static int wait_ready(int fd, short events, int64_t deadline) {
     struct pollfd p = {.fd=fd, .events=events};
     for (;;) {
-        int64_t now = now_ms();
+        int64_t now = now_ns();
         if (now < 0) return -1;
         if (now >= deadline) return 0;
-        int result = poll(&p, 1, (int)(deadline - now));
+        int64_t remaining = deadline - now;
+        struct timespec timeout = {
+            .tv_sec=remaining / 1000000000,
+            .tv_nsec=remaining % 1000000000
+        };
+        int result = ppoll(&p, 1, &timeout, NULL);
         if (result >= 0 || errno != EINTR) return result;
     }
 }
@@ -183,6 +188,19 @@ static bool retryable(int error) {
     return error == EAGAIN || error == EWOULDBLOCK || error == EINTR;
 }
 
+/* Linux can return pending errors from the incoming connection via accept4.
+   Keep the listener alive and wait for another connection within the deadline. */
+static bool retry_accept(int error) {
+    switch (error) {
+    case ECONNABORTED: case ENETDOWN: case EPROTO: case ENOPROTOOPT:
+    case EHOSTDOWN: case ENONET: case EHOSTUNREACH: case EOPNOTSUPP:
+    case ENETUNREACH:
+        return true;
+    default:
+        return retryable(error);
+    }
+}
+
 static BBStatus bb_impl_accept(BBContext *ctx) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
@@ -195,7 +213,7 @@ static BBStatus bb_impl_accept(BBContext *ctx) {
     do {
         int fd = accept4(s->fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
         if (fd >= 0) return adopt(ctx, fd, false);
-        if (!retryable(errno) && errno != ECONNABORTED) break;
+        if (!retry_accept(errno)) break;
         ready = wait_ready(s->fd, POLLIN, deadline);
     } while (ready > 0);
     return network_error(ctx, ready == 0 ? "accept timed out" : "cannot accept");
