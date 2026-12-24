@@ -96,19 +96,19 @@ void read_linkage(BBImage *b) {
         if (sig >= n || sig > next) reject(b,"invalid external signature");
         if (sig == next) next++;
         e->signature = &s[sig];
-        if (e->module->abi_minor < 3) {
-            if (e->signature->result == 26) reject(b, "bytes result requires ABI 0.3");
+        Id abi_minor = e->module->abi_minor;
+        if (abi_minor < 3) {
+            Id result = e->signature->result;
+            if (result == 26) reject(b, "bytes result requires ABI 0.3");
+            if (result == 25 && abi_minor == 1)
+                reject(b, "resource result requires ABI 0.2");
             charge(b, e->signature->arity);
-            for (Id j = 0; j < e->signature->arity; j++)
-                if (e->signature->params[j].type == 26)
-                    reject(b, "bytes parameter requires ABI 0.3");
-        }
-        if (e->module->abi_minor == 1) {
-            if (e->signature->result == 25) reject(b, "resource result requires ABI 0.2");
-            charge(b, e->signature->arity);
-            for (Id j = 0; j < e->signature->arity; j++)
-                if (e->signature->params[j].type == 25)
+            for (Id j = 0; j < e->signature->arity; j++) {
+                Id parameter = e->signature->params[j].type;
+                if (parameter == 26) reject(b, "bytes parameter requires ABI 0.3");
+                if (parameter == 25 && abi_minor == 1)
                     reject(b, "resource parameter requires ABI 0.2");
+            }
         }
     }
     if (used != modules || next != n || r.pos != r.end) reject(b,"invalid external table");

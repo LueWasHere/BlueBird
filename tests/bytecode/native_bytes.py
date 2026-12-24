@@ -35,6 +35,14 @@ print(inspect_packet(packet, churn))
             for vm in (False, True):
                 self.assertEqual(self.command(*self.args, vm=vm), expected)
 
+    def test_invalid_native_buffers(self):
+        self.src.write_text("from packet import make_packet\nmake_packet()\n")
+        for mode, error in [("null-input", "missing packed bytes"),
+                            ("oversize", "object too large"),
+                            ("wrong-view", "type mismatch")]:
+            with self.subTest(mode=mode):
+                self.command(self.src, mode=mode, error=error)
+
     def test_wire(self):
         for minor in (1, 2, 3):
             for signature in (words(1, 0, 26, 0), words(1, 1, 3, 26, 0, 5, 0)):

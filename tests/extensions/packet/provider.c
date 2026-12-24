@@ -1,11 +1,22 @@
 #include "packet_exports.h"
 #include "bluebird_abi.h"
+#include <stdlib.h>
+#include <string.h>
 
 static const BBApiV3 *packed;
 
 static BBStatus bb_impl_make_packet(BBContext *ctx) {
     uint8_t data[] = {0, 255, 128, 65};
     BBHandle result;
+    const char *mode = getenv("BB_TEST_PROVIDER");
+    if (mode && !strcmp(mode, "null-input")) return packed->bytes(ctx, NULL, 1, &result);
+    if (mode && !strcmp(mode, "oversize")) return packed->bytes(ctx, data, SIZE_MAX, &result);
+    if (mode && !strcmp(mode, "wrong-view")) {
+        const uint8_t *view;
+        size_t size;
+        if (packed->base.base.string(ctx, "text", 4, &result)) return BB_PANIC;
+        return packed->bytes_view(ctx, result, &view, &size);
+    }
     if (packed->bytes(ctx, data, sizeof data, &result)) return BB_PANIC;
     data[1] = 0;
     return packed->base.base.result(ctx, result);
