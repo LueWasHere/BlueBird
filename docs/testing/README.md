@@ -130,9 +130,9 @@ BB_GCC_BUILD=/path/to/gcc/build BB_CLANG_BUILD=/path/to/clang/build make test-cr
 ```
 
 The final regression ports live in `tests/selftest/test_cli.bb`,
-`test_file_io.bb`, and `test_bootstrap.bb`. `test_generated_images.bb`
-checks fixture integrity, rejects malformed images before producing output,
-and verifies the disassembler and both execution runners.
+`test_file_io.bb`, and `test_bootstrap.bb`. `test_vector_integrity.bb`
+checks that malformed images are rejected before producing output.
+`test_generated_images.bb` verifies the disassembler and both execution runners.
 
 The seeded suite uses a separate deterministic sequence from Python. Use
 `BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence. For

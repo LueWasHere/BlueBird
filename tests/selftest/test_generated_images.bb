@@ -1,3 +1,4 @@
+from bbvm_vectors import read_le
 from bbvm_vectors import signed_immediate_image
 from testlib import read_binary_fixture
 from std.string import split
@@ -86,64 +87,6 @@ fn verify_packed_vectors(fixture)
                 assert_equal(len(result["stdout"]), 0, item[0])
                 assert_true(find(string(result["stderr"]), item[3]) >= 0, item[0])
 
-
-fn le(data, position, width)
-    value = 0
-    for i in 0..width { value = value * 256 + data[position + width - 1 - i] }
-    return value
-
-fn vector_integrity(fixture)
-    root = temp_path(fixture)
-    path = root + "/vector.bbc"
-    valid = valid_vectors()
-    invalid = invalid_vectors()
-    # Sorting decimal byte lists through the host keeps duplicate detection
-    # independent of the VM's dictionary behavior for binary keys.
-    fingerprints = open(root + "/vectors", "w")
-    golden = bytes([])
-    for item in valid
-        data = item[1]
-        if item[0] == "print" { golden = data }
-        assert_equal(le(data, 16, 4), 32, item[0])
-        assert_equal(le(data, 20, 4), 0, item[0])
-        assert_equal(le(data, 24, 8), len(data), item[0])
-        count = le(data, 12, 4)
-        offset = 32 + 24 * count
-        for i in 0..count
-            section = 32 + 24 * i
-            assert_equal(le(data, section + 8, 8), offset, item[0])
-            offset = offset + le(data, section + 16, 8)
-        assert_equal(offset, len(data), item[0])
-        fingerprints.write(string(list(data)) + "\n")
-        write_binary_fixture(path, data)
-        for exe in ["build/bluebird", "build/bbvm"] { expect_output([exe, path], "42\n") }
-    assert_equal(len(golden), 298, "frozen image length")
-    cut = 0
-    for item in invalid
-        data = item[1]
-        fingerprints.write(string(list(data)) + "\n")
-        if starts_with(item[0], "cut-")
-            assert_equal(len(data), cut, item[0])
-            for i in 0..cut { assert_equal(data[i], golden[i], item[0]) }
-            cut = cut + 1
-        write_binary_fixture(path, data)
-        for verb in ["disasm", "inspect"]
-            result = invoke(["build/bluebird", verb, path], 1)
-            assert_equal(len(result["stdout"]), 0, item[0])
-        for exe in ["build/bluebird", "build/bbvm"]
-            result = invoke([exe, path], 1)
-            assert_equal(len(result["stdout"]), 0, item[0])
-    fingerprints.close()
-    assert_equal(cut, len(golden), "all truncations")
-    duplicates = invoke(["sh", "-ec", "LC_ALL=C sort \"$1\" | uniq -d", "duplicates", root + "/vectors"], 0)
-    assert_equal(len(duplicates["stdout"]), 0, "duplicate fixture bytes")
-    destination = root + "/keep.bba"
-    write_text(destination, "original")
-    invoke(["build/bluebird", "disasm", path, "-o", destination], 1)
-    assert_equal(read_text(destination), "original", "invalid image overwrote output")
-    write_binary_fixture(path, golden)
-    invoke(["build/bluebird", "disasm", path, "-o", path], 1)
-    assert_binary_fixture(path, golden, 2048)
 
 fn parse_listing(path)
     names = {}
@@ -285,8 +228,8 @@ fn roundtrip(fixture)
             invoke(["rm", "--", source], 0)
             invoke(["build/bluebird", "verify", path], 0)
             debug = false
-            for i in 0..le(previous, 12, 4)
-                if le(previous, le(previous, 16, 4) + 24 * i, 4) == 8 { debug = true }
+            for i in 0..read_le(previous, 12, 4)
+                if read_le(previous, read_le(previous, 16, 4) + 24 * i, 4) == 8 { debug = true }
             assert_equal(debug, len(flags) == 0, item[0])
             for exe in ["build/bluebird", "build/bbvm"]
                 result = invoke([exe, path], status)
@@ -299,5 +242,4 @@ fn roundtrip(fixture)
 run_fixtures_or_fail([test_case("generated verifier vectors", verify_vectors),
     test_case("generated execution vectors", execute_vectors),
     test_case("packed names and dynamic operands", verify_packed_vectors),
-    test_case("fixture integrity and rejection before effects", vector_integrity),
     test_case("listing opcode and metadata coverage", listings), test_case("source and bytecode roundtrips", roundtrip)], "", setup, teardown)

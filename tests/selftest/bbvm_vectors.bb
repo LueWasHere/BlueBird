@@ -524,3 +524,8 @@ pub fn file_vectors()
 pub fn signed_immediate_image()
     code = bytes([17, 12]) + words([0, 4294967295]) + ret_op()
     return image(code, [], [], bytes([]), [])
+
+pub fn read_le(data, position, width)
+    value = 0
+    for i in 0..width { value = value * 256 + data[position + width - 1 - i] }
+    return value
