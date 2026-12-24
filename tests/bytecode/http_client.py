@@ -112,6 +112,36 @@ close_session(session)
         ]
         self.exercise("GET", "/", "[]", [], "200 true one\n200 false two\n", wire, program)
 
+    def test_stream_fixed_length(self):
+        program = '''from http_client import request_stream
+fn produce(offset, limit)
+    if offset == 0 { return bytes([0, 255]) }
+    return bytes([65])
+fn consume(chunk)
+    print(list(chunk))
+r = request_stream("POST", "127.0.0.1", PORT, "/stream", 3, produce, consume, 1000)
+print(r["status"], r["received"])
+'''
+        wire = (b"POST /stream HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\n"
+                b"Content-Length: 3\r\n\r\n\x00\xffA")
+        self.exercise("POST", "/stream", "[]",
+                      [b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n\xff"],
+                      "[255]\n200 1\n", wire, program)
+
+    def test_stream_truncated_response(self):
+        program = '''from http_client import request_stream
+fn produce(offset, limit) { return bytes([]) }
+fn consume(chunk) { print(list(chunk)) }
+try
+    request_stream("GET", "127.0.0.1", PORT, "/", 0, produce, consume, 1000)
+catch e: HTTPError
+    print(e.type)
+'''
+        wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        self.exercise("GET", "/", "[]",
+                      [b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nX"],
+                      "[88]\nHTTPError\n", wire, program)
+
     def test_timeout_cleanup(self):
         wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
         self.exercise("GET", "/", "[]", [], "NetworkError\n", wire)
