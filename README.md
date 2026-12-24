@@ -185,6 +185,9 @@ The experimental [C extension SDK](docs/extensions/sdk.md) supports Linux
 x86-64 and ARM64. A module can combine BlueBird and C functions. Each
 function has one implementation. The compiler reads its signature from a
 `.bbi` interface and generates the C registration table on request.
+[ABI 0.2 resources](docs/extensions/sdk.md#provider-owned-resources) let
+extensions return opaque values with shared lifetimes. Existing ABI 0.1
+providers can run alongside them.
 
 Try the [vector example](bluebird/examples/vector/) from the repository
 root after running `make`. BlueBird formats the result of a C dot product.

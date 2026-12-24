@@ -168,6 +168,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     case UNSIGNED: n = snprintf(text, sizeof text, "%" PRIu64, v.u); break;
     case BOOLEAN: n = snprintf(text, sizeof text, "%s", v.i ? "true" : "false"); break;
     case FLOATING: n = snprintf(text, sizeof text, "%.15g", v.real); break;
+    case RESOURCE:
+        emit(b, out, "<resource>", 10);
+        return;
     case FILE_HANDLE:
         emit(b, out, "<file>", 6);
         return;

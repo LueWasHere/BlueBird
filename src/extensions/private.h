@@ -11,6 +11,7 @@ typedef struct {
 
 struct BBModule {
     BBModule *next;
+    Id abi_minor;
     char *name;
     NativeFunction *functions;
     size_t count;
@@ -26,6 +27,7 @@ typedef struct Root {
     struct Root *next;
     uint64_t token;
     Scalar value;
+    bool pinned;
 } Root;
 
 typedef struct NativeRuntime {

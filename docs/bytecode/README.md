@@ -18,7 +18,9 @@ minor becomes 2 and required sections 9 (SIGNATURE), 10 (MODULE) and
 11 (EXTERNAL) describe [native linkage](../extensions/bytecode.md).
 Programs with only BlueBird functions use empty vectors. Reference parameters
 use slot flag 2 and require a writable cell of the declared type.
-Descriptor 20 is a callable binding or result. No new constant tags are valid.
+Descriptor 20 denotes a callable. Descriptor 25 denotes an opaque
+[provider resource](../extensions/bytecode.md#records). Native declarations
+using it require ABI 0.2. No new constant tags are valid.
 
 In 0.2 descriptor 26 denotes immutable bytes in BlueBird bindings and
 results, including reference parameters. Native signatures exclude it.

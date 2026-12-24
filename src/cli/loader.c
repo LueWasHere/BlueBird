@@ -136,6 +136,11 @@ static bool prepare(BBImage *b, Plan *p, External *first, const char *root,
     strcpy(name.text, m->name); // validated identifier length in read_linkage
     Manifest *manifest = &p->manifest;
     read_manifest(manifest, resolved, &name);
+    if (m->abi_minor != manifest->abi_minor) {
+        snprintf(error, capacity, "%s: expected ABI 0.%u, found 0.%u",
+                 m->name, m->abi_minor, manifest->abi_minor);
+        return false;
+    }
     if (strcmp(m->version, manifest->version)) {
         snprintf(error, capacity, "%s on %s: expected %s, found %s", m->name, TARGET,
                  m->version, manifest->version);
@@ -184,8 +189,8 @@ bool load_providers(BBImage *b, LaunchOptions options, SourceManifest source,
     for (Id i = 0; i < b->externals; i += b->external[i].module->count) {
         Provider *m = b->external[i].module;
         Plan *p = &plans[n++];
-        if (!open_provider(b, p->library.data, m->name, m->version, p->signatures.data,
-                           m->count, error, capacity)) return false;
+        if (!open_provider(b, p->library.data, m->name, m->version, m->abi_minor,
+                           p->signatures.data, m->count, error, capacity)) return false;
     }
     return true;
 }

@@ -7,6 +7,7 @@ typedef struct {
     char *name, *version, *interface, *source;
     char *linux_arm64, *linux_x86_64;
     int count;
+    unsigned abi_minor;
 } Manifest;
 
 void read_manifest(Manifest *, const char *path, Token *via);

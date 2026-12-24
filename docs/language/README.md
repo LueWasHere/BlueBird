@@ -189,6 +189,17 @@ write `from std.math import gcd` to make the dependency explicit.
   includes all functions and runs without the sources. Debug maps preserve
   file locations. `--embed-source` includes the text of every dependency.
 
+## Native resources
+
+A C extension can return an opaque `resource`. You can annotate a binding
+with `resource`, pass it to a function or store it in a collection. Copies
+share the same underlying object. Use the provider's close function when
+finished. Closing one copy closes all copies. The provider defines the
+available operations and errors for a closed resource. This type is separate
+from the built-in file handles returned by `open`.
+
+See [the SDK example](../extensions/sdk.md#provider-owned-resources).
+
 ## Operators and collections
 
 Equality (`==` and `!=`) compares scalar values of the same type. Ordering
