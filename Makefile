@@ -141,8 +141,8 @@ testenv: build/testenv.so
 SELFTEST_TIMEOUT_MS ?= 30000
 .PHONY: test-selfhosted
 test-selfhosted: all testlib testenv
-	install -d build/selftest
-	install -m 644 tests/selftest/*.bb build/selftest/
-	install -m 644 build/packages/testlib.bb build/selftest/
-	cp -R build/packages/testenv build/selftest/
-	build/bluebird test build/selftest --timeout-ms $(SELFTEST_TIMEOUT_MS)
+	@set -e; work=$$(mktemp -d build/selftest.XXXXXXXX); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \
+	cp -R build/packages/testenv "$$work/"; \
+	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS)
