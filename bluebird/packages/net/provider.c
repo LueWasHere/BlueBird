@@ -2,6 +2,8 @@
 #include "net_exports.h"
 #include <arpa/inet.h>
 #include <errno.h>
+#include <netdb.h>
+#include <stdio.h>
 #include <poll.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -10,7 +12,7 @@
 #include <unistd.h>
 
 enum { SOCKET_KIND = 1, MAX_RECEIVE = 1024 * 1024 };
-typedef struct { int fd; bool listener; } Socket;
+typedef struct { int fd; bool listener, write_closed; } Socket;
 typedef struct { struct sockaddr_storage storage; socklen_t size; } Address;
 
 static const BBApiV3 *packed;
@@ -70,7 +72,7 @@ static BBStatus adopt(BBContext *ctx, int fd, bool listener) {
         close(fd);
         return network_error(ctx, "cannot allocate socket");
     }
-    *s = (Socket){fd, listener};
+    *s = (Socket){.fd=fd, .listener=listener};
     BBHandle h;
     if (packed->base.resource_adopt(ctx, SOCKET_KIND, s, destroy_socket, &h)) {
         destroy_socket(s);
@@ -157,6 +159,28 @@ static BBStatus bb_impl_local_port(BBContext *ctx) {
     return return_number(ctx, ntohs(v6.sin6_port));
 }
 
+/* Return an owned descriptor, or -1 with the timeout flag set as needed. */
+static int dial(const struct sockaddr *address, socklen_t size,
+                int64_t deadline, bool *timed_out) {
+    *timed_out = false;
+    int fd = socket(address->sa_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    if (connect(fd, address, size) == 0) return fd;
+    if (errno == EINPROGRESS || errno == EINTR) {
+        struct pollfd p = {.fd=fd, .events=POLLOUT};
+        int ready = poll(&p, 1, 0);
+        if (ready == 0 || (ready < 0 && errno == EINTR))
+            ready = wait_ready(fd, POLLOUT, deadline);
+        int error;
+        socklen_t error_size = sizeof error;
+        if (ready > 0 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &error_size) == 0 && !error)
+            return fd;
+        *timed_out = ready == 0;
+    }
+    close(fd);
+    return -1;
+}
+
 static BBStatus bb_impl_connect(BBContext *ctx) {
     Address address = {0};
     BBStatus status = endpoint(ctx, false, &address);
@@ -164,24 +188,82 @@ static BBStatus bb_impl_connect(BBContext *ctx) {
     int64_t deadline;
     status = deadline_for(ctx, 2, &deadline);
     if (status != BB_OK) return status;
-    int fd = socket(address.storage.ss_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd < 0) return network_error(ctx, "cannot create stream");
-    if (connect(fd, (struct sockaddr *)&address.storage, address.size) == 0)
-        return adopt(ctx, fd, false);
-    int ready = -1;
-    if (errno == EINPROGRESS || errno == EINTR) {
-        /* Always check for immediate completion, including with timeout zero. */
-        struct pollfd p = {.fd=fd, .events=POLLOUT};
-        ready = poll(&p, 1, 0);
-        if (ready == 0 || (ready < 0 && errno == EINTR))
-            ready = wait_ready(fd, POLLOUT, deadline);
-        int error;
-        socklen_t size = sizeof error;
-        if (ready > 0 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) == 0 && !error)
-            return adopt(ctx, fd, false);
+    bool timed_out;
+    int fd = dial((struct sockaddr *)&address.storage, address.size, deadline, &timed_out);
+    if (fd >= 0) return adopt(ctx, fd, false);
+    return network_error(ctx, timed_out ? "connect timed out" : "cannot connect");
+}
+
+static BBStatus resolve_host(BBContext *ctx, const char *service, struct addrinfo **out) {
+    BBHandle h;
+    const char *text;
+    size_t size;
+    if (api->arg(ctx, 0, &h) || api->view(ctx, h, &text, &size)) return BB_PANIC;
+    char host[NI_MAXHOST];
+    if (!size || size >= sizeof host || memchr(text, 0, size))
+        return network_error(ctx, "invalid hostname");
+    memcpy(host, text, size);
+    host[size] = 0;
+    struct addrinfo hints = {.ai_family=AF_UNSPEC, .ai_socktype=SOCK_STREAM,
+                             .ai_protocol=IPPROTO_TCP, .ai_flags=AI_NUMERICSERV};
+    int error = getaddrinfo(host, service, &hints, out);
+    if (!error) return BB_OK;
+    char message[256];
+    snprintf(message, sizeof message, "resolve failed: %s", gai_strerror(error));
+    return network_error(ctx, message);
+}
+
+static BBStatus bb_impl_resolve(BBContext *ctx) {
+    struct addrinfo *addresses;
+    BBStatus status = resolve_host(ctx, NULL, &addresses);
+    if (status != BB_OK) return status;
+    BBHandle result;
+    status = api->list(ctx, &result);
+    for (const struct addrinfo *p = addresses; p && status == BB_OK; p = p->ai_next) {
+        char host[NI_MAXHOST];
+        if (getnameinfo(p->ai_addr, p->ai_addrlen, host, sizeof host,
+                        NULL, 0, NI_NUMERICHOST)) {
+            freeaddrinfo(addresses);
+            return network_error(ctx, "cannot format resolved address");
+        }
+        BBHandle item;
+        status = api->string(ctx, host, strlen(host), &item);
+        if (status == BB_OK)
+            status = api->append(ctx, result, item, &result);
     }
-    close(fd);
-    return network_error(ctx, ready == 0 ? "connect timed out" : "cannot connect");
+    freeaddrinfo(addresses);
+    return status == BB_OK ? api->result(ctx, result) : status;
+}
+
+static BBStatus bb_impl_connect_host(BBContext *ctx) {
+    int64_t port, timeout;
+    if (number(ctx, 1, &port) || number(ctx, 2, &timeout)) return BB_PANIC;
+    if (port < 1 || port > 65535) return network_error(ctx, "port out of range");
+    if (timeout < 0) return network_error(ctx, "timeout must be nonnegative");
+    char service[6];
+    snprintf(service, sizeof service, "%u", (unsigned)port);
+    struct addrinfo *addresses;
+    BBStatus status = resolve_host(ctx, service, &addresses);
+    if (status != BB_OK) return status;
+    int64_t start = now_ns();
+    if (start < 0) {
+        freeaddrinfo(addresses);
+        return network_error(ctx, "cannot read monotonic clock");
+    }
+    int64_t deadline = start + timeout * 1000000;
+    bool timed_out = false;
+    int fd = -1;
+    for (const struct addrinfo *p = addresses; p; p = p->ai_next) {
+        fd = dial(p->ai_addr, p->ai_addrlen, deadline, &timed_out);
+        if (fd >= 0) break;
+        if (timeout && (timed_out || now_ns() >= deadline)) {
+            timed_out = true;
+            break;
+        }
+    }
+    freeaddrinfo(addresses);
+    if (fd >= 0) return adopt(ctx, fd, false);
+    return network_error(ctx, timed_out ? "connect_host timed out" : "cannot connect to host");
 }
 
 static bool retryable(int error) {
@@ -219,7 +301,14 @@ static BBStatus bb_impl_accept(BBContext *ctx) {
     return network_error(ctx, ready == 0 ? "accept timed out" : "cannot accept");
 }
 
-static BBStatus bb_impl_send(BBContext *ctx) {
+static BBStatus progress_error(BBContext *ctx, const char *operation,
+                               const char *reason, size_t total) {
+    char message[128];
+    snprintf(message, sizeof message, "%s %s after %zu bytes", operation, reason, total);
+    return network_error(ctx, message);
+}
+
+static BBStatus send_bytes(BBContext *ctx, bool all) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
@@ -231,44 +320,91 @@ static BBStatus bb_impl_send(BBContext *ctx) {
     const uint8_t *data;
     size_t size;
     if (api->arg(ctx, 1, &h) || packed->bytes_view(ctx, h, &data, &size)) return BB_PANIC;
-    if (!size) return return_number(ctx, 0);
-    int ready = -1;
-    do {
-        ssize_t sent = send(s->fd, data, size, MSG_NOSIGNAL);
-        if (sent >= 0) return return_number(ctx, sent);
-        if (!retryable(errno)) break;
-        ready = wait_ready(s->fd, POLLOUT, deadline);
-    } while (ready > 0);
-    return network_error(ctx, ready == 0 ? "send timed out" : "cannot send");
+    size_t total = 0;
+    bool timed_out = false;
+    while (total < size) {
+        ssize_t sent = send(s->fd, data + total, size - total, MSG_NOSIGNAL);
+        if (sent > 0) {
+            total += (size_t)sent;
+            if (!all) return return_number(ctx, sent);
+            if (total < size && now_ns() >= deadline) {
+                timed_out = true;
+                break;
+            }
+            continue;
+        }
+        if (sent == 0 || !retryable(errno)) break;
+        int ready = wait_ready(s->fd, POLLOUT, deadline);
+        if (ready > 0) continue;
+        timed_out = ready == 0;
+        break;
+    }
+    if (total == size) return return_number(ctx, (int64_t)total);
+    if (all) return progress_error(ctx, "send_all", timed_out ? "timed out" : "failed", total);
+    return network_error(ctx, timed_out ? "send timed out" : "cannot send");
 }
 
-static BBStatus bb_impl_receive(BBContext *ctx) {
+static BBStatus bb_impl_send(BBContext *ctx) { return send_bytes(ctx, false); }
+static BBStatus bb_impl_send_all(BBContext *ctx) { return send_bytes(ctx, true); }
+
+static BBStatus receive_bytes(BBContext *ctx, bool exact) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
     if (s->listener) return network_error(ctx, "expected a stream");
     int64_t limit, deadline;
     if (number(ctx, 1, &limit)) return BB_PANIC;
-    if (limit < 1 || limit > MAX_RECEIVE)
+    if (limit < (exact ? 0 : 1) || limit > MAX_RECEIVE)
         return network_error(ctx, "receive limit out of range");
     status = deadline_for(ctx, 2, &deadline);
     if (status != BB_OK) return status;
-    uint8_t *buffer = malloc((size_t)limit);
-    if (!buffer) return network_error(ctx, "cannot allocate receive buffer");
-    int ready = -1;
-    do {
-        ssize_t size = recv(s->fd, buffer, (size_t)limit, 0);
-        if (size >= 0) {
-            BBHandle h;
-            status = packed->bytes(ctx, buffer, (size_t)size, &h);
-            free(buffer);
-            return status == BB_OK ? api->result(ctx, h) : status;
+    uint8_t *buffer = limit ? malloc((size_t)limit) : NULL;
+    if (limit && !buffer) return network_error(ctx, "cannot allocate receive buffer");
+    size_t total = 0;
+    const char *reason = NULL;
+    while (total < (size_t)limit) {
+        ssize_t size = recv(s->fd, buffer + total, (size_t)limit - total, 0);
+        if (size > 0) {
+            total += (size_t)size;
+            if (!exact) break;
+            if (total < (size_t)limit && now_ns() >= deadline) {
+                reason = "timed out";
+                break;
+            }
+            continue;
         }
-        if (!retryable(errno)) break;
-        ready = wait_ready(s->fd, POLLIN, deadline);
-    } while (ready > 0);
+        if (!size) {
+            if (exact) reason = "reached EOF";
+            break;
+        }
+        int ready = retryable(errno) ? wait_ready(s->fd, POLLIN, deadline) : -1;
+        if (ready > 0) continue;
+        reason = ready == 0 ? "timed out" : "failed";
+        break;
+    }
+    if (reason) {
+        free(buffer);
+        if (exact) return progress_error(ctx, "receive_exact", reason, total);
+        return network_error(ctx, !strcmp(reason, "timed out") ? "receive timed out" : "cannot receive");
+    }
+    BBHandle h;
+    status = packed->bytes(ctx, buffer, total, &h);
     free(buffer);
-    return network_error(ctx, ready == 0 ? "receive timed out" : "cannot receive");
+    return status == BB_OK ? api->result(ctx, h) : status;
+}
+
+static BBStatus bb_impl_receive(BBContext *ctx) { return receive_bytes(ctx, false); }
+static BBStatus bb_impl_receive_exact(BBContext *ctx) { return receive_bytes(ctx, true); }
+
+static BBStatus bb_impl_shutdown_write(BBContext *ctx) {
+    Socket *s;
+    BBStatus status = borrow_socket(ctx, &s);
+    if (status != BB_OK) return status;
+    if (s->listener) return network_error(ctx, "expected a stream");
+    if (!s->write_closed && shutdown(s->fd, SHUT_WR) < 0)
+        return network_error(ctx, "cannot shut down write side");
+    s->write_closed = true;
+    return api->finish(ctx);
 }
 
 static BBStatus bb_impl_close(BBContext *ctx) {

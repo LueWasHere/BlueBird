@@ -15,6 +15,11 @@ existing `--no-native` policy.
 | `accept(listener, timeout_ms)` | Return a stream that stays usable after the listener closes. |
 | `send(stream, data, timeout_ms)` | Send packed `bytes` and return the count written. Callers must handle short writes. An empty payload returns zero. |
 | `receive(stream, limit, timeout_ms)` | Read up to `limit` bytes, with a limit from 1 through 1 MiB. Empty bytes indicate orderly peer shutdown. |
+| `resolve(host)` | Return numeric addresses in the system resolver's order. |
+| `connect_host(host, port, timeout_ms)` | Resolve a name and try the returned addresses in order. Socket attempts share one timeout. |
+| `send_all(stream, data, timeout_ms)` | Send the whole packed buffer and return its length. The timeout applies across all partial writes. |
+| `receive_exact(stream, size, timeout_ms)` | Return exactly `size` bytes, from zero through 1 MiB. EOF before that size raises `NetworkError`. |
+| `shutdown_write(stream)` | End the write side once while keeping reads available. All aliases share this state. |
 | `close(socket)` | Close the socket for all its aliases. Repeated calls succeed. |
 
 TCP is a byte stream. A send can take multiple receives, and a receive can
@@ -23,9 +28,15 @@ Timed calls use a monotonic deadline. A timeout of zero tries immediately.
 Timeouts, closed sockets, and OS errors raise `NetworkError`. Releasing an
 unreachable socket also closes its descriptor.
 
+Resolution uses the operating system's synchronous resolver, including its
+hosts file and DNS configuration. The socket timeout in `connect_host`
+starts after resolution. A failing `send_all` or `receive_exact` reports the
+number of bytes transferred in its error message. A partial transfer has
+already changed the stream. In particular, a failed exact read consumes any
+bytes already read, and callers should avoid replaying a partial send.
+
 Use `127.0.0.1` or `::1` for a loopback listener. Use normal OS permissions
 and network policy when choosing an address to bind or connect to.
 
 The [integration tests](../../tests/bytecode/network.py) include a loopback
-example with an ephemeral port and binary data. Hostname resolution,
-HTTP, TLS, and asynchronous I/O are later milestones.
+example with an ephemeral port and binary data. HTTP, TLS, and asynchronous I/O are later milestones.

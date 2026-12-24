@@ -96,6 +96,20 @@ close(server)
 close(listener)
 ''', "3\n[0, 255, 65]\n0 0\n2\nreceive_exact reached EOF after 2 bytes\nsend_all failed after 0 bytes\n")
 
+    def test_exact_receive_timeout_progress(self):
+        self.check('''listener = listen("127.0.0.1", 0, 4)
+client = connect("127.0.0.1", local_port(listener), 1000)
+server = accept(listener, 1000)
+send_all(client, bytes([7]), 1000)
+try { receive_exact(server, 2, 25) }
+catch e: NetworkError { print(e.message) }
+send_all(client, bytes([8]), 1000)
+print(list(receive_exact(server, 1, 1000)))
+close(client)
+close(server)
+close(listener)
+''', "receive_exact timed out after 1 bytes\n[8]\n")
+
     def test_ipv6(self):
         try:
             with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
