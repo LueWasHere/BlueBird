@@ -1,6 +1,7 @@
 """Exercise the optional TCP provider on local ephemeral ports."""
 from pathlib import Path
 import os
+import resource
 import shutil
 import socket
 import subprocess
@@ -12,8 +13,12 @@ IMPORTS = "".join(f"from net import {name}\n" for name in
                   ("listen", "local_port", "connect", "accept", "send", "receive", "close"))
 
 
+def limit_descriptors():
+    resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
+
+
 class Network(unittest.TestCase):
-    def check(self, program, expected):
+    def check(self, program, expected, descriptor_limit=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             package = root / "net"
@@ -26,6 +31,7 @@ class Network(unittest.TestCase):
             def run(exe, *args, status=0):
                 result = subprocess.run([BUILD / exe, *args], cwd=root, timeout=10,
                                         capture_output=True, text=True,
+                                        preexec_fn=limit_descriptors if descriptor_limit else None,
                                         env={**os.environ, "BBVM_GC_STRESS": "1"})
                 self.assertEqual(result.returncode, status, result.stderr)
                 if not status:
@@ -50,7 +56,9 @@ print(send(client, bytes([0, 255, 128, 65]), 1000))
 close(client)
 data = bytes([])
 while len(data) < 4
-    data = data + receive(server, 1, 1000)
+    chunk = receive(server, 1, 1000)
+    if len(chunk) == 0 { break }
+    data = data + chunk
 print(list(data), len(receive(server, 1, 1000)))
 copy = server
 close(copy)
@@ -73,6 +81,23 @@ close(client)
 close(server)
 close(listener)
 ''', "1 [255]\n")
+
+    def test_failed_connect_and_bind_cleanup(self):
+        # A bound, non-listening socket reserves the port while Linux refuses
+        # connection attempts. Keep it open across all three runner invocations.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            port = reserved.getsockname()[1]
+            self.check(f'''n = 0
+for i in 0..64
+    try {{ connect("127.0.0.1", {port}, 1000) }}
+    catch e: NetworkError {{ if e.message == "cannot connect" {{ n = n + 1 }} }}
+    try {{ listen("127.0.0.1", {port}, 4) }}
+    catch e: NetworkError {{ if e.message == "cannot bind or listen" {{ n = n + 1 }} }}
+listener = listen("127.0.0.1", 0, 4)
+print(n, local_port(listener) > 0)
+close(listener)
+''', "128 true\n", descriptor_limit=True)
 
     def test_timeouts_and_invalid_inputs(self):
         self.check('''listener = listen("127.0.0.1", 0, 4)
