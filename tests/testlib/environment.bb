@@ -16,6 +16,12 @@ timed = run_process(["python3", "-c", "import time; time.sleep(10)"], path, 50, 
 print(timed["timed_out"])
 try { run_process(["python3", "-c", "print('oversized')"], path, 1000, 2) }
 catch e: TestEnvError { print(e.type) }
+run_process(["python3", "-c", "import os,sys; p=sys.argv[1]; os.rename(p,p+'.moved'); os.mkdir(p)", path], "", 1000, 1024)
+try { temp_path(fixture) }
+catch e: TestEnvError { print("ownership checked") }
+run_process(["python3", "-c", "import os,sys; p=sys.argv[1]; os.rmdir(p); os.rename(p+'.moved',p)", path], "", 1000, 1024)
+try { run_process(["/nonexistent/bluebird-test-command"], path, 1000, 1024) }
+catch e: TestEnvError { print("spawn checked") }
 close_temp(fixture)
 close_temp(fixture)
 try { temp_path(fixture) }

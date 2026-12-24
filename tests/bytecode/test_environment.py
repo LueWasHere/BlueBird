@@ -36,7 +36,8 @@ class Environment(unittest.TestCase):
                 with self.subTest(exe=exe, path=path):
                     lines = run(exe, path) if path == "main.bb" else run(exe, "--module-root", root, path)
                     self.assertEqual(lines[1:-1], [
-                        "7 false [0, 255] a b;*", "0", "90000 90000", "true", "TestEnvError", "TestEnvError",
+                        "7 false [0, 255] a b;*", "0", "90000 90000", "true", "TestEnvError",
+                        "ownership checked", "spawn checked", "TestEnvError",
                     ])
                     for temporary in (lines[0], lines[-1]):
                         self.assertTrue(Path(temporary).is_absolute())
