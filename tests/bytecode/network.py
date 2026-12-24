@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -58,8 +59,25 @@ try { receive(server, 1, 0) }
 catch e: NetworkError { print(e.type) }
 ''', "4\n[0, 255, 128, 65] 0\nNetworkError\n")
 
+    def test_ipv6(self):
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
+                probe.bind(("::1", 0))
+        except OSError as error:
+            self.skipTest(f"IPv6 loopback unavailable: {error}")
+        self.check('''listener = listen("::1", 0, 4)
+client = connect("::1", local_port(listener), 1000)
+server = accept(listener, 1000)
+print(send(server, bytes([255]), 1000), list(receive(client, 1, 1000)))
+close(client)
+close(server)
+close(listener)
+''', "1 [255]\n")
+
     def test_timeouts_and_invalid_inputs(self):
         self.check('''listener = listen("127.0.0.1", 0, 4)
+try { listen("127.0.0.1", local_port(listener), 4) }
+catch e: NetworkError { print(e.type) }
 try { accept(listener, 10) }
 catch e: NetworkError { print(e.message) }
 client = connect("127.0.0.1", local_port(listener), 1000)
@@ -78,7 +96,7 @@ print(send(client, bytes([]), 0))
 close(client)
 close(server)
 close(listener)
-''', "accept timed out\nreceive timed out\nNetworkError\nNetworkError\nNetworkError\nNetworkError\n0\n")
+''', "NetworkError\naccept timed out\nreceive timed out\nNetworkError\nNetworkError\nNetworkError\nNetworkError\n0\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+format = 1
+[module]
+name = "net"
+version = "0.1.0"
+interface = "net.bbi"
+[native]
+abi = "0.3"
+functions = ["listen", "local_port", "connect", "accept", "send", "receive", "close"]
+[native.targets]
+linux-x86_64 = "net.so"
+linux-arm64 = "net.so"

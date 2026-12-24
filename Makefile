@@ -105,3 +105,9 @@ build/net_exports.h: build/bluebird bluebird/packages/net/net.bbi bluebird/packa
 	build/bluebird sdk generate bluebird/packages/net > $@.tmp && mv $@.tmp $@
 build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
 	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+
+.PHONY: net
+net: build/net.so
+	install -d build/packages/net
+	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
+	install -m 755 build/net.so build/packages/net/

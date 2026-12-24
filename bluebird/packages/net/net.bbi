@@ -1,0 +1,7 @@
+pub fn listen(address: string, port: int32, backlog: int32) -> resource | !NetworkError
+pub fn local_port(socket: resource) -> int32 | !NetworkError
+pub fn connect(address: string, port: int32, timeout_ms: int32) -> resource | !NetworkError
+pub fn accept(listener: resource, timeout_ms: int32) -> resource | !NetworkError
+pub fn send(stream: resource, data: bytes, timeout_ms: int32) -> int32 | !NetworkError
+pub fn receive(stream: resource, limit: int32, timeout_ms: int32) -> bytes | !NetworkError
+pub fn close(socket: resource) -> none
