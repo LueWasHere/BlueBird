@@ -72,6 +72,17 @@ for i in 0..61
                 output = "61\n" if action.startswith("print") else ""
                 self.check(setup + action, output, expected, limited=True, stress=False)
 
+    def test_packed_bytes(self):
+        self.check('''f = open("data", "w+b")
+f.write(bytes([0, 255, 65]))
+f.seek(0)
+block: bytes = f.read_bytes(2)
+print(len(block), block[0], block[1])
+print(f.read_bytes(1) == bytes("A"), len(f.read_bytes(1)))
+f.seek(0)
+print(f.read(3)[1])
+f.close()''', "2 0 255\ntrue 0\n255\n", bytes([0, 255, 65]))
+
     def test_live_handles_survive_retry(self):
         self.check('''files = []
 for i in 0..61
