@@ -94,6 +94,27 @@ class Server(unittest.TestCase):
                       b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 1\r\n\r\n\xff",
                       keep_write_open=True, program=program)
 
+    def test_stream_request_and_response(self):
+        program = PROGRAM.replace("from http_server import serve_once",
+                                  "from http_server import serve_stream")
+        first = program.index("fn handler")
+        last = program.index("listener =")
+        program = program[:first] + '''fn consume(head, chunk)
+    for octet in chunk { print(octet) }
+fn handler(head)
+    print(head["target"])
+    return {"status": 200, "length": 2}
+fn produce(head, offset, limit)
+    if offset == 0 { return bytes([255]) }
+    return bytes([65])
+
+''' + program[last:]
+        program = program.replace("serve_once(listener, handler, 2000)",
+                                  "serve_stream(listener, consume, handler, produce, 2000)")
+        self.exchange([b"POST /stream HTTP/1.1\r\nHost: local\r\nContent-Length: 2\r\n\r\n\0", b"B"],
+                      b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 2\r\n\r\n\xffA",
+                      "0\n66\n/stream\n", program=program)
+
     def test_head(self):
         self.exchange([b"HEAD / HTTP/1.1\r\nHost: local\r\n\r\n"],
                       b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 1\r\n\r\n")
