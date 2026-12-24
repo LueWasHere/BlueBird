@@ -546,7 +546,7 @@ so we can discuss the design. Include tests for the behavior you change.
 
 ## License
 
-[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
+[MIT](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 <p align="center"><em>“Let your programs fly free as a bluebird”</em></p>
 
