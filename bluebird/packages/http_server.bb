@@ -1,4 +1,5 @@
 from http import parse_request
+from http import parse_request_head
 from net import accept
 from net import receive
 from net import send_all
@@ -7,9 +8,18 @@ from net import close
 fn read_request(stream, timeout_ms)
     data = bytes([])
     eof = false
+    head_checked = false
     while true
-        parsed = parse_request(data, eof)
-        if parsed["complete"] { return parsed }
+        if not head_checked
+            head = parse_request_head(data, eof)
+            if head["complete"]
+                for field in head["headers"]
+                    if field[0] == "expect" { return [417, {}] }
+                if head["method"] == "CONNECT" { return [501, {}] }
+                head_checked = true
+        if head_checked
+            parsed = parse_request(data, eof)
+            if parsed["complete"] { return [0, parsed] }
         chunk = receive(stream, 16384, timeout_ms)
         eof = len(chunk) == 0
         if len(data) + len(chunk) > 2097152
@@ -33,18 +43,18 @@ fn send_response(stream, method, response, timeout_ms)
     send_all(stream, wire, timeout_ms)
 
 fn respond(stream, handler, timeout_ms)
-    request = {}
+    result = []
     try
-        request = read_request(stream, timeout_ms)
+        result = read_request(stream, timeout_ms)
     catch e: HTTPError
         send_response(stream, "", {"status": 400, "body": bytes([])}, timeout_ms)
         return
-    method = request["method"]
-    if method == "CONNECT"
-        send_response(stream, method, {"status": 501, "body": bytes([])}, timeout_ms)
+    if result[0] != 0
+        send_response(stream, "", {"status": result[0], "body": bytes([])}, timeout_ms)
         return
+    request = result[1]
     response = handler(request)
-    send_response(stream, method, response, timeout_ms)
+    send_response(stream, request["method"], response, timeout_ms)
 
 pub fn serve_once(listener: resource, handler: callable, timeout_ms: int32) -> none
     stream = accept(listener, timeout_ms)

@@ -49,6 +49,9 @@ Copy `bluebird/packages/http.bb` next to your source and import
 BlueBird and can run with `--no-native`.
 
 - `parse_request(data: bytes, eof: bool)` parses a request.
+- `parse_request_head(data: bytes, eof: bool)` validates the request line and
+  headers, including framing, and reports their boundary without waiting for
+  the body.
 - `parse_response(data: bytes, request_method: string, eof: bool)` parses
   a response. Pass the original request method so HEAD and successful
   CONNECT responses leave subsequent bytes untouched.
@@ -136,11 +139,11 @@ packed bytes body. HEAD responses send the representation length and omit
 the body. Use an empty body for 204, 205, and 304.
 
 Malformed requests receive an empty 400 response. CONNECT receives an empty
-501 response. Network errors and catchable handler errors propagate to the
+501 response. Requests with `Expect` receive an empty 417 response once the
+headers are complete so clients waiting for `100 Continue` can stop. Network errors and catchable handler errors propagate to the
 caller after the accepted socket closes. The timeout applies separately
 to accept, each receive, and the final send. The wire buffer cap is 2 MiB,
 and request and response bodies are capped at 1 MiB.
 
 This adapter serves one request per connection. Persistent connections,
-custom response headers, streaming, upgrades, and `Expect: 100-continue`
-handling are outside its initial scope.
+custom response headers, streaming, upgrades, and sending `100 Continue` are outside its initial scope.
