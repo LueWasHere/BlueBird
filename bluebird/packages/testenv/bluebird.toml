@@ -5,7 +5,7 @@ version = "0.1.0"
 interface = "testenv.bbi"
 [native]
 abi = "0.3"
-functions = ["temp_dir", "temp_path", "close_temp", "run_process"]
+functions = ["temp_dir", "temp_path", "close_temp", "run_process", "list_files"]
 [native.targets]
 linux-x86_64 = "testenv.so"
 linux-arm64 = "testenv.so"

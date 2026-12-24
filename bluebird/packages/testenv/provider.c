@@ -310,6 +310,48 @@ static BBStatus bb_impl_run_process(BBContext *ctx) {
     return status;
 }
 
+static int compare_names(const struct dirent **a, const struct dirent **b) {
+    return strcmp((*a)->d_name, (*b)->d_name);
+}
+
+static BBStatus bb_impl_list_files(BBContext *ctx) {
+    BBHandle path_arg, suffix_arg;
+    if (api->arg(ctx, 0, &path_arg) || api->arg(ctx, 1, &suffix_arg)) return BB_PANIC;
+    char *path = NULL, *suffix = NULL;
+    BBStatus status = copy_text(ctx, path_arg, &path);
+    if (status == BB_OK) status = copy_text(ctx, suffix_arg, &suffix);
+    int fd = -1, count = 0;
+    struct dirent **entries = NULL;
+    if (status == BB_OK) {
+        fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd >= 0) count = scandirat(fd, ".", &entries, NULL, compare_names);
+        if (fd < 0 || count < 0) status = fail(ctx, "cannot list fixture directory");
+    }
+    BBHandle result;
+    if (status == BB_OK) status = api->list(ctx, &result);
+    size_t n = suffix ? strlen(suffix) : 0;
+    for (int i = 0; i < count && status == BB_OK; i++) {
+        const char *name = entries[i]->d_name;
+        size_t len = strlen(name);
+        if (len < n || strcmp(name + len - n, suffix)) continue;
+        struct stat info;
+        if (fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) < 0) {
+            if (errno != ENOENT) status = fail(ctx, "cannot inspect fixture entry");
+            continue;
+        }
+        if (!S_ISREG(info.st_mode)) continue;
+        BBHandle item;
+        status = api->string(ctx, name, len, &item);
+        if (status == BB_OK) status = api->append(ctx, result, item, &result);
+    }
+    for (int i = 0; i < count; i++) free(entries[i]);
+    free(entries);
+    close_fd(&fd);
+    free(path);
+    free(suffix);
+    return status == BB_OK ? api->result(ctx, result) : status;
+}
+
 BBStatus bb_module_init_v3(const BBApiV3 *table, BBModule *module) {
     if (!bb_compatible_v3(table)) return BB_PANIC;
     packed = table;

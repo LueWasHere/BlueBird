@@ -2,3 +2,4 @@ pub fn temp_dir() -> resource | !TestEnvError
 pub fn temp_path(directory: resource) -> string | !TestEnvError
 pub fn close_temp(directory: resource) -> none | !TestEnvError
 pub fn run_process(args: list, cwd: string, timeout_ms: int32, output_limit: int32) -> dict | !TestEnvError
+pub fn list_files(directory: string, suffix: string) -> list | !TestEnvError
