@@ -1,6 +1,6 @@
 # BBVM 0.1 conformance
 
-Run `make bytecode-fixtures` or `make test` from the repository root.
+Run `make bytecode-conformance` or `make test` from the repository root.
 These check fixture integrity, current C source behavior and acceptance
 or rejection of every image by `build/bluebird verify`. To try one failure,
 run `build/bluebird verify tests/bytecode/join.bbc` and look for the
@@ -13,7 +13,7 @@ exit with no stdout. A timeout, signal or sanitizer failure fails the test.
 Additional images cover checked arithmetic, recursive calls, globals,
 typed slots, checked conversions and error propagation.
 
-[`heap.py`](heap.py) builds source-free tests for reference lifetimes,
+[The fixture generator](../selftest/bbvm_vectors.bb) builds source-free tests for reference lifetimes,
 immutable bindings, strings, collection copies and instance dispatch.
 Setting `BBVM_GC_STRESS=1` forces collection before every instruction.
 A separate test uses normal collection thresholds and allocates 160 MiB
@@ -21,7 +21,7 @@ of short-lived strings while retaining an escaped cell.
 
 `make bytecode-conformance` adds compiler round trips and runs as part of
 `make test`. Focused fixtures check reproducibility, output, status and
-panic details in both debug and stripped modes. The corpus includes all `.bb` files under
+panic details in both debug and stripped modes. The separate portability matrix includes `.bb` files under
 `tests/` and `bluebird/examples/`, including negative cases. Compilation
 errors must agree with direct execution. For every successful build, both
 runners execute default and release images, each with and without
@@ -42,15 +42,15 @@ source tree and record the corpus.
 
 ```sh
 make
-python3 tests/bytecode/conformance.py --vm --record ../bbvm-reference
+BB_SNAPSHOT_MODE=record BB_SNAPSHOT_DIR="$PWD/../bbvm-reference" make test-cross-compiler
 ```
 
-Copy that directory, including `results.json`, to the second machine.
+Copy that directory, including `corpus.txt`, to the second machine.
 Use a trusted snapshot because the comparison executes its bytecode.
 
 ```sh
 make
-python3 tests/bytecode/conformance.py --vm --compare ../bbvm-reference
+BB_SNAPSHOT_MODE=compare BB_SNAPSHOT_DIR="$PWD/../bbvm-reference" make test-cross-compiler
 ```
 
 The second compiler must reproduce every recorded image byte for byte.
@@ -89,20 +89,10 @@ The five other pinned files must be rejected.
 | late-opcode.bbc | Invalid instruction after print tests whole-image verification |
 | none-result.bbc | CALL attempts to capture a NONE return |
 
-`fixtures.py` constructs the full corpus independently of the compiler,
-including every shorter prefix of the golden file. The pinned files
-guard against accidental generator changes. To materialize all cases,
-run the following from this directory in a fresh working folder containing
-a copy of `fixtures.py` or use an empty output directory here.
+[The BlueBird fixture generator](../selftest/bbvm_vectors.bb) constructs the
+corpus independently of the compiler, including every shorter prefix of the
+golden file. The pinned files guard against accidental generator changes.
 
 ```sh
-python3 - <<'PY'
-from pathlib import Path
-from fixtures import valid, invalid
-for label, cases in [('valid', valid()), ('invalid', invalid())]:
-    folder = Path('vectors') / label
-    folder.mkdir(parents=True)
-    for name, data in cases:
-        (folder / (name + '.bbc')).write_bytes(data)
-PY
+make bytecode-fixtures
 ```

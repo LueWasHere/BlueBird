@@ -44,10 +44,10 @@ Run these commands from the repository root to exercise actual imports.
 
 ```sh
 make all build/linkage-test
-python3 tests/bytecode/linkage.py
+make test-selfhosted SELFTEST_FILTER=linkage
 ```
 
-The [linkage suite](../../tests/bytecode/linkage.py) creates temporary modules,
+The [linkage suite](../../tests/selftest/test_linkage.bb) creates temporary modules,
 builds portable images and checks the reader with independent bytecode vectors.
 The [static host](../../tests/unit/linkage.c) registers a C function before
 calling `bb_execute`. It exercises direct calls, function values, reference
@@ -98,7 +98,7 @@ header and records lifecycle events. Run the tests from the repository root.
 
 ```sh
 make all build/linkage-test build/sample.so build/missing.so
-python3 tests/bytecode/dynamic.py
+make test-selfhosted SELFTEST_FILTER=dynamic
 ```
 
 The tests use temporary directories and exercise both launchers.
@@ -142,11 +142,11 @@ print(apply(twice, 21))
 The example prints `42`. The [callback fixture](../../tests/extensions/callbacks.c) also retains
 a callable and a reference across invocations, then calls the function
 twice after the original BlueBird frame has returned. Run the
-[callback tests](../../tests/bytecode/callbacks.py) with forced collection.
+[callback tests](../../tests/selftest/test_callbacks.bb) with forced collection.
 
 ```sh
 make all build/sample.so build/callbacks.so
-python3 tests/bytecode/callbacks.py
+make test-selfhosted SELFTEST_FILTER=callbacks
 ```
 
 See the [callback contract](abi.md#synchronous-callbacks) for cleanup,

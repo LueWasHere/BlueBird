@@ -1,6 +1,6 @@
 # Building BlueBird on Linux
 
-Run these commands at the repository root with Make, a C17 compiler and Python 3 for tests.
+Run these commands at the repository root with Make, a C17 compiler, and OpenSSL for the networking tests.
 
 ```sh
 make

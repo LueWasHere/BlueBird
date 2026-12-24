@@ -125,7 +125,7 @@ must not call the VM. Retain a handle and borrow again for later use.
 `resource` is opaque and cannot be constructed with a cast or integer.
 
 The repository includes a [tested C provider](../../tests/extensions/box/provider.c)
-and [BlueBird callers](../../tests/bytecode/resources.py). Run `make test`
+and [BlueBird callers](../../tests/selftest/test_resources.bb). Run `make test`
 from the checkout to exercise both provider versions together.
 
 ## Compatibility

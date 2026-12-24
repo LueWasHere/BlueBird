@@ -25,43 +25,22 @@ build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | buil
 build/%-test: tests/unit/%.c $(engine)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
-bytecode-fixtures: all
-	python3 tests/bytecode/conformance.py
+bytecode-fixtures:
+	$(MAKE) test-selfhosted SELFTEST_FILTER=vector_integrity
+
 bytecode-conformance: bytecode-fixtures
-	python3 tests/bytecode/conformance.py --vm
+	$(MAKE) test-selfhosted SELFTEST_FILTER=images
+	$(MAKE) test-selfhosted SELFTEST_FILTER=test_cli
 
-docs-test: all
-	python3 tests/docs.py
+docs-test:
+	$(MAKE) test-selfhosted SELFTEST_FILTER=test_docs
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net testlib testenv
+test: build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test test-selfhosted
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
 	build/extensions-test
 	build/value-test
-	python3 tests/run.py --strict
-	python3 tests/phase2.py
-	python3 tests/modules.py
-	python3 tests/stdlib.py
-	python3 tests/bytecode/file_io.py
-	python3 tests/bytecode/packed.py
-	python3 tests/bytecode/callables.py
-	python3 tests/bytecode/linkage.py
-	python3 tests/bytecode/dynamic.py
-	python3 tests/bytecode/callbacks.py
-	python3 tests/bytecode/contracts.py
-	python3 tests/bytecode/resources.py
-	python3 tests/bytecode/native_bytes.py
-	python3 tests/bytecode/network.py
-	python3 tests/bytecode/http.py
-	python3 tests/bytecode/http_client.py
-	python3 tests/bytecode/http_server.py
-	python3 tests/bytecode/tls.py
-	python3 tests/bytecode/testlib.py
-	python3 tests/bytecode/test_discovery.py
-	python3 tests/bytecode/test_environment.py
-	$(MAKE) test-selfhosted
-	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
@@ -152,6 +131,8 @@ test-selfhosted: all testlib testenv net build/packet.so build/box.so build/samp
 	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS) --filter "$$SELFTEST_FILTER"
 
 .PHONY: test-cross-compiler
+export BB_SNAPSHOT_MODE ?=
+export BB_SNAPSHOT_DIR ?=
 test-cross-compiler: all testlib testenv
 	@set -e; work=$$(mktemp -d build/cross-compiler.XXXXXXXX); \
 	trap 'rm -rf -- "$$work"' EXIT; \
