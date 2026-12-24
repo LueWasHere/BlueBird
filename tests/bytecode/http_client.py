@@ -128,6 +128,20 @@ print(r["status"], r["received"])
                       [b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n\xff"],
                       "[255]\n200 1\n", wire, program)
 
+    def test_stream_chunked_response_and_trailer(self):
+        program = '''from http_client import request_stream
+fn produce(offset, limit) { return bytes([]) }
+fn consume(chunk)
+    for octet in chunk { print(octet) }
+r = request_stream("GET", "127.0.0.1", PORT, "/", 0, produce, consume, 1000)
+print(r["received"], r["trailers"][0][1])
+'''
+        wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        self.exercise("GET", "/", "[]",
+                      [b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r",
+                       b"\n\x00\xff\r\n1\r\nA\r\n0\r\nX-Done: yes\r\n\r\n"],
+                      "0\n255\n65\n3 yes\n", wire, program)
+
     def test_stream_truncated_response(self):
         program = '''from http_client import request_stream
 fn produce(offset, limit) { return bytes([]) }
