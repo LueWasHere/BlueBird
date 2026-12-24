@@ -16,11 +16,10 @@ class Client(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ("http.bb", "http_client.bb"):
-                src = ROOT / "bluebird/packages" / name
+                src = BUILD / "packages" / name
                 if src.exists():
                     shutil.copyfile(src, root / name)
-            shutil.copytree(ROOT / "bluebird/packages/net", root / "net")
-            shutil.copyfile(BUILD / "net.so", root / "net/net.so")
+            shutil.copytree(BUILD / "packages/net", root / "net")
 
             for mode in ("source", "embedded", "standalone"):
                 with self.subTest(mode=mode), socket.socket() as listener:

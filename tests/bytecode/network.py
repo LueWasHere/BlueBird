@@ -23,8 +23,7 @@ class Network(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             package = root / "net"
-            shutil.copytree(BUILD.parent / "bluebird/packages/net", package)
-            shutil.copyfile(BUILD / "net.so", package / "net.so")
+            shutil.copytree(BUILD / "packages/net", package)
             source = root / "main.bb"
             binary = root / "main.bbc"
             source.write_text(IMPORTS + program)
