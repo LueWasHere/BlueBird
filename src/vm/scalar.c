@@ -71,7 +71,7 @@ static Scalar compare(BBImage *b, Id op, Scalar x, Scalar y) {
     case SIGNED: order = (x.i > y.i) - (x.i < y.i); break;
     case UNSIGNED: order = (x.u > y.u) - (x.u < y.u); break;
     case FLOATING: order = (x.real > y.real) - (x.real < y.real); break;
-    case STRING:
+    case BYTES: case STRING:
         if (op > 0x31) reject(b, "ordering requires numbers");
         order = x.length == y.length ? memcmp(x.text, y.text, x.length) : 1;
         break;
@@ -83,6 +83,7 @@ static Scalar compare(BBImage *b, Id op, Scalar x, Scalar y) {
 
 Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
     if (op == 0x27) {
+        if (x.type == BYTES && y.type == BYTES) return bb_concat(b, x, y);
         if ((x.type == STRING || is_error(b, x.type)) &&
             (y.type == STRING || is_error(b, y.type))) {
             x.type = y.type = STRING;
@@ -157,6 +158,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     case FLOATING: n = snprintf(text, sizeof text, "%.15g", v.real); break;
     case FILE_HANDLE:
         emit(b, out, "<file>", 6);
+        return;
+    case BYTES:
+        emit(b, out, "<bytes>", 7);
         return;
     case LIST: case DICT:
         if (depth >= 128) reject(b, "format nesting limit");
@@ -254,6 +258,30 @@ static Scalar parse_number(BBImage *b, Scalar value) {
 }
 
 Scalar bb_cast(BBImage *b, Id t, Scalar v) {
+    if ((t == BYTES && (v.type == STRING || v.type == BYTES)) ||
+        (t == STRING && v.type == BYTES)) {
+        v.type = t;  // Both representations are immutable and retain their owner.
+        return v;
+    }
+    if (t == BYTES) {
+        if (v.type != LIST) reject(b, "expected string or byte list");
+        HeapObject *owner = bb_object(b, 0, v.length);
+        unsigned char *data = (unsigned char *)owner->items;
+        for (Id i = 0; i < v.length; i++) {
+            Scalar item = v.object->items[i];
+            if (item.type == SIGNED && item.i >= 0 && item.i <= 255) data[i] = (unsigned char)item.i;
+            else if (item.type == UNSIGNED && item.u <= 255) data[i] = (unsigned char)item.u;
+            else reject(b, "expected byte in range 0..255");
+        }
+        return (Scalar){.type=BYTES, .object=owner, .text=data, .length=v.length};
+    }
+    if (t == LIST) {
+        if (v.type != BYTES) reject(b, "expected bytes");
+        HeapObject *owner = bb_object(b, v.length, 0);
+        for (Id i = 0; i < v.length; i++)
+            owner->items[i] = (Scalar){.type=SIGNED, .i=v.text[i]};
+        return (Scalar){.type=LIST, .object=owner, .length=v.length};
+    }
     if (t == STRING) return bb_format(b, v);
     if (t == BOOLEAN && (v.type == SIGNED || v.type == UNSIGNED || v.type == FLOATING))
         return (Scalar){.type=BOOLEAN, .i=v.type == FLOATING ? v.real != 0 :

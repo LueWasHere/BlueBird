@@ -136,7 +136,7 @@ static Id position(BBImage *b, Scalar v, Scalar key) {
             if (equal(v.object->items[i], key)) return i + 1;
         return v.length;
     }
-    if (v.type != LIST && v.type != STRING) reject(b, "expected collection");
+    if (v.type != BYTES && v.type != LIST && v.type != STRING) reject(b, "expected collection");
     if (key.type != SIGNED) reject(b, "type mismatch or out of range");
     if (key.i < 0 || (uint64_t)key.i >= v.length)
         reject(b, "index out of range");
@@ -156,10 +156,10 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
         return v;
     }
     if (op == 0x74 && x.type != LIST) reject(b, "type mismatch or out of range");
-    if (x.type != LIST && x.type != DICT && x.type != STRING)
+    if (x.type != LIST && x.type != DICT && x.type != BYTES && x.type != STRING)
         reject(b, op == 0x75 ? "expected list or string" : "expected collection");
     if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};
-    if (op == 0x77 && x.type == LIST) return x;  // Updates replace list storage.
+    if (op == 0x77 && (x.type == LIST || x.type == BYTES)) return x;  // Updates replace list storage.
     if (op == 0x76 || op == 0x77) {
         if (op == 0x77 && x.type != DICT) reject(b, "expected collection");
         if (x.type != DICT) reject(b, "expected dictionary");
@@ -170,6 +170,7 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
     Id at = op == 0x74 ? x.length : position(b, x, y);
     if (op == 0x72) {
         if (at == x.length) reject(b, "missing dictionary key");
+        if (x.type == BYTES) return (Scalar){.type=SIGNED, .i=x.text[at]};
         if (x.type == STRING) {
             x.text += at;
             x.length = 1;
@@ -177,7 +178,7 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
         }
         return x.object->items[at];
     }
-    if (x.type == STRING || (op == 0x74 && x.type != LIST)) reject(b, "invalid collection write");
+    if (x.type == BYTES || x.type == STRING || (op == 0x74 && x.type != LIST)) reject(b, "invalid collection write");
     Id size = x.length + (at < x.length ? 0 : x.type == LIST ? 1 : 2);
     HeapObject *o = bb_object(b, size, 0);
     memcpy(o->items, x.object->items, x.length * sizeof(Scalar));
@@ -187,11 +188,11 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
 }
 
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y) {
-    if (x.type != STRING || y.type != STRING) reject(b, "expected strings");
+    if ((x.type != STRING && x.type != BYTES) || x.type != y.type) reject(b, "expected strings");
     size_t size = (size_t)x.length + y.length;
     HeapObject *o = bb_object(b, 0, size);
     unsigned char *p = (unsigned char *)o->items;
     memcpy(p, x.text, x.length);
     memcpy(p + x.length, y.text, y.length);
-    return (Scalar){.type=STRING, .length=size, .text=p, .object=o};
+    return (Scalar){.type=x.type, .length=size, .text=p, .object=o};
 }
