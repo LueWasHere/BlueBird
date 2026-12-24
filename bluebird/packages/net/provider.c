@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 enum { SOCKET_KIND = 1, MAX_RECEIVE = 1024 * 1024 };
-typedef struct { int fd; bool listener, write_closed; } Socket;
+typedef struct { int fd; bool listener, write_closed, datagram; } Socket;
 typedef struct { struct sockaddr_storage storage; socklen_t size; } Address;
 
 static const BBApiV3 *packed;
@@ -34,14 +34,14 @@ static BBStatus return_number(BBContext *ctx, int64_t value) {
     return api->result(ctx, h);
 }
 
-static BBStatus endpoint(BBContext *ctx, bool listener, Address *address) {
+static BBStatus endpoint(BBContext *ctx, size_t index, bool allow_ephemeral, Address *address) {
     BBHandle h;
     const char *text;
     size_t size;
     int64_t port;
-    if (api->arg(ctx, 0, &h) || api->view(ctx, h, &text, &size) ||
-        number(ctx, 1, &port)) return BB_PANIC;
-    if (port < (listener ? 0 : 1) || port > 65535)
+    if (api->arg(ctx, index, &h) || api->view(ctx, h, &text, &size) ||
+        number(ctx, index + 1, &port)) return BB_PANIC;
+    if (port < (allow_ephemeral ? 0 : 1) || port > 65535)
         return network_error(ctx, "port out of range");
     char input[NI_MAXHOST];
     if (!size || size >= sizeof input || memchr(text, 0, size))
@@ -79,13 +79,13 @@ static void destroy_socket(void *payload) {
     free(s);
 }
 
-static BBStatus adopt(BBContext *ctx, int fd, bool listener) {
+static BBStatus adopt(BBContext *ctx, int fd, bool listener, bool datagram) {
     Socket *s = malloc(sizeof *s);
     if (!s) {
         close(fd);
         return network_error(ctx, "cannot allocate socket");
     }
-    *s = (Socket){.fd=fd, .listener=listener};
+    *s = (Socket){.fd=fd, .listener=listener, .datagram=datagram};
     BBHandle h;
     if (packed->base.resource_adopt(ctx, SOCKET_KIND, s, destroy_socket, &h)) {
         destroy_socket(s);
@@ -140,7 +140,7 @@ static int wait_ready(int fd, short events, int64_t deadline) {
 
 static BBStatus bb_impl_listen(BBContext *ctx) {
     Address address = {0};
-    BBStatus status = endpoint(ctx, true, &address);
+    BBStatus status = endpoint(ctx, 0, true, &address);
     if (status != BB_OK) return status;
     int64_t backlog;
     if (number(ctx, 2, &backlog)) return BB_PANIC;
@@ -152,7 +152,7 @@ static BBStatus bb_impl_listen(BBContext *ctx) {
         close(fd);
         return network_error(ctx, "cannot bind or listen");
     }
-    return adopt(ctx, fd, true);
+    return adopt(ctx, fd, true, false);
 }
 
 static BBStatus bb_impl_local_port(BBContext *ctx) {
@@ -196,14 +196,14 @@ static int dial(const struct sockaddr *address, socklen_t size,
 
 static BBStatus bb_impl_connect(BBContext *ctx) {
     Address address = {0};
-    BBStatus status = endpoint(ctx, false, &address);
+    BBStatus status = endpoint(ctx, 0, false, &address);
     if (status != BB_OK) return status;
     int64_t deadline;
     status = deadline_for(ctx, 2, &deadline);
     if (status != BB_OK) return status;
     bool timed_out;
     int fd = dial((struct sockaddr *)&address.storage, address.size, deadline, &timed_out);
-    if (fd >= 0) return adopt(ctx, fd, false);
+    if (fd >= 0) return adopt(ctx, fd, false, false);
     return network_error(ctx, timed_out ? "connect timed out" : "cannot connect");
 }
 
@@ -275,7 +275,7 @@ static BBStatus bb_impl_connect_host(BBContext *ctx) {
         }
     }
     freeaddrinfo(addresses);
-    if (fd >= 0) return adopt(ctx, fd, false);
+    if (fd >= 0) return adopt(ctx, fd, false, false);
     return network_error(ctx, timed_out ? "connect_host timed out" : "cannot connect to host");
 }
 
@@ -307,7 +307,7 @@ static BBStatus bb_impl_accept(BBContext *ctx) {
     int ready = -1;
     do {
         int fd = accept4(s->fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (fd >= 0) return adopt(ctx, fd, false);
+        if (fd >= 0) return adopt(ctx, fd, false, false);
         if (!retry_accept(errno)) break;
         ready = wait_ready(s->fd, POLLIN, deadline);
     } while (ready > 0);
@@ -325,7 +325,7 @@ static BBStatus send_bytes(BBContext *ctx, bool all) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
-    if (s->listener) return network_error(ctx, "expected a stream");
+    if (s->listener || s->datagram) return network_error(ctx, "expected a stream");
     int64_t deadline;
     status = deadline_for(ctx, 2, &deadline);
     if (status != BB_OK) return status;
@@ -364,7 +364,7 @@ static BBStatus receive_bytes(BBContext *ctx, bool exact) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
-    if (s->listener) return network_error(ctx, "expected a stream");
+    if (s->listener || s->datagram) return network_error(ctx, "expected a stream");
     int64_t limit, deadline;
     if (number(ctx, 1, &limit)) return BB_PANIC;
     if (limit < (exact ? 0 : 1) || limit > MAX_RECEIVE)
@@ -413,11 +413,102 @@ static BBStatus bb_impl_shutdown_write(BBContext *ctx) {
     Socket *s;
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
-    if (s->listener) return network_error(ctx, "expected a stream");
+    if (s->listener || s->datagram) return network_error(ctx, "expected a stream");
     if (!s->write_closed && shutdown(s->fd, SHUT_WR) < 0)
         return network_error(ctx, "cannot shut down write side");
     s->write_closed = true;
     return api->finish(ctx);
+}
+
+static BBStatus bb_impl_udp_bind(BBContext *ctx) {
+    Address address = {0};
+    BBStatus status = endpoint(ctx, 0, true, &address);
+    if (status != BB_OK) return status;
+    int fd = socket(address.storage.ss_family, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) return network_error(ctx, "cannot create datagram socket");
+    if (bind(fd, (struct sockaddr *)&address.storage, address.size) < 0) {
+        close(fd);
+        return network_error(ctx, "cannot bind datagram socket");
+    }
+    return adopt(ctx, fd, false, true);
+}
+
+static BBStatus bb_impl_send_to(BBContext *ctx) {
+    Socket *s;
+    BBStatus status = borrow_socket(ctx, &s);
+    if (status != BB_OK) return status;
+    if (!s->datagram) return network_error(ctx, "expected a datagram socket");
+    Address address = {0};
+    status = endpoint(ctx, 1, false, &address);
+    if (status != BB_OK) return status;
+    int64_t deadline;
+    status = deadline_for(ctx, 4, &deadline);
+    if (status != BB_OK) return status;
+    BBHandle handle;
+    const uint8_t *data;
+    size_t size;
+    if (api->arg(ctx, 3, &handle) || packed->bytes_view(ctx, handle, &data, &size))
+        return BB_PANIC;
+    for (;;) {
+        ssize_t sent = sendto(s->fd, data, size, MSG_NOSIGNAL,
+                              (struct sockaddr *)&address.storage, address.size);
+        if (sent >= 0) return return_number(ctx, sent);
+        int ready = retryable(errno) ? wait_ready(s->fd, POLLOUT, deadline) : -1;
+        if (ready <= 0) return network_error(ctx, ready == 0 ? "send_to timed out" : "cannot send datagram");
+    }
+}
+
+static BBStatus put_field(BBContext *ctx, BBHandle *dict, const char *name, BBHandle value) {
+    BBHandle key;
+    if (api->string(ctx, name, strlen(name), &key)) return BB_PANIC;
+    return api->put(ctx, *dict, key, value, dict);
+}
+
+static BBStatus return_datagram(BBContext *ctx, BBHandle data, const Address *peer, bool truncated) {
+    char host[NI_MAXHOST], service[NI_MAXSERV];
+    if (getnameinfo((const struct sockaddr *)&peer->storage, peer->size,
+                    host, sizeof host, service, sizeof service, NI_NUMERICHOST | NI_NUMERICSERV))
+        return network_error(ctx, "cannot format datagram peer");
+    BBHandle result, address, port, flag;
+    if (api->dictionary(ctx, &result) || api->string(ctx, host, strlen(host), &address) ||
+        api->integer(ctx, strtol(service, NULL, 10), &port) || api->boolean(ctx, truncated, &flag) ||
+        put_field(ctx, &result, "data", data) || put_field(ctx, &result, "address", address) ||
+        put_field(ctx, &result, "port", port) || put_field(ctx, &result, "truncated", flag))
+        return BB_PANIC;
+    return api->result(ctx, result);
+}
+
+static BBStatus bb_impl_receive_from(BBContext *ctx) {
+    Socket *s;
+    BBStatus status = borrow_socket(ctx, &s);
+    if (status != BB_OK) return status;
+    if (!s->datagram) return network_error(ctx, "expected a datagram socket");
+    int64_t limit, deadline;
+    if (number(ctx, 1, &limit)) return BB_PANIC;
+    if (limit < 1 || limit > 65535) return network_error(ctx, "datagram receive limit out of range");
+    status = deadline_for(ctx, 2, &deadline);
+    if (status != BB_OK) return status;
+    uint8_t *buffer = malloc((size_t)limit);
+    if (!buffer) return network_error(ctx, "cannot allocate datagram buffer");
+    struct iovec segment = {.iov_base=buffer, .iov_len=(size_t)limit};
+    for (;;) {
+        Address peer = {0};
+        struct msghdr msg = {.msg_name=&peer.storage, .msg_namelen=sizeof peer.storage,
+                             .msg_iov=&segment, .msg_iovlen=1};
+        ssize_t size = recvmsg(s->fd, &msg, 0);
+        if (size >= 0) {
+            BBHandle data;
+            status = packed->bytes(ctx, buffer, (size_t)size, &data);
+            free(buffer);
+            peer.size = msg.msg_namelen;
+            return status == BB_OK ? return_datagram(ctx, data, &peer, msg.msg_flags & MSG_TRUNC) : status;
+        }
+        int ready = retryable(errno) ? wait_ready(s->fd, POLLIN, deadline) : -1;
+        if (ready <= 0) {
+            free(buffer);
+            return network_error(ctx, ready == 0 ? "receive_from timed out" : "cannot receive datagram");
+        }
+    }
 }
 
 static BBStatus bb_impl_close(BBContext *ctx) {

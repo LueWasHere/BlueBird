@@ -505,7 +505,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Ship a [plain HTTP/1.1 client](docs/networking/README.md#http11-client) for one request per connection.
   - [x] Add a [plain HTTP/1.1 server adapter](docs/networking/README.md#http11-server-adapter) that parses requests, calls a handler, writes framed responses, and closes connections on errors or timeouts.
   - [ ] Define and test connection reuse, streaming, and message limits for client and server adapters.
-  - [ ] Add UDP sockets with explicit peer addresses and tests for packet boundaries, empty datagrams, and truncation.
+  - [x] Add [UDP sockets](docs/networking/README.md#udp-datagrams) with explicit peer addresses and tests for packet boundaries, empty datagrams, and truncation.
   - [ ] Add TLS support using an established library and verify certificate and hostname checks.
   - [ ] Document supported protocols and limits, add runnable examples, and verify package builds and loopback suites on Linux x86-64 and ARM64.
 - [ ] **BlueBird test library.** Start after the networking library.

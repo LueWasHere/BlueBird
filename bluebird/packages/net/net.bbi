@@ -10,3 +10,6 @@ pub fn connect_host(host: string, port: int32, timeout_ms: int32) -> resource | 
 pub fn send_all(stream: resource, data: bytes, timeout_ms: int32) -> int32 | !NetworkError
 pub fn receive_exact(stream: resource, size: int32, timeout_ms: int32) -> bytes | !NetworkError
 pub fn shutdown_write(stream: resource) -> none | !NetworkError
+pub fn udp_bind(address: string, port: int32) -> resource | !NetworkError
+pub fn send_to(socket: resource, address: string, port: int32, data: bytes, timeout_ms: int32) -> int32 | !NetworkError
+pub fn receive_from(socket: resource, limit: int32, timeout_ms: int32) -> dict | !NetworkError
