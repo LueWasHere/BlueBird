@@ -170,6 +170,7 @@ static void resolve_expression(Node *n) {
         }
         if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
         n->slot = binding->slot;
+        if (n->form == ADDRESS_OF) binding->addressed = 1;
     } else if (n->form == CONDITIONAL) {
         expression(n->left);
         expression(n->right);
@@ -206,6 +207,7 @@ static void resolve_function(Node *fn) {
     for (Node *p = fn->args; p; p = p->next) {
         if (lookup(p->token)) fail(p->token->offset, "duplicate parameter");
         bind(p, 1);
+        if (p->through_ref) p->addressed = 1;
     }
     resolve(fn->body);
     count = base;
@@ -346,7 +348,14 @@ int resolve(Node *root) {
             depth--;
         } else {
             if (n->body) expression(n->body->left);
+            int may_return_ref = n->form == ASSIGN && n->left &&
+                (n->left->form == CALL || n->left->form == METHOD || n->left->form == INDIRECT);
             bind(n, 0);
+            if (n->form == REF) {
+                if (n->left && n->left->binding) n->left->binding->addressed = 1;
+                n->binding->addressed = 1;
+            }
+            if (may_return_ref) n->binding->addressed = 1;
             if (n->body) bind(n->body, 0);
         }
     }

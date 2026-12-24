@@ -4,12 +4,12 @@
 /* Strings borrow image bytes or retain a heap owner.
    Type zero is an empty binding and can never be read as a value. */
 enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23, FILE_HANDLE = 24 };
-typedef struct {
+struct Scalar {
     Id type, length;
     struct HeapObject *object;
     bool readonly;
     union { int64_t i; uint64_t u; double real; const unsigned char *text; };
-} Scalar;
+};
 
 Scalar bb_constant(BBImage *b, Id id);
 Scalar bb_cast(BBImage *b, Id type, Scalar value);
@@ -20,16 +20,29 @@ void bb_print(BBImage *b, Scalar value);
 typedef struct HeapObject {
     struct HeapObject *next, *gray;
     size_t bytes;
-    Id count, trace_depth;
+    Id count, trace_depth, refs;
     Binding binding;
     bool marked, file;
     Scalar items[];
 } HeapObject;
 
+/* Only collections participate in copy-on-write ownership. Counts are exact
+   after each collection and only increase between collections, so refs==1
+   proves that no other persistent binding or container shares the object. */
+static inline void bb_retain(Scalar v) {
+    if ((v.type == LIST || v.type == DICT) && v.object && v.object->refs < UINT32_MAX)
+        v.object->refs++;
+}
+
+static inline void bb_slot_set(Scalar *slot, Scalar value) {
+    if (slot->type != value.type || slot->object != value.object) bb_retain(value);
+    *slot = value;
+}
+
 typedef struct Frame {
     struct Frame *caller;
     Block *mark;
-    Id fn, pc, site, dest, depth;
+    Id fn, site, dest, depth, ip;
     Scalar pending;
     Id stage;
     Scalar slots[];
@@ -49,7 +62,21 @@ Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);
 Scalar bb_ref(BBImage *b, Scalar *slot, Binding binding);
 void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value);
+/* Fast path for the common untyped/same-type primitive store. Anything that
+   might convert, clone, reject, or update a boxed binding takes bb_store. */
+static inline void bb_store_fast(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
+    if (slot->type == BOX || value.type >= 256 ||
+        (binding.type && value.type == ALIAS) ||
+        (binding.type && binding.type != value.type) ||
+        (slot->type && (binding.flags & 1))) {
+        bb_store(b, slot, binding, value);
+        return;
+    }
+    bb_slot_set(slot, value);
+}
 Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z);
+Scalar bb_update_collection(BBImage *b, Id op, Scalar current, Scalar key, Scalar value,
+                            bool unique_slot);
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y);
 Scalar bb_format(BBImage *b, Scalar value);
 bool bb_instance(BBImage *b, Id type);

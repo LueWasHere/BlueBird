@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="1200" height="800" fill="white"/>
+<text x="600.00" y="36.00" font-size="20" fill="#111827" text-anchor="middle" font-weight="bold">Runtime reduction vs Optimization 3 baseline (8265027)</text>
+<text x="600.00" y="60.00" font-size="13" fill="#6B7280" text-anchor="middle">positive = faster; median wall time, largest size per workload</text>
+<rect x="175.00" y="74.00" width="14.00" height="14.00" fill="#4C78A8"/>
+<text x="195.00" y="85.50" font-size="12" fill="#374151" text-anchor="start">BlueBird source</text>
+<text x="259.09" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">0%</text>
+<line x1="427.27" y1="104.00" x2="427.27" y2="744.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="427.27" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">20%</text>
+<line x1="595.45" y1="104.00" x2="595.45" y2="744.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="595.45" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">40%</text>
+<line x1="763.64" y1="104.00" x2="763.64" y2="744.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="763.64" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">60%</text>
+<line x1="931.82" y1="104.00" x2="931.82" y2="744.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="931.82" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">80%</text>
+<line x1="1100.00" y1="104.00" x2="1100.00" y2="744.00" stroke="#E5E7EB" stroke-width="1.00"/>
+<text x="1100.00" y="766.00" font-size="11" fill="#6B7280" text-anchor="middle">100%</text>
+<line x1="259.09" y1="104.00" x2="259.09" y2="744.00" stroke="#9CA3AF" stroke-width="1.50" stroke-dasharray="6,4"/>
+<line x1="175.00" y1="744.00" x2="1100.00" y2="744.00" stroke="#9CA3AF" stroke-width="1.50"/>
+<text x="163.00" y="129.33" font-size="12" fill="#374151" text-anchor="end">array_ops 800</text>
+<rect x="259.09" y="118.93" width="17.57" height="12.80" fill="#4C78A8"/>
+<text x="282.66" y="129.23" font-size="11" fill="#374151" text-anchor="start">2.1%</text>
+<text x="163.00" y="172.00" font-size="12" fill="#374151" text-anchor="end">float_arith 200000</text>
+<rect x="259.09" y="161.60" width="17.30" height="12.80" fill="#4C78A8"/>
+<text x="282.39" y="171.90" font-size="11" fill="#374151" text-anchor="start">2.1%</text>
+<text x="163.00" y="214.67" font-size="12" fill="#374151" text-anchor="end">insertion_sort 768</text>
+<rect x="259.09" y="204.27" width="16.18" height="12.80" fill="#4C78A8"/>
+<text x="281.28" y="214.57" font-size="11" fill="#374151" text-anchor="start">1.9%</text>
+<text x="163.00" y="257.33" font-size="12" fill="#374151" text-anchor="end">iter_fib 20000</text>
+<rect x="259.09" y="246.93" width="14.67" height="12.80" fill="#4C78A8"/>
+<text x="279.76" y="257.23" font-size="11" fill="#374151" text-anchor="start">1.7%</text>
+<text x="163.00" y="300.00" font-size="12" fill="#374151" text-anchor="end">slot_pressure 100000</text>
+<rect x="259.09" y="289.60" width="14.06" height="12.80" fill="#4C78A8"/>
+<text x="279.15" y="299.90" font-size="11" fill="#374151" text-anchor="start">1.7%</text>
+<text x="163.00" y="342.67" font-size="12" fill="#374151" text-anchor="end">call_overhead 500000</text>
+<rect x="259.09" y="332.27" width="13.40" height="12.80" fill="#4C78A8"/>
+<text x="278.49" y="342.57" font-size="11" fill="#374151" text-anchor="start">1.6%</text>
+<text x="163.00" y="385.33" font-size="12" fill="#374151" text-anchor="end">int_arith 500000</text>
+<rect x="259.09" y="374.93" width="13.24" height="12.80" fill="#4C78A8"/>
+<text x="278.33" y="385.23" font-size="11" fill="#374151" text-anchor="start">1.6%</text>
+<text x="163.00" y="428.00" font-size="12" fill="#374151" text-anchor="end">gc_pressure 300000</text>
+<rect x="259.09" y="417.60" width="12.61" height="12.80" fill="#4C78A8"/>
+<text x="277.70" y="427.90" font-size="11" fill="#374151" text-anchor="start">1.5%</text>
+<text x="163.00" y="470.67" font-size="12" fill="#374151" text-anchor="end">object_alloc 200000</text>
+<rect x="259.09" y="460.27" width="12.02" height="12.80" fill="#4C78A8"/>
+<text x="277.11" y="470.57" font-size="11" fill="#374151" text-anchor="start">1.4%</text>
+<text x="163.00" y="513.33" font-size="12" fill="#374151" text-anchor="end">collatz 4000</text>
+<rect x="259.09" y="502.93" width="10.40" height="12.80" fill="#4C78A8"/>
+<text x="275.49" y="513.23" font-size="11" fill="#374151" text-anchor="start">1.2%</text>
+<text x="163.00" y="556.00" font-size="12" fill="#374151" text-anchor="end">matmul 48</text>
+<rect x="259.09" y="545.60" width="9.83" height="12.80" fill="#4C78A8"/>
+<text x="274.92" y="555.90" font-size="11" fill="#374151" text-anchor="start">1.2%</text>
+<text x="163.00" y="598.67" font-size="12" fill="#374151" text-anchor="end">nested_loops 600</text>
+<rect x="259.09" y="588.27" width="8.45" height="12.80" fill="#4C78A8"/>
+<text x="273.54" y="598.57" font-size="11" fill="#374151" text-anchor="start">1.0%</text>
+<text x="163.00" y="641.33" font-size="12" fill="#374151" text-anchor="end">string_build 20000</text>
+<rect x="259.09" y="630.93" width="6.73" height="12.80" fill="#4C78A8"/>
+<text x="271.82" y="641.23" font-size="11" fill="#374151" text-anchor="start">0.8%</text>
+<text x="163.00" y="684.00" font-size="12" fill="#374151" text-anchor="end">rec_fib 26</text>
+<rect x="259.09" y="673.60" width="3.08" height="12.80" fill="#4C78A8"/>
+<text x="268.17" y="683.90" font-size="11" fill="#374151" text-anchor="start">0.4%</text>
+<text x="163.00" y="726.67" font-size="12" fill="#374151" text-anchor="end">sieve 5000</text>
+<rect x="259.09" y="716.27" width="2.76" height="12.80" fill="#4C78A8"/>
+<text x="267.85" y="726.57" font-size="11" fill="#374151" text-anchor="start">0.3%</text>
+</svg>

@@ -17,7 +17,7 @@ struct Node {
     int entry, discard, through_ref, retain_ref;
     int global, shared;
     Node *binding;
-    int immutable, declaration, slot, limit;
+    int immutable, declaration, slot, limit, addressed;
 };
 Node *parse(Token *tokens);
 int resolve(Node *root);
