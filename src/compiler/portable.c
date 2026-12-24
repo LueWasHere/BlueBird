@@ -359,7 +359,14 @@ static void expression(Node *n, Id d) {
             if (n->form == INDEX || !type || (type >= 2 && type <= 13)) x = local;
         }
         if (x == ABSENT) x = evaluate(n->left);
-        y = evaluate(n->right);
+        // The operation consumes the right operand after the left has settled,
+        // so a pure local read needs no temporary copy of its own.
+        y = ABSENT;
+        if (n->form == BINARY && n->right->form == READ && !n->right->global && pure(n->left)) {
+            Id local = slot(n->right), type = fn.locals[local].type;
+            if (!type || (type >= 2 && type <= 13)) y = local;
+        }
+        if (y == ABSENT) y = evaluate(n->right);
         line(t);
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
         break;
