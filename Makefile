@@ -146,3 +146,11 @@ test-selfhosted: all testlib testenv
 	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \
 	cp -R build/packages/testenv "$$work/"; \
 	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS)
+
+.PHONY: test-cross-compiler
+test-cross-compiler: all testlib testenv
+	@set -e; work=$$(mktemp -d build/cross-compiler.XXXXXXXX); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	install -m 644 tests/cross_compiler/compare.bb build/packages/testlib.bb "$$work/"; \
+	cp -R build/packages/testenv "$$work/"; \
+	build/bluebird "$$work/compare.bb"
