@@ -93,7 +93,8 @@ print(reply["status"], string(reply["body"]))
 
 `request(method, host, port, target, body, timeout_ms)` supports GET, HEAD,
 and POST with an origin-form target such as `/items?q=blue`. The target must
-already be URL-encoded as needed. Supply an unbracketed hostname or IP
+already be URL-encoded as needed. The client rejects malformed percent
+escapes and characters outside the origin-form path and query grammar. Supply an unbracketed hostname or IP
 literal and a packed bytes body. The result has the same fields as
 `parse_response`.
 

@@ -17,14 +17,32 @@ fn authority(host, port)
     if port != 80 { result = result + ":" + string(port) }
     return result
 
+fn hex_digit(octet)
+    return (octet >= 48 and octet <= 57) or (octet >= 65 and octet <= 70) or (octet >= 97 and octet <= 102)
+
+fn validate_target(data)
+    delimiters = bytes("!-._~$&'()*+,;=:@/?")
+    i = 0
+    while i < len(data)
+        octet = data[i]
+        if octet == 37
+            if i + 2 >= len(data) or not hex_digit(data[i + 1]) or not hex_digit(data[i + 2])
+                throw HTTPError("invalid HTTP percent escape")
+            i = i + 3
+        else
+            allowed = (octet >= 48 and octet <= 57) or (octet >= 65 and octet <= 90) or (octet >= 97 and octet <= 122)
+            if not allowed
+                for delimiter in delimiters
+                    if octet == delimiter { allowed = true }
+            if not allowed { throw HTTPError("invalid HTTP target") }
+            i = i + 1
+
 fn request_head(method, host, port, target, body)
     if method != "GET" and method != "HEAD" and method != "POST"
         throw HTTPError("unsupported HTTP method")
-    if len(target) == 0 or len(target) > 8192 or target[0] != "/"
+    if len(target) == 0 or len(method) + len(target) + 10 > 8192 or target[0] != "/"
         throw HTTPError("expected an origin-form HTTP target")
-    for octet in bytes(target)
-        if octet <= 32 or octet >= 127 or octet == 35
-            throw HTTPError("invalid HTTP target")
+    validate_target(bytes(target))
     if len(body) > 1048576 { throw HTTPError("HTTP request body too large") }
     return bytes(method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port) + "\r\nConnection: close\r\nContent-Length: " + string(len(body)) + "\r\n\r\n")
 
