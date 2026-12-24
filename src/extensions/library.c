@@ -22,7 +22,8 @@ bool open_provider(BBImage *b, const char *path, const char *name, const char *v
         return false;
     }
     bool v2 = abi_minor == BB_ABI_V2_MINOR;
-    const char *entry = v2 ? "bb_module_init_v2" : "bb_module_init_v1";
+    bool v3 = abi_minor == BB_ABI_V3_MINOR;
+    const char *entry = v3 ? "bb_module_init_v3" : v2 ? "bb_module_init_v2" : "bb_module_init_v1";
     void *symbol = dlsym(handle, entry);
     if (!symbol) {
         snprintf(error, capacity, "%s lacks %s", name, entry);
@@ -30,7 +31,12 @@ bool open_provider(BBImage *b, const char *path, const char *name, const char *v
         return false;
     }
     BBStatus status;
-    if (v2) {
+    if (v3) {
+        BBInitV3 init;
+        _Static_assert(sizeof init == sizeof symbol, "POSIX function pointer required");
+        memcpy(&init, &symbol, sizeof init);
+        status = bb_native_register_v3(b, name, version, contract, count, init);
+    } else if (v2) {
         BBInitV2 init;
         _Static_assert(sizeof init == sizeof symbol, "POSIX function pointer required");
         memcpy(&init, &symbol, sizeof init);

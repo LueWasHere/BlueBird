@@ -98,4 +98,4 @@ build/box.so: tests/extensions/box/provider.c build/box_exports.h include/bluebi
 build/packet_exports.h: build/bluebird tests/extensions/packet/packet.bbi tests/extensions/packet/bluebird.toml
 	build/bluebird sdk generate tests/extensions/packet > $@.tmp && mv $@.tmp $@
 build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h include/bluebird.h include/bluebird_abi.h
-	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared $(LDFLAGS) $< -o $@
+	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared $< -o $@

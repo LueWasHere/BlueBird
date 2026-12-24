@@ -19,6 +19,8 @@ enum {
 };
 #define BB_CALLABLE 20u
 #define BB_RESOURCE 25u
+#define BB_BYTES 26u
+#define BB_ABI_V3_MINOR 3u
 #define BB_ABI_V2_MINOR 2u
 #define BB_NONE (UINT32_MAX - 1u)
 enum { BB_VALUE, BB_REF };
@@ -114,6 +116,23 @@ static inline int bb_compatible_v2(const BBApiV2 *api) {
            api->base.struct_size >= sizeof *api && api->base.flags == 0;
 }
 
+typedef struct BBApiV3 {
+    BBApiV2 base;
+    /* Copy size octets. A null input is valid only when size is zero. */
+    BBStatus (*bytes)(BBContext *, const uint8_t *, size_t, BBHandle *);
+    /* Borrow immutable storage until this native invocation returns. */
+    BBStatus (*bytes_view)(BBContext *, BBHandle, const uint8_t **, size_t *);
+} BBApiV3;
+
+typedef BBStatus (*BBInitV3)(const BBApiV3 *, BBModule *);
+
+static inline int bb_compatible_v3(const BBApiV3 *api) {
+    return api && api->base.base.abi_major == BB_ABI_MAJOR &&
+           api->base.base.abi_minor == BB_ABI_V3_MINOR &&
+           api->base.base.struct_size >= sizeof *api && api->base.base.flags == 0;
+}
+
+BBStatus bb_module_init_v3(const BBApiV3 *, BBModule *);
 BBStatus bb_module_init_v2(const BBApiV2 *, BBModule *);
 BBStatus bb_module_init_v1(const BBApi *, BBModule *);
 

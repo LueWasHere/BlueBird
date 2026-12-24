@@ -37,10 +37,11 @@ Descriptor 20 means callable in 0.2 image records. This wire value is
 independent of internal VM tags. In particular, the original VM used 20
 for BOX. Keep internal boxes distinct from callable values during decoding. Callables are runtime values, never
 constants. Parameter mode 0 passes a value and 1 passes a writable reference.
-For externals permit descriptors 1–17 and 20. ABI 0.2 also permits
+For externals permit descriptors 1–17 and 20. ABI 0.2 and later also permit
 descriptor 25 (`resource`) in results and value or reference parameters.
-Allow NONE only for results. MODULE stores ABI 0.1 as 0x00010000 and
-ABI 0.2 as 0x00020000. Reject other encodings. Validate every EXTERNAL
+ABI 0.3 permits descriptor 26 (`bytes`) in results and value or reference
+parameters. Allow NONE only for results. MODULE stores ABI 0.1 as 0x00010000 and
+ABI 0.2 as 0x00020000 and ABI 0.3 as 0x00030000. Reject other encodings. Validate every EXTERNAL
 against its own module, including when different modules share a signature.
 Resource descriptors are valid on BlueBird slots, globals, fields and
 function results in BBVM 0.2. Descriptors 21–24 remain reserved. Never

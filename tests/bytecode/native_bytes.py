@@ -2,7 +2,8 @@
 import shutil
 import unittest
 import dynamic
-from linkage import BUILD
+from fixtures import RET, words
+from linkage import BUILD, vector
 
 
 class NativeBytes(unittest.TestCase):
@@ -33,6 +34,14 @@ print(inspect_packet(packet, churn))
             self.assertIn("abi 0.3", self.command("disasm", self.img))
             for vm in (False, True):
                 self.assertEqual(self.command(*self.args, vm=vm), expected)
+
+    def test_wire(self):
+        for minor in (1, 2, 3):
+            for signature in (words(1, 0, 26, 0), words(1, 1, 3, 26, 0, 5, 0)):
+                with self.subTest(minor=minor, signature=signature):
+                    self.img.write_bytes(vector(sig=signature, code=RET,
+                                                module=words(1, 1, 2, minor << 16)))
+                    self.command("verify", self.img, error=None if minor == 3 else "requires ABI 0.3")
 
     def test_older_abi(self):
         manifest = self.packet / "bluebird.toml"

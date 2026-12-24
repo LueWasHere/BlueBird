@@ -50,7 +50,7 @@ class SDK(unittest.TestCase):
 
     def test_layout(self):
         self.assertEqual(self.sdk("--target"), TARGET)
-        self.assertEqual(self.sdk("--abi"), "0.2")
+        self.assertEqual(self.sdk("--abi"), "0.3")
         self.assertEqual(Path(self.sdk("--include-dir")).resolve(), self.prefix / "include")
         for f in ["include/bluebird.h", "include/bluebird_abi.h", "share/bluebird/LICENSE",
                   "share/bluebird/docs/sdk.md", "share/bluebird/std/math.bb"]:

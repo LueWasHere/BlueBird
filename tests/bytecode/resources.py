@@ -145,7 +145,7 @@ close_box(r)
         self.command("verify", self.img)
         param = words(1, 1, 3, 25, 0, 5, 0)
         for bad in [vector(sig=good), vector(sig=param), vector(sig=words(1, 0, 24, 0), module=v2),
-                    vector(sig=good, module=words(1, 1, 2, 3 << 16))]:
+                    vector(sig=good, module=words(1, 1, 2, 4 << 16))]:
             self.img.write_bytes(bad)
             self.command("verify", self.img, error="")
 

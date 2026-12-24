@@ -94,6 +94,7 @@ void read_manifest(Manifest *m, const char *path, Token *via) {
             char *actual = quoted(v);
             if (!strcmp(actual, "0.1")) m->abi_minor = 1;
             else if (!strcmp(actual, "0.2")) m->abi_minor = 2;
+            else if (!strcmp(actual, "0.3")) m->abi_minor = 3;
             else fail(-1, "%s: unsupported ABI %s", via->text, actual);
             abi = 1;
         }
@@ -131,6 +132,13 @@ Node *link_interface(Manifest *m, Node *decls, Node *source) {
         f->provider = m->name;
         f->version = m->version;
         f->abi_minor = m->abi_minor;
+        if (m->abi_minor < 3) {
+            if (!strcmp(f->type->text, "bytes"))
+                fail(f->type->offset, "native bytes result requires ABI 0.3");
+            for (Node *a = f->args; a; a = a->next)
+                if (!strcmp(a->type->text, "bytes"))
+                    fail(a->type->offset, "native bytes parameter requires ABI 0.3");
+        }
         if (m->abi_minor == 1) {
             if (!strcmp(f->type->text, "resource"))
                 fail(f->type->offset, "native resource result requires ABI 0.2");
