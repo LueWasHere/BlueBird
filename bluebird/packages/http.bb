@@ -94,7 +94,7 @@ fn response_line(data, stop)
         if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid reason phrase") }
     return {"status": status, "reason": string(span(data, 13, stop))}
 
-fn body_size(text, radix)
+fn body_size(text, radix, metadata)
     data = bytes(text)
     if len(data) == 0 { throw HTTPError("missing body length") }
     result = 0
@@ -104,11 +104,12 @@ fn body_size(text, radix)
         if radix == 16 and c >= 65 and c <= 70 { n = c - 55 }
         if radix == 16 and c >= 97 and c <= 102 { n = c - 87 }
         if n < 0 { throw HTTPError("invalid body length") }
-        result = result * radix + n
-        if result > 1048576 { throw HTTPError("body too large") }
+        if not metadata
+            result = result * radix + n
+            if result > 1048576 { throw HTTPError("body too large") }
     return result
 
-fn framing(headers, request)
+fn framing(headers, request, metadata)
     length = -1
     chunked = false
     host = false
@@ -123,7 +124,7 @@ fn framing(headers, request)
             host = true
         if name == "content-length"
             if length >= 0 { throw HTTPError("duplicate Content-Length") }
-            length = body_size(value, 10)
+            length = body_size(value, 10, metadata)
         if name == "transfer-encoding"
             if chunked or lower(bytes(value), 0, len(value)) != "chunked"
                 throw HTTPError("unsupported Transfer-Encoding")
@@ -138,7 +139,7 @@ fn chunks(data, pos, eof)
     while true
         stop = line_end(data, pos, 128)
         if stop < 0 { return incomplete(eof) }
-        size = body_size(string(span(data, pos, stop)), 16)
+        size = body_size(string(span(data, pos, stop)), 16, false)
         pos = stop + 2
         if size == 0
             tail = fields(data, pos, true)
@@ -164,16 +165,24 @@ fn parse(data, method, request, eof)
     if not section[0] { return incomplete(eof) }
     start = section[1]
     result["headers"] = section[2]
-    frame = framing(section[2], request)
-    length = frame[0]
-    chunked = frame[1]
+    bodyless = false
+    tunnel = false
+    forbidden = false
     if not request
         status = result["status"]
-        if (status < 200 or status == 204) and (length >= 0 or chunked)
+        tunnel = method == "CONNECT" and status >= 200 and status < 300
+        forbidden = status < 200 or status == 204
+        bodyless = method == "HEAD" or forbidden or status == 304 or tunnel
+    length = 0
+    chunked = false
+    # Successful CONNECT switches to a tunnel at the end of the headers.
+    if not tunnel
+        frame = framing(section[2], request, bodyless)
+        if forbidden and (frame[0] >= 0 or frame[1])
             throw HTTPError("framing header on bodyless response")
-        if method == "HEAD" or status < 200 or status == 204 or status == 304 or (method == "CONNECT" and status < 300)
-            length = 0
-            chunked = false
+        if not bodyless
+            length = frame[0]
+            chunked = frame[1]
     if chunked
         decoded = chunks(data, start, eof)
         if not decoded["complete"] { return decoded }

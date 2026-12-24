@@ -64,6 +64,10 @@ include integer `status` and `reason`. Header names are lowercase and the
 list of name/value pairs preserves order and repeated fields. Use
 `consumed` to find the next message or the start of tunnel data.
 
+HEAD and 304 response lengths are validated as metadata and do not count
+toward the body limit. Successful CONNECT responses end at the header
+boundary and ignore framing headers.
+
 This first parser supports CRLF, fixed-length and chunked bodies, and
 close-delimited responses. It rejects duplicate Content-Length, combined
 Transfer-Encoding and Content-Length, and transfer codings other than
