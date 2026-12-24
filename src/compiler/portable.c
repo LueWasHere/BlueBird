@@ -360,7 +360,14 @@ static void expression(Node *n, Id d) {
             if (n->form == INDEX || !type || (type >= 2 && type <= 13)) x = local;
         }
         if (x == ABSENT) x = evaluate(n->left);
-        y = evaluate(n->right);
+        // The operation consumes the right operand after the left has settled,
+        // so a pure local read needs no temporary copy of its own.
+        y = ABSENT;
+        if (n->form == BINARY && n->right->form == READ && !n->right->global && pure(n->left)) {
+            Id local = slot(n->right), type = fn.locals[local].type;
+            if (!type || (type >= 2 && type <= 13)) y = local;
+        }
+        if (y == ABSENT) y = evaluate(n->right);
         line(t);
         op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
         break;
@@ -425,6 +432,19 @@ static void assignment(Node *n, Id src) {
 
 static void statements(Node *root, Loop *outer);
 
+/* True when any node in the subtree references the given binding. Used to
+   decide whether a loop iterator can be left untouched each iteration. */
+static bool binding_referenced(Node *n, Node *binding) {
+    if (!n) return false;
+    if (n->binding == binding) return true;
+    return binding_referenced(n->left, binding) ||
+           binding_referenced(n->right, binding) ||
+           binding_referenced(n->body, binding) ||
+           binding_referenced(n->next, binding) ||
+           binding_referenced(n->args, binding) ||
+           binding_referenced(n->otherwise, binding);
+}
+
 static void repeat(Node *n) {
     Loop loop = {0};
     Id begin = pc(), cond, index = 0, limit = 0;
@@ -449,9 +469,13 @@ static void repeat(Node *n) {
     }
     Id end = jump(0x42, cond);
     line(n->token);
-    // Detach a promoted iterator cell on each successful iteration.
-    if (n->form != WHILE) reset(slot(n));
-    if (n->form == LOOP) move(slot(n), index, 0);
+    // Detach a promoted iterator cell on each successful iteration. When the
+    // iterator is never referenced and never captured, its slot stays a plain
+    // number, so the per-iteration reset and copy are unobservable.
+    bool dead = n->form == LOOP && !n->addressed && !n->shared &&
+                !binding_referenced(n->body, n);
+    if (n->form != WHILE && !dead) reset(slot(n));
+    if (n->form == LOOP && !dead) move(slot(n), index, 0);
     if (n->form == EACH) {
         op(0x72, 0); arg(slot(n)); arg(slot(n)+1); arg(index);
     }
