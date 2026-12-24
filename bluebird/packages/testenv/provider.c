@@ -54,12 +54,16 @@ static bool clear_directory(int fd, unsigned depth) {
     return ok;
 }
 
+static bool owns_path(const Temp *temp) {
+    struct stat held, named;
+    return fstat(temp->fd, &held) == 0 && lstat(temp->path, &named) == 0 &&
+           held.st_dev == named.st_dev && held.st_ino == named.st_ino;
+}
+
 static bool remove_temp(Temp *temp) {
     if (temp->removed) return true;
-    struct stat held, named;
-    if (fstat(temp->fd, &held) < 0 || lstat(temp->path, &named) < 0 ||
-        held.st_dev != named.st_dev || held.st_ino != named.st_ino) return false;
-    temp->removed = clear_directory(temp->fd, 0) && rmdir(temp->path) == 0;
+    temp->removed = owns_path(temp) && clear_directory(temp->fd, 0) &&
+                    owns_path(temp) && rmdir(temp->path) == 0;
     return temp->removed;
 }
 
@@ -100,6 +104,7 @@ static BBStatus bb_impl_temp_path(BBContext *ctx) {
         packed->base.resource_borrow(ctx, handle, TEMP_DIR_KIND, &object)) return BB_PANIC;
     if (!object) return fail(ctx, "temporary directory is closed");
     const Temp *temp = object;
+    if (!owns_path(temp)) return fail(ctx, "temporary directory path has changed");
     if (api->string(ctx, temp->path, strlen(temp->path), &path)) return BB_PANIC;
     return api->result(ctx, path);
 }
