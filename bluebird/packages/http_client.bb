@@ -1,3 +1,5 @@
+from std.string import split
+from std.string import trim
 from http import parse_response
 from net import connect_host
 from net import send_all
@@ -37,14 +39,16 @@ fn validate_target(data)
             if not allowed { throw HTTPError("invalid HTTP target") }
             i = i + 1
 
-fn request_head(method, host, port, target, body)
+fn request_head(method, host, port, target, body, close_after)
     if method != "GET" and method != "HEAD" and method != "POST"
         throw HTTPError("unsupported HTTP method")
     if len(target) == 0 or len(method) + len(target) + 10 > 8192 or target[0] != "/"
         throw HTTPError("expected an origin-form HTTP target")
     validate_target(bytes(target))
     if len(body) > 1048576 { throw HTTPError("HTTP request body too large") }
-    return bytes(method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port) + "\r\nConnection: close\r\nContent-Length: " + string(len(body)) + "\r\n\r\n")
+    head = method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port) + "\r\n"
+    if close_after { head = head + "Connection: close\r\n" }
+    return bytes(head + "Content-Length: " + string(len(body)) + "\r\n\r\n")
 
 fn tail(data, start)
     rest = []
@@ -52,7 +56,21 @@ fn tail(data, start)
         append(rest, data[i])
     return bytes(rest)
 
-fn read_reply(stream, method, timeout_ms)
+fn lower_ascii(text)
+    result = []
+    for octet in bytes(text)
+        if octet >= 65 and octet <= 90 { octet = octet + 32 }
+        append(result, octet)
+    return string(bytes(result))
+
+fn peer_closes(reply)
+    for pair in reply["headers"]
+        if pair[0] == "connection"
+            for option in split(pair[1], ",")
+                if lower_ascii(trim(option)) == "close" { return true }
+    return false
+
+fn read_reply(stream, method, timeout_ms, session)
     data = bytes([])
     eof = false
     interim = 0
@@ -61,7 +79,12 @@ fn read_reply(stream, method, timeout_ms)
         if reply["complete"]
             status = reply["status"]
             if status == 101 { throw HTTPError("HTTP upgrade is unsupported") }
-            if status >= 200 { return reply }
+            if status >= 200
+                if session
+                    if reply["consumed"] != len(data)
+                        throw HTTPError("unexpected bytes after HTTP response")
+                    reply["reusable"] = not eof and not peer_closes(reply)
+                return reply
             interim = interim + 1
             if interim > 16 { throw HTTPError("too many informational responses") }
             data = tail(data, reply["consumed"])
@@ -73,14 +96,36 @@ fn read_reply(stream, method, timeout_ms)
             data = data + chunk
 
 pub fn request(method: string, host: string, port: int32, target: string, body: bytes, timeout_ms: int32) -> dict
-    head = request_head(method, host, port, target, body)
+    head = request_head(method, host, port, target, body, true)
     stream = connect_host(host, port, timeout_ms)
     reply = {}
     try
         send_all(stream, head + body, timeout_ms)
-        reply = read_reply(stream, method, timeout_ms)
+        reply = read_reply(stream, method, timeout_ms, false)
     catch e: Error
         close(stream)
         throw e
     close(stream)
     return reply
+
+
+pub fn open_session(host: string, port: int32, timeout_ms: int32) -> dict
+    authority(host, port)
+    stream = connect_host(host, port, timeout_ms)
+    return {"stream": stream, "host": host, "port": port}
+
+pub fn request_next(session: dict, method: string, target: string, body: bytes, timeout_ms: int32) -> dict
+    head = request_head(method, session["host"], session["port"], target, body, false)
+    stream: resource = session["stream"]
+    reply = {}
+    try
+        send_all(stream, head + body, timeout_ms)
+        reply = read_reply(stream, method, timeout_ms, true)
+    catch e: Error
+        close(stream)
+        throw e
+    if not reply["reusable"] { close(stream) }
+    return reply
+
+pub fn close_session(session: dict) -> none
+    close(session["stream"])

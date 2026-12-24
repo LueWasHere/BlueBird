@@ -110,7 +110,16 @@ that budget. Request and decoded response bodies have a 1 MiB limit, and
 the response wire buffer is limited to 2 MiB.
 
 This API uses explicit plain-HTTP endpoints. TLS, redirects, custom headers,
-streaming bodies, and connection reuse are future work.
+and streaming bodies are future work.
+
+For sequential requests to one origin, use
+`open_session(host, port, timeout_ms)`, then call
+`request_next(session, method, target, body, timeout_ms)`.
+The response adds a `reusable` flag. A close-delimited response or
+`Connection: close` retires the socket. A transfer or parser error also
+closes it and propagates to the caller. Call `close_session(session)`
+when done. The session performs one request at a time and never retries
+a failed request automatically.
 
 ## HTTP/1.1 server adapter
 
