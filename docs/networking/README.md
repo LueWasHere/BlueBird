@@ -145,5 +145,13 @@ caller after the accepted socket closes. The timeout applies separately
 to accept, each receive, and the final send. The wire buffer cap is 2 MiB,
 and request and response bodies are capped at 1 MiB.
 
-This adapter serves one request per connection. Persistent connections,
-custom response headers, streaming, upgrades, and sending `100 Continue` are outside its initial scope.
+For bounded HTTP/1.1 connection reuse, call
+`serve_session(listener, handler, timeout_ms, max_requests)`. It accepts
+one connection and handles up to 1,024 requests in arrival order. It uses
+the requested limit, preserves pipelined bytes between requests, and closes
+after the final response, a request with `Connection: close`, EOF, or an
+error. Each response is framed independently. Socket timeouts still apply
+per operation.
+
+Custom response headers, streaming, upgrades, and sending `100 Continue`
+remain outside this adapter's scope.
