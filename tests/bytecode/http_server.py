@@ -27,7 +27,7 @@ close(listener)
 
 
 class Server(unittest.TestCase):
-    def exchange(self, fragments, expected, output=""):
+    def exchange(self, fragments, expected, output="", keep_write_open=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ("http.bb", "http_server.bb"):
@@ -65,7 +65,8 @@ class Server(unittest.TestCase):
                             with socket.create_connection(("127.0.0.1", int(port)), timeout=3) as peer:
                                 for fragment in fragments:
                                     peer.sendall(fragment)
-                                peer.shutdown(socket.SHUT_WR)
+                                if not keep_write_open:
+                                    peer.shutdown(socket.SHUT_WR)
                                 result = bytearray()
                                 while chunk := peer.recv(4096):
                                     result.extend(chunk)
@@ -90,6 +91,12 @@ class Server(unittest.TestCase):
     def test_bad_request(self):
         self.exchange([b"GET / HTTP/1.1\r\n\r\n"],
                       b"HTTP/1.1 400 \r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+
+    def test_expect_rejected_before_body(self):
+        self.exchange([b"POST /echo HTTP/1.1\r\nHost: local\r\n"
+                       b"Content-Length: 2\r\nExpect: 100-continue\r\n\r\n"],
+                      b"HTTP/1.1 417 \r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+                      keep_write_open=True)
 
     def test_handler_error_closes_socket(self):
         self.exchange([b"GET /fail HTTP/1.1\r\nHost: local\r\n\r\n"], b"", "handler failed\n")
