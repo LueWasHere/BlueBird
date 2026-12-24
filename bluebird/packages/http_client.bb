@@ -5,6 +5,7 @@ from http import parse_response_head
 from http import parse_chunk_head
 from http import parse_trailer_section
 from net import connect_host
+from net import tls_connect
 from net import send_all
 from net import receive
 from net import close
@@ -98,12 +99,10 @@ fn read_reply(stream, method, timeout_ms, session)
                 throw HTTPError("HTTP response wire buffer too large")
             data = data + chunk
 
-pub fn request(method: string, host: string, port: int32, target: string, body: bytes, timeout_ms: int32) -> dict
-    head = request_head(method, host, port, target, len(body), true)
-    stream = connect_host(host, port, timeout_ms)
+fn single_request(stream, method, wire, timeout_ms)
     reply = {}
     try
-        send_all(stream, head + body, timeout_ms)
+        send_all(stream, wire, timeout_ms)
         reply = read_reply(stream, method, timeout_ms, false)
     catch e: Error
         close(stream)
@@ -111,6 +110,10 @@ pub fn request(method: string, host: string, port: int32, target: string, body: 
     close(stream)
     return reply
 
+pub fn request(method: string, host: string, port: int32, target: string, body: bytes, timeout_ms: int32) -> dict
+    wire = request_head(method, host, port, target, len(body), true) + body
+    stream = connect_host(host, port, timeout_ms)
+    return single_request(stream, method, wire, timeout_ms)
 
 pub fn open_session(host: string, port: int32, timeout_ms: int32) -> dict
     authority(host, port)
@@ -240,3 +243,9 @@ pub fn request_stream(method: string, host: string, port: int32, target: string,
         throw e
     close(stream)
     return reply
+
+
+pub fn request_tls(method: string, host: string, port: int32, target: string, body: bytes, ca_file: string, timeout_ms: int32) -> dict
+    wire = request_head(method, host, port, target, len(body), true) + body
+    stream = tls_connect(host, port, ca_file, timeout_ms)
+    return single_request(stream, method, wire, timeout_ms)

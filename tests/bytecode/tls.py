@@ -29,7 +29,7 @@ class TLS(unittest.TestCase):
         cls.context.minimum_version = ssl.TLSVersion.TLSv1_2
         cls.context.load_cert_chain(cls.root / "ca.pem", cls.root / "key.pem")
 
-    def exchange(self, host, trust, accepted):
+    def exchange(self, host, trust, accepted, abrupt=False):
         for mode in ("source", "embedded", "standalone"):
             with self.subTest(mode=mode), socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
@@ -76,7 +76,10 @@ catch e: NetworkError
                                 self.assertEqual(data, (
                                     f"GET / HTTP/1.1\r\nHost: localhost:{port}\r\n"
                                     "Connection: close\r\nContent-Length: 0\r\n\r\n").encode())
-                                peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n\x00\xff")
+                                if abrupt:
+                                    peer.sendall(b"HTTP/1.1 200 OK\r\n\r\npartial")
+                                else:
+                                    peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n\x00\xff")
                     except Exception as error:
                         errors.append(error)
 
@@ -88,7 +91,7 @@ catch e: NetworkError
                     else:
                         output = run("bbvm" if mode == "standalone" else "bluebird",
                                      "--module-root", self.root, "main.bbc")
-                    self.assertEqual(output, "200 [0, 255]\n" if accepted else "NetworkError\n")
+                    self.assertEqual(output, "200 [0, 255]\n" if accepted and not abrupt else "NetworkError\n")
                 finally:
                     thread.join()
                 if errors:
@@ -99,6 +102,9 @@ catch e: NetworkError
 
     def test_untrusted_certificate(self):
         self.exchange("localhost", "", False)
+
+    def test_abrupt_tls_eof_is_not_orderly_http_eof(self):
+        self.exchange("localhost", "ca.pem", True, abrupt=True)
 
     def test_ip_mismatch(self):
         self.exchange("127.0.0.1", "ca.pem", False)

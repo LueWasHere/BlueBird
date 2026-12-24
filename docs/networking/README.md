@@ -40,7 +40,7 @@ Use `127.0.0.1` or `::1` for a loopback listener. Use normal OS permissions
 and network policy when choosing an address to bind or connect to.
 
 The [integration tests](../../tests/bytecode/network.py) include a loopback
-example with an ephemeral port and binary data. HTTP client and server adapters, TLS, and asynchronous I/O are later milestones.
+example with an ephemeral port and binary data. See the HTTP and TLS sections below for higher-level interfaces.
 
 ## HTTP/1.1 parser
 
@@ -109,7 +109,7 @@ receive. DNS resolution and the total duration of the request are outside
 that budget. Request and decoded response bodies have a 1 MiB limit, and
 the response wire buffer is limited to 2 MiB.
 
-This API uses explicit plain-HTTP endpoints. TLS, redirects, and custom headers are future work.
+This API uses explicit plain-HTTP endpoints. The TLS section below documents HTTPS. Redirects and custom headers are future work.
 
 For sequential requests to one origin, use
 `open_session(host, port, timeout_ms)`, then call
@@ -225,3 +225,29 @@ print(string(receive_from(receiver, 64, 1000)["data"]))
 close(sender)
 close(receiver)
 ```
+
+
+## TLS and HTTPS
+
+The `net` provider uses OpenSSL 3.x. Building it requires the OpenSSL
+development headers and libraries. Install `pkg-config` or set
+`OPENSSL_CFLAGS` and `OPENSSL_LIBS` when building `make net`. Running the TLS
+loopback tests also requires the `openssl` command and Python with SSL.
+
+`tls_connect(host, port, ca_file, timeout_ms)` opens a verified TLS stream.
+It requires TLS 1.2 or later and matches a DNS or IP subject alternative
+name. DNS names are sent as SNI. An empty `ca_file` uses OpenSSL's system
+trust paths. An explicit PEM file supplies the trust anchors for that
+connection. Verification cannot be disabled. The connect deadline covers
+TCP connection attempts and the TLS handshake after synchronous resolution.
+
+Use `send`, `send_all`, `receive`, and `receive_exact` with the resulting
+resource. TLS EOF requires a peer close notification. An abrupt transport
+close is an error. Close releases the shared resource and attempts a
+nonblocking TLS close notification. TCP write-side half-close does not apply
+to TLS streams.
+
+`request_tls(method, host, port, target, body, ca_file, timeout_ms)` performs
+one HTTPS request and returns the buffered HTTP response. It always uses
+TLS and does not retry over plain HTTP. Server-side TLS termination and
+HTTPS connection reuse are separate extensions.

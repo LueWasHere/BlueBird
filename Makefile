@@ -107,8 +107,10 @@ build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h inclu
 
 build/net_exports.h: build/bluebird bluebird/packages/net/net.bbi bluebird/packages/net/bluebird.toml
 	build/bluebird sdk generate bluebird/packages/net > $@.tmp && mv $@.tmp $@
+OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
+OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
 build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
-	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared $< -o $@ $(OPENSSL_LIBS)
 
 .PHONY: net
 net: build/net.so
