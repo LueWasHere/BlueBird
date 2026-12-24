@@ -246,4 +246,17 @@ The benchmark suite was not modified and workloads were not changed.
 - Measurement (interleaved A/B, `taskset -c 4`, baseline `609521a` vs candidate `ca19e94`, both `-O2 -DNDEBUG`, every run's stdout verified):
   - Source execution: fib_par_100k 2273.5 -> 2022.2 ms (+11.05%), fib_seq_100k 2728.0 -> 2469.0 ms (+9.49%), empty_loop_1m 285.8 -> 256.4 ms (+10.28%); geomean speedup 1.0712x (excl. trivial). Single-call workloads startup-dominated (within noise).
   - Standalone bbvm: fib_par_100k 2317.2 -> 2077.4 ms (+10.35%), fib_seq_100k 2738.2 -> 2495.3 ms (+8.87%), empty_loop_1m 283.9 -> 257.1 ms (+9.44%); geomean speedup 1.0633x.
-- Action: committed as `ca19e94` (author/committer `LueWasHere <82827429+LueWasHere@users.noreply.github.com>`). Not yet pushed.
+- Action: committed as `ca19e94` (author/committer `LueWasHere <82827429+LueWasHere@users.noreply.github.com>`). Pushed to `origin/optimize` (fast-forward `b656e2e..57a1ac5`, includes `d69c496`, `609521a`, `ca19e94`, `57a1ac5`).
+
+## Round 6 reproduction: remaining audit leads (no committed change)
+
+Completed the audit-reproduction items that were not covered by Optimizations 6-7. All measurements on the round-6 candidate tree (`57a1ac5`), `-O2 -DNDEBUG`, `taskset -c 4`, outputs verified.
+
+- **Default vs `--release` bytecode (confirmed).** `--release` changes only integer-constant encoding: default emits constant-pool references (`MOV @1, %0` with `.const %0 int64 = 93`), release inlines the value as an immediate (`MOV @1, #93`). Instruction count is identical (26 for `fib_par_one`); the constant pool shrinks (12 -> 8 entries) and the image is smaller (1130 -> 1094 bytes). No instruction-selection or operand-encoding difference beyond integer immediates. The conformance corpus already builds and runs every program under default/`--strip`/`--release`/`--release --strip` and compares stdout to direct source execution, so this equivalence is continuously tested.
+- **ADD vs ADD_DYNAMIC (NOT reproduced).** The audit claimed ADD is slower than ADD_DYNAMIC in a single run. Isolated the two opcodes with single-operation 1M-iteration workloads (`x = x + 1` -> `ADD_DYNAMIC`, `y = 1 + y` -> `ADD`), alternating 21 rounds: ADD_DYNAMIC 176.0 ms (sd 2.1), ADD 175.0 ms (sd 2.1). ADD is ever-so-slightly faster (-0.58%), well within noise. The two opcodes are effectively equal in cost on this machine; the audit's claim does not hold here. No action.
+- **Build flags one at a time (confirmed directionally; keep `-O2`).** The audit claimed `-O3 -march=native -flto` is ~28% slower than `-O2`. Testing each flag individually against the `-O2 -DNDEBUG` baseline (same tree, alternating, medians):
+  - `-O3`: fib_par_100k -1.28%, empty_loop_1m -1.16% (slightly slower, near noise but consistently negative).
+  - `-march=native`: fib_par_100k -3.82%, empty_loop_1m -3.36% (consistently slower).
+  - `-flto`: fib_par_100k -12.04%, empty_loop_1m -15.59% (clearly slower; consistent with the Optimization 5 LTO rejection at geomean 0.8180x).
+  - None of the three flags helps; `-flto` is the worst. The portable default `-O2` (Makefile `CFLAGS ?= -O2 -g`) is the right choice and is kept. The audit's combined ~28% figure is plausible as the cumulative effect, but no individual flag is a win.
+- Conclusion: the remaining audit leads are either already addressed (Optimizations 6-7), not reproducible on this machine (ADD vs ADD_DYNAMIC), or confirm the existing portable defaults (build flags). No further code change is warranted from these leads.
