@@ -27,13 +27,16 @@ fn wrong_error()
 fn no_error()
     expect_error("ValueError", good)
 
+fn escaped()
+    throw TestError(string(bytes([65, 10, 66, 13, 67, 9, 68, 27, 69, 0, 70, 92, 71])))
+
 fn skipped()
     panic TestError("filter failed")
 
 cases = [test_case("unit good", good), test_case("unit bad", bad),
          test_case("unit bytes", mismatch), test_case("unit wrong error", wrong_error),
          test_case("unit no error", no_error), test_case("unit exception", throws),
-         test_case("other skipped", skipped)]
+         test_case("unit escaped", escaped), test_case("other skipped", skipped)]
 result = run_tests(cases, "unit ")
 print(result["passed"], result["failed"], result["skipped"])
 empty = run_tests(cases, "no match")

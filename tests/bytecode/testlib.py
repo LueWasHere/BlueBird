@@ -42,10 +42,11 @@ FAIL unit bytes [TestError] different bytes
 FAIL unit wrong error [TestError] expected IOError, got ValueError
 FAIL unit no error [TestError] expected ValueError, got no error
 FAIL unit exception [ValueError] bad input
-Tests: 1 passed, 5 failed, 1 skipped
-1 5 1
-Tests: 0 passed, 0 failed, 7 skipped
-0 0 7
+FAIL unit escaped [TestError] A\\nB\\rC\\tD\\x1bE\\x00F\\\\G
+Tests: 1 passed, 6 failed, 1 skipped
+1 6 1
+Tests: 0 passed, 0 failed, 8 skipped
+0 0 8
 PASS clean
 Tests: 1 passed, 0 failed, 0 skipped
 """)
