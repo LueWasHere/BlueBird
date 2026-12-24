@@ -85,7 +85,7 @@ static Id descriptor(const char *name) {
     if (!strcmp(name, "none")) return NONE;
     if (!strcmp(name, "Error")) return 18;
     Type t = type_name(name);
-    if (t == CALLABLE) callables = true;
+    if (t == CALLABLE || t == RESOURCE_TYPE || t == BYTES_TYPE) callables = true;
     if (t) return wire_type(t);
     Class *owner = find_class(name);
     if (!owner && !error_name(name)) fail(-1, "unknown type '%s'", name);
@@ -340,7 +340,8 @@ static void expression(Node *n, Id d) {
     case CAST:
         x = evaluate(n->left);
         y = descriptor(t->text);
-        if (y > 15) fail(t->offset, "cast requires scalar target");
+        if (y == 16) callables = true;
+        else if (y > 15 && y != 26) fail(t->offset, "cast requires scalar target");
         line(t);
         op(0xa0, 0); arg(d); arg(y); arg(x);
         break;
@@ -746,7 +747,7 @@ static void native_tables(Node *root) {
         if (!i || strcmp(exports[i-1]->provider, n->provider)) {
             word(&modules, text(n->provider));
             word(&modules, text(n->version));
-            word(&modules, 1u << 16);
+            word(&modules, n->abi_minor << 16);
             modules.count++;
         } else if (exports[i-1]->token->module != n->token->module)
             fail(-1, "conflicting module '%s'", n->provider);

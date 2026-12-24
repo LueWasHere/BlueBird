@@ -72,6 +72,44 @@ for i in 0..61
                 output = "61\n" if action.startswith("print") else ""
                 self.check(setup + action, output, expected, limited=True, stress=False)
 
+    def test_bytes_cast_version(self):
+        from fixtures import RET, image, words
+
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "cast.bbc"
+            for minor in (1, 2):
+                tables = [(i, 1, words(0)) for i in range(9, 12)] if minor == 2 else []
+                for target in (16, 17, 24, 26, 27):
+                    with self.subTest(minor=minor, target=target):
+                        # Convert the entry name to bytes, then cast the result.
+                        code = bytes([0xa0, 0x08]) + words(0, 26, 0)
+                        code += bytes([0xa0, 0]) + words(0, target, 0)
+                        data = image(code + RET, extra=tables)
+                        img.write_bytes(data[:6] + bytes([minor]) + data[7:])
+                        run = subprocess.run([BUILD / "bluebird", "verify", img],
+                                             timeout=10, capture_output=True)
+                        valid = minor == 2 and target in (16, 26)
+                        self.assertEqual(run.returncode, 0 if valid else 1, run.stderr)
+
+    def test_bytes_require_binary_mode(self):
+        self.check('''f = open("data", "w+")
+try { f.write(bytes("x")) }
+catch e: IOError { print(e.type) }
+try { f.read_bytes() }
+catch e: IOError { print(e.type) }
+f.close()''', "IOError\nIOError\n", b"")
+
+    def test_packed_bytes(self):
+        self.check('''f = open("data", "w+b")
+f.write(bytes([0, 255, 65]))
+f.seek(0)
+block: bytes = f.read_bytes(2)
+print(len(block), block[0], block[1])
+print(f.read_bytes(1) == bytes("A"), len(f.read_bytes(1)))
+f.seek(0)
+print(f.read(3)[1])
+f.close()''', "2 0 255\ntrue 0\n255\n", bytes([0, 255, 65]))
+
     def test_live_handles_survive_retry(self):
         self.check('''files = []
 for i in 0..61

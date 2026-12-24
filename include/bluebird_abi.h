@@ -2,7 +2,7 @@
 #define BLUEBIRD_ABI_H
 #include "bluebird.h"
 
-/* ABI 0.1 on Linux x86-64 and AArch64 (LP64). Offsets are bytes. */
+/* ABIs 0.1 and 0.2 on Linux x86-64 and AArch64 (LP64). Offsets are bytes. */
 #ifdef __cplusplus
 #define BB_ASSERT static_assert
 #else
@@ -64,6 +64,12 @@ BB_OFFSET(BBApi, finish, 224);
 BB_OFFSET(BBApi, raise, 232);
 BB_OFFSET(BBApi, panic, 240);
 BB_OFFSET(BBApi, call, 248);
+
+BB_SIZE(BBApiV2, 280);
+BB_OFFSET(BBApiV2, base, 0);
+BB_OFFSET(BBApiV2, resource_adopt, 256);
+BB_OFFSET(BBApiV2, resource_borrow, 264);
+BB_OFFSET(BBApiV2, resource_close, 272);
 
 #undef BB_OFFSET
 #undef BB_SIZE

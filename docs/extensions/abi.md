@@ -1,4 +1,4 @@
-# Extension ABI 0.1
+# Extension ABIs 0.1 and 0.2
 
 [Module contract](README.md) · [Image format](bytecode.md)
 
@@ -20,7 +20,9 @@ typedef struct BBModule BBModule;
 typedef BBStatus (*BBFunction)(BBContext *);
 typedef BBStatus (*BBInit)(const BBApi *, BBModule *);
 
+/* Export the initializer selected by the manifest. */
 BBStatus bb_module_init_v1(const BBApi *api, BBModule *module);
+BBStatus bb_module_init_v2(const BBApiV2 *api, BBModule *module);
 ```
 
 The symbol suffix identifies the registration protocol. Language, BBVM,
@@ -35,6 +37,14 @@ Check this prefix before reading later fields. During 0.x require exact
 major and minor and at least the required table size. From 1.0 allow newer
 minor hosts with a compatible prefix. Append fields only within a stable
 major. The [layout header](../../include/bluebird_abi.h) checks sizes and offsets on both supported targets.
+
+The 256-byte `BBApi` for 0.1 remains unchanged. The 280-byte `BBApiV2`
+for 0.2 embeds `BBApi base` at offset zero with minor 2 and the full size,
+then appends `resource_adopt`, `resource_borrow` and `resource_close` at offsets
+256, 264 and 272 on both supported targets. Check `bb_compatible_v2` on the
+outer table, then use `api->base` for common calls. The legacy compatibility
+check deliberately rejects this prefix. The [resource contract](runtime.md#native-resource-lifetime)
+applies equally to static and dynamic providers.
 
 The module builder is opaque and valid only during initialization. The
 provider declares its name, version, functions with canonical signatures,
@@ -97,7 +107,7 @@ BBStatus (*call)(BBContext *ctx, BBHandle function,
                  const BBHandle *args, size_t count, BBHandle *out);
 ```
 
-Check `bb_compatible` against the header used to build the provider.
+Check `bb_compatible` for ABI 0.1 or `bb_compatible_v2` for ABI 0.2.
 This checks the table size before the provider accesses the appended field.
 Call only from an active, VM-dispatched native function on the owner thread.
 The VM validates handles, arity, argument types and reference modes. Pass

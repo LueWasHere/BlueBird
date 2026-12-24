@@ -24,7 +24,7 @@ static Id count(BBImage *b, Reader *r) {
 
 static Id type(BBImage *b, Reader *r, bool result) {
     Id t = word(b,r);
-    if ((!t || t > 17) && t != 20 && !(result && t == NONE))
+    if ((!t || t > 17) && t != 20 && t != 25 && !(result && t == NONE))
         reject(b, "invalid external type");
     return t;
 }
@@ -72,7 +72,10 @@ void read_linkage(BBImage *b) {
     for (Id i = 0; i < modules; i++) {
         m[i].name = string(b,&r,false);
         m[i].version = string(b,&r,true);
-        if (word(b,&r) != 65536 || (i && strcmp(m[i-1].name,m[i].name) >= 0))
+        Id abi = word(b,&r);
+        m[i].abi_minor = abi >> 16;
+        if ((abi != (1u << 16) && abi != (2u << 16)) ||
+            (i && strcmp(m[i-1].name,m[i].name) >= 0))
             reject(b,"invalid module order or ABI");
     }
     if (r.pos != r.end) reject(b,"trailing module data");
@@ -93,6 +96,13 @@ void read_linkage(BBImage *b) {
         if (sig >= n || sig > next) reject(b,"invalid external signature");
         if (sig == next) next++;
         e->signature = &s[sig];
+        if (e->module->abi_minor == 1) {
+            if (e->signature->result == 25) reject(b, "resource result requires ABI 0.2");
+            charge(b, e->signature->arity);
+            for (Id j = 0; j < e->signature->arity; j++)
+                if (e->signature->params[j].type == 25)
+                    reject(b, "resource parameter requires ABI 0.2");
+        }
     }
     if (used != modules || next != n || r.pos != r.end) reject(b,"invalid external table");
 }

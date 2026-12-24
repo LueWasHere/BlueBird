@@ -289,6 +289,7 @@ bool is_error(BBImage *b, Id t) {
 }
 
 static void descriptor(BBImage *b, Id t) {
+    if ((t == 25 || t == 26) && b->minor == 2) return;
     if (t > (b->minor == 2 ? 20u : 19u) && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
 }
 
@@ -311,7 +312,10 @@ static void declarations(BBImage *b) {
         t->name = name_id(b, word(b, &r));
         t->kind = read_le(b, &r, 1);
         t->owner = word(b, &r);
-        if (b->minor == 2 && literal(b, t->name, "callable")) reject(b, "reserved type name");
+        if (b->minor == 2 && (literal(b, t->name, "callable") ||
+                              literal(b, t->name, "resource") ||
+                              literal(b, t->name, "bytes")))
+            reject(b, "reserved type name");
         static const char *reserved[] = {"bool","int8","int16","int32","int64",
             "Uint8","Uint16","Uint32","Uint64","float32","float64","Ufloat32",
             "Ufloat64","char","string","list","dict","dictionary","Error","class","none"};
@@ -386,7 +390,7 @@ static void functions(BBImage *b) {
         f->slot = allocate(b, f->slots, sizeof(Binding));
         for (Id j = 0; j < f->slots; j++) {
             Binding a = binding(b, &r, b->minor == 2 && j < f->arity ? 3 : 1);
-            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20)))
+            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20 && a.type != 25 && a.type != 26)))
                 reject(b, "invalid reference parameter");
             f->slot[j] = a;
         }
