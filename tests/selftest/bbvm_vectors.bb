@@ -245,3 +245,253 @@ pub fn execution_vectors()
     append(vectors, ["error", frame(error, 1, []), bytes([]), string(bytes([117, 110, 99, 97, 117, 103, 104, 116, 32, 116, 104, 114, 111, 119, 58, 32, 60, 101, 110, 116, 114, 121, 62]))])
     return vectors
 
+
+fn linked_vector(signature, module, exports, code)
+    names = ["<entry>", "sample", "1.0.0", "twice"]
+    pool = words([len(names)])
+    for name in names
+        pool = pool + bytes([15]) + words([len(name)]) + bytes(name)
+    data = image(code, [], [[9, 1, words(signature)], [10, 1, words(module)],
+                           [11, 1, words(exports)]], bytes([]), [[1, pool]])
+    return slice(data, 0, 6) + bytes([2]) + slice(data, 7, len(data))
+
+pub fn external_vector(signature, module, code)
+    return linked_vector(signature, module, [1, 0, 3, 0], code)
+
+pub fn linkage_vectors()
+    sig = [1, 0, 5, 0]
+    module = [1, 1, 2, 65536]
+    exports = [1, 0, 3, 0]
+    bad_call = bytes([178, 0]) + words([0, 0, 0]) + le(1, 2)
+    load = bytes([176, 0]) + words([0, 1, 0])
+    call = bytes([177, 0]) + words([0, 0, 0]) + le(0, 2)
+    code = load + call + print_op() + ret_op()
+    cases = [[true, linked_vector(sig, module, exports, code)]]
+    for bad in [bytes([179, 12]) + words([0, 1]) + ret_op(),
+        bad_call + ret_op(), bytes([178, 0]) + words([0, 1, 0]) + le(0, 2) + ret_op()]
+        append(cases, [false, linked_vector(sig, module, exports, bad)])
+    for bad in [[1, 1, 3, 4, 2, 5, 0], [1, 0, 5, 17], [1, 0, 19, 0],
+        [1, 0, 4294967294, 0], [2, 0, 5, 0, 0, 5, 0]]
+        append(cases, [false, linked_vector(bad, module, exports, code)])
+    for bad in [[1, 1, 2, 1], [1, 1, 3, 65536]]
+        append(cases, [false, linked_vector(sig, bad, exports, code)])
+    for bad in [[0], [1, 1, 3, 0], [2, 0, 3, 0, 0, 3, 0]]
+        append(cases, [false, linked_vector(sig, module, bad, code)])
+    return cases
+
+fn instruction(code, fields, mode, count)
+    data = bytes([code, mode]) + words(fields)
+    if count >= 0 { data = data + le(count, 2) }
+    return data
+
+fn show(base, count)
+    return bytes([192, 0, 0, 0]) + words([base]) + le(count, 2)
+
+fn number(slot, value)
+    return instruction(17, [slot, value], 12, -1)
+
+fn prepend(value, values)
+    result = [value]
+    for other in values { append(result, other) }
+    return result
+
+fn heap_program(main, methods, classes, types, bindings, globals)
+    names = ["entry", "Counter", "count", "init", "next", "base", "Child", "defaults"]
+    pool = words([len(names)])
+    for name in names { pool = pool + bytes([15]) + words([len(name)]) + bytes(name) }
+    tables = [[1, pool]]
+    if len(classes) > 0
+        append(tables, [2, types])
+        append(tables, [5, classes])
+    if len(globals) > 0 { append(tables, [3, globals]) }
+    if len(bindings) == 0
+        for i in 0..6 { append(bindings, [0, 0]) }
+    functions = words([1 + len(methods), 0, 4294967295, 0, len(bindings), 4294967294, 0, 0, len(main)])
+    for slot in bindings { functions = functions + words(slot) }
+    code = main
+    for method in methods
+        slots = method[5]
+        body = method[6]
+        functions = functions + words([method[0], method[1], method[2] + method[3] * 65536,
+                                       len(slots), method[4], 0, len(code), len(body)])
+        for slot in slots { functions = functions + words([slot, 0]) }
+        code = code + body
+    append(tables, [4, functions])
+    return image(code, [], [], bytes([]), tables)
+
+fn add_methods(original, more)
+    for method in more { append(original, method) }
+    return original
+fn heap_instances()
+    vectors = []
+    counter = words([1]) + bytes([1]) + words([0])
+    types = words([1]) + counter
+    classes = words([1, 1, 0, 1, 2, 5, 0, 3, 1, 2, 3])
+    defaults = [7, 0, 9, 0, 4294967294, [256], instruction(99, [0, 2, 40], 12, -1) + ret_op()]
+    initializer = [3, 0, 5, 0, 4294967294, [256, 0], instruction(98, [1, 0, 2], 0, -1) + instruction(32, [1, 1, 1], 48, -1) + instruction(99, [0, 2, 1], 0, -1) + ret_op()]
+    bump = [4, 0, 1, 0, 5, [256, 0], slice(initializer[len(initializer) -1], 0, len(initializer[len(initializer) -1]) -2) + instruction(2, [1], 0, -1)]
+    methods = [defaults, initializer, bump]
+    create = instruction(96, [0, 0], 0, -1) + instruction(97, [1, 0, 0], 0, 0)
+    invoke = instruction(81, [3, 1, 4, 0], 0, 0)
+    test = instruction(17, [2, 1], 0, -1) + invoke + instruction(98, [4, 2, 2], 0, -1) + show(3, 2) + ret_op()
+    wrapper_types = words([2]) + counter + words([6]) + bytes([1]) + words([1])
+    wrapper_classes = words([2]) + slice(classes, 4, len(classes)) + words([6, 0, 1, 5, 256, 0, 0])
+    wrap = create + instruction(96, [2, 1], 0, -1) + instruction(97, [3, 2, 0], 0, 0) + instruction(99, [3, 5, 1], 0, -1)
+    step = instruction(102, [4, 3, 5], 0, -1) + instruction(81, [4294967295, 4, 4, 0], 0, 0)
+    read = instruction(98, [4, 3, 5], 0, -1) + instruction(98, [5, 4, 2], 0, -1) + show(5, 1)
+    append(vectors, ["borrow-field", heap_program(wrap + step + read + ret_op(), methods, wrapper_classes, wrapper_types, [], bytes([])), bytes([52, 50, 10]), ""])
+    hold = instruction(103, [2, 1], 0, -1) + number(1, 0) + instruction(81, [3, 2, 4, 0], 0, 0)
+    append(vectors, ["receiver-replaced", heap_program(create + hold + show(3, 1) + ret_op(), methods, classes, types, [], bytes([])), bytes([52, 50, 10]), ""])
+    append(vectors, ["instance-copy", heap_program(create + test, methods, classes, types, [], bytes([])), bytes([52, 50, 32, 52, 49, 10]), ""])
+    append(vectors, ["immutable-self", heap_program(create + invoke + ret_op(), methods, classes, types, [[0, 0], [0, 1], [0, 0], [0, 0]], bytes([])), bytes([]), string(bytes([105, 109, 109, 117, 116, 97, 98, 108, 101, 32, 105, 110, 115, 116, 97, 110, 99, 101]))])
+    private = words([1, 1, 0, 1, 2, 5, 2, 3, 1, 2, 3])
+    append(vectors, ["private", heap_program(create + test, methods, private, types, [], bytes([])), bytes([]), string(bytes([112, 114, 105, 118, 97, 116, 101, 32, 102, 105, 101, 108, 100]))])
+    types = words([2]) + counter + words([6]) + bytes([1]) + words([1])
+    classes = words([2]) + slice(classes, 4, len(classes)) + words([6, 1, 0, 0, 2, 4, 5])
+    child_init = [3, 1, 5, 0, 4294967294, [257], instruction(100, [0, 0], 0, 0) + ret_op()]
+    override = [4, 1, 1, 0, 5, [257, 0], instruction(101, [1, 0, 4, 0], 0, 0) + instruction(32, [1, 1, 1], 48, -1) + instruction(2, [1], 0, -1)]
+    child = instruction(96, [0, 1], 0, -1) + slice(create, 10, len(create)) + test
+    append(vectors, ["super", heap_program(child, add_methods(methods, [child_init, override]), classes, types, [], bytes([])), bytes([52, 51, 32, 52, 49, 10]), ""])
+    bad = child_init
+    bad[len(bad) - 1] = ret_op()
+    append(vectors, ["missing-base", heap_program(child, add_methods(methods, [bad, override]), classes, types, [], bytes([])), bytes([]), string(bytes([98, 97, 115, 101, 32, 110, 111, 116, 32, 105, 110, 105, 116, 105, 97, 108, 105, 122, 101, 100]))])
+    return vectors
+
+pub fn heap_vectors()
+    vectors = []
+    alias = number(0, 10) + instruction(128, [1, 0], 0, -1)
+    write = instruction(129, [1, 20], 12, -1)
+    link = instruction(19, [0, 1], 0, -1)
+    glob = words([1, 0, 0, 0])
+    linked = alias + link + write + instruction(17, [2, 0], 4, -1)
+    append(vectors, ["link-alias", heap_program(linked + show(0, 3) + ret_op(), [], bytes([]), bytes([]), [], glob), bytes([50, 48, 32, 50, 48, 32, 50, 48, 10]), ""])
+    append(vectors, ["link-twice", heap_program(alias + link + link + ret_op(), [], bytes([]), bytes([]), [], glob), bytes([]), string(bytes([103, 108, 111, 98, 97, 108, 32, 97, 108, 114, 101, 97, 100, 121, 32, 105, 110, 105, 116, 105, 97, 108, 105, 122, 101, 100]))])
+    rebound = alias + number(2, 7) + instruction(130, [1, 2], 0, -1) + write
+    append(vectors, ["rebind", heap_program(rebound + show(0, 3) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([49, 48, 32, 50, 48, 32, 50, 48, 10]), ""])
+    append(vectors, ["cycle", heap_program(alias + instruction(130, [0, 1], 0, -1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([]), string(bytes([114, 101, 102, 101, 114, 101, 110, 99, 101, 32, 99, 121, 99, 108, 101]))])
+    append(vectors, ["alias", heap_program(alias + write + show(0, 2) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([50, 48, 32, 50, 48, 10]), ""])
+    append(vectors, ["detach", heap_program(alias + instruction(16, [0], 0, -1) + number(0, 7) + write + show(0, 2) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([55, 32, 50, 48, 10]), ""])
+    append(vectors, ["replace", heap_program(alias + number(1, 7) + show(0, 2) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([49, 48, 32, 55, 10]), ""])
+    append(vectors, ["immutable", heap_program(alias + write + ret_op(), [], bytes([]), bytes([]), [[5, 1], [0, 0]], bytes([])), bytes([]), string(bytes([105, 109, 109, 117, 116, 97, 98, 108, 101]))])
+    make = [1, 4294967295, 0, 1, 0, [2], instruction(3, [0], 0, -1)]
+    call = number(0, 10) + instruction(80, [1, 1, 0], 0, 1)
+    churn = number(2, 10000) + instruction(112, [3, 0], 0, 2) + instruction(33, [2, 2, 1], 48, -1) + instruction(52, [4, 2, 0], 48, -1) + instruction(65, [4, len(call) + 10], 0, -1)
+    append(vectors, ["escape", heap_program(call + churn + write + show(1, 1) + ret_op(), [make], bytes([]), bytes([]), [], bytes([])), bytes([50, 48, 10]), ""])
+    append(vectors, ["escape-type", heap_program(call + instruction(129, [1, 300], 12, -1) + ret_op(), [make], bytes([]), bytes([]), [], bytes([])), bytes([]), string(bytes([111, 117, 116, 32, 111, 102, 32, 114, 97, 110, 103, 101]))])
+    items = number(0, 1) + number(1, 2) + instruction(112, [2, 0], 0, 2)
+    copied = items + instruction(17, [3, 2], 0, -1) + instruction(116, [2, 3], 12, -1)
+    append(vectors, ["list", heap_program(copied + instruction(115, [3, 1, 7], 60, -1) + show(2, 2) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([91, 49, 44, 32, 50, 44, 32, 51, 93, 32, 91, 49, 44, 32, 55, 93, 10]), ""])
+    append(vectors, ["index", heap_program(items + instruction(114, [0, 2, 1], 48, -1) + show(0, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([50, 10]), ""])
+    append(vectors, ["bounds", heap_program(items + instruction(114, [0, 2, 2], 48, -1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([]), string(bytes([105, 110, 100, 101, 120, 32, 111, 117, 116, 32, 111, 102, 32, 114, 97, 110, 103, 101]))])
+    update = instruction(128, [3, 2], 0, -1) + instruction(116, [3, 9], 12, -1)
+    append(vectors, ["alias-list", heap_program(items + update + show(2, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([91, 49, 44, 32, 50, 44, 32, 57, 93, 10]), ""])
+    ref = instruction(128, [3, 2], 0, -1)
+    for row in [[120, [0, 9], 60, bytes([91, 57, 44, 32, 50, 93, 10])], [121, [9], 12, bytes([91, 49, 44, 32, 50, 44, 32, 57, 93, 10])]]
+        code = row[0]
+        args = row[1]
+        mode = row[2]
+        output = row[3]
+        append(vectors, ["strict-" + string(code), heap_program(items + ref + instruction(code, prepend(3, args), mode, -1) + show(2, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), output, ""])
+        append(vectors, ["non-alias-" + string(code), heap_program(items + instruction(code, prepend(2, args), mode, -1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([]), string(bytes([101, 120, 112, 101, 99, 116, 101, 100, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101]))])
+    append(vectors, ["legacy-put", heap_program(items + ref + instruction(115, [3, 0, 9], 60, -1) + show(2, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([91, 57, 44, 32, 50, 93, 10]), ""])
+    pairs = instruction(17, [0, 2], 8, -1) + number(1, 9)
+    mapping = pairs + instruction(113, [2, 0], 0, 2) + instruction(115, [2, 5, 8], 56, -1)
+    keys = instruction(118, [3, 2], 0, -1) + instruction(117, [4, 2], 0, -1)
+    append(vectors, ["keys", heap_program(mapping + keys + show(2, 3) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([123, 99, 111, 117, 110, 116, 58, 32, 57, 44, 32, 98, 97, 115, 101, 58, 32, 56, 125, 32, 91, 99, 111, 117, 110, 116, 44, 32, 98, 97, 115, 101, 93, 32, 50, 10]), ""])
+    append(vectors, ["duplicate-key", heap_program(pairs + instruction(17, [2, 0], 0, -1) + number(3, 2) + instruction(113, [4, 0], 0, 4) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([]), string(bytes([100, 117, 112, 108, 105, 99, 97, 116, 101, 32, 107, 101, 121]))])
+    strings = number(0, 42) + instruction(161, [1, 0], 0, -1) + instruction(162, [2, 2, 1], 8, -1)
+    global_text = instruction(18, [0, 2], 0, -1) + instruction(16, [2], 0, -1) + instruction(17, [0, 0], 4, -1)
+    append(vectors, ["global-string", heap_program(strings + global_text + show(0, 1) + ret_op(), [], bytes([]), bytes([]), [], words([1, 0, 15, 0])), bytes([99, 111, 117, 110, 116, 52, 50, 10]), ""])
+    nested = strings + instruction(112, [3, 2], 0, 1) + instruction(16, [2], 0, -1) + instruction(161, [0, 3], 0, -1)
+    append(vectors, ["nested", heap_program(nested + show(0, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([])), bytes([91, 99, 111, 117, 110, 116, 52, 50, 93, 10]), ""])
+    for item in heap_instances() { append(vectors, item) }
+    return vectors
+
+pub fn heap_pressure()
+    setup = number(0, 42) + instruction(128, [1, 0], 0, -1) + instruction(16, [0], 0, -1) + instruction(17, [2, 0], 8, -1) + (repeat(instruction(162, [2, 2, 2], 0, -1), 13)) + number(3, 2048)
+    loop = instruction(162, [4, 2, 2], 0, -1) + instruction(33, [3, 3, 1], 48, -1) + instruction(52, [5, 3, 0], 48, -1) + instruction(65, [5, len(setup)], 0, -1)
+    return heap_program(setup + loop + show(1, 1) + ret_op(), [], bytes([]), bytes([]), [], bytes([]))
+
+
+pub fn packed_vectors()
+    empty = [[9, 1, words([0])], [10, 1, words([0])], [11, 1, words([0])]]
+    vectors = []
+    for name in ["Packet", "bytes", "resource", "callable"]
+        pool = words([2]) + bytes([15]) + words([7]) + bytes("<entry>") +
+            bytes([15]) + words([len(name)]) + bytes(name)
+        tables = [[1, pool], [2, words([1, 1]) + bytes([1]) + words([0])],
+                  [5, words([1, 1, 0, 0, 0])]]
+        data = image(ret_op(), [], empty, bytes([]), tables)
+        diagnostic = "reserved type name"
+        if name == "Packet" { diagnostic = "" }
+        append(vectors, [name, slice(data, 0, 6) + bytes([2]) + slice(data, 7, len(data)), "", diagnostic])
+    cast = bytes([160, 8]) + words([0, 26, 0])
+    for op in [39, 162]
+        code = cast + bytes([op, 0]) + words([0, 0, 0]) + print_op() + ret_op()
+        data = image(code, [], empty, bytes([]), [])
+        output = ""
+        diagnostic = "expected strings"
+        if op == 39
+            output = "<bytes>\n"
+            diagnostic = ""
+        append(vectors, [string(op), slice(data, 0, 6) + bytes([2]) + slice(data, 7, len(data)), output, diagnostic])
+    return vectors
+
+fn load_function(target, kind, mode)
+    return bytes([176, mode]) + words([0, kind, target])
+fn call_function(dest, source, count, mode, base)
+    return bytes([177, mode]) + words([dest, source, base]) + le(count, 2)
+
+fn callable_image(main, tables, result, slot, flags, minor, arity, slots, handlers)
+    body = bytes([2, 3]) + words([42])
+    if result == 4294967294 { body = ret_op() }
+    functions = words([2, 0, 4294967295, 0, slots, 4294967294, 0, 0, len(main), slot, flags]) +
+        repeat(words([0, 0]), slots - 1) +
+        words([1, 4294967295, arity * 65536, arity, result, 0, len(main), len(body)]) +
+        repeat(words([0, 0]), arity)
+    data = image(main, handlers, tables, body, [[4, functions]])
+    return slice(data, 0, 6) + le(minor, 2) + slice(data, 8, len(data))
+
+pub fn callable_vectors()
+    tables = [[9, 1, words([0])], [10, 1, words([0])], [11, 1, words([0])]]
+    load = load_function(1, 0, 0)
+    call = call_function(0, 0, 0, 0, 0)
+    ret = ret_op()
+    valid = load + call + ret
+    absent = 4294967295
+    none_type = 4294967294
+    vectors = [
+        ["indirect result", callable_image(load + call + print_op() + ret, tables, 5, 0, 0, 2, 0, 1, []), "42\n"],
+        ["discard none", callable_image(load + call_function(absent, 0, 0, 0, 0) + ret, tables, none_type, 20, 0, 2, 0, 1, []), ""]]
+    guarded = load + call_function(1, 0, 0, 0, 0)
+    handler = [words([0, len(load), len(guarded), len(guarded) + len(ret), 18, 0])]
+    read = bytes([192, 0, 0, 0]) + words([1]) + le(1, 2)
+    append(vectors, ["exception destination", callable_image(guarded + ret + read + ret, tables, 5, 0, 0, 2, 0, 2, handler)])
+    append(vectors, ["uninitialized argument", callable_image(load + call_function(absent, 0, 1, 0, 1) + ret, tables, 5, 0, 0, 2, 1, 2, [])])
+    for item in [["known integer", bytes([17, 12]) + words([0, 3]) + call + ret],
+        ["entry", load_function(0, 0, 0) + ret], ["bad id", load_function(2, 0, 0) + ret],
+        ["external", load_function(1, 1, 0) + ret], ["kind", load_function(1, 2, 0) + ret],
+        ["destination mode", load_function(1, 0, 1) + ret], ["uninitialized", call + ret],
+        ["bad source", call_function(0, 1, 0, 0, 0) + ret], ["immediate", call_function(0, 0, 0, 12, 0) + ret],
+        ["window", load + call_function(0, 0, 2, 0, 0) + ret], ["truncated", load + slice(call, 0, len(call) - 1)],
+        ["wrong arity", load + call_function(0, 0, 1, 0, 0) + ret]]
+        append(vectors, [item[0], callable_image(item[1], tables, 5, 0, 0, 2, 0, 1, [])])
+    for item in [["legacy opcode", valid, [], 5, 0, 0, 1], ["legacy descriptor", ret, [], 5, 20, 0, 1],
+        ["descriptor", ret, tables, 5, 21, 0, 2], ["flags", ret, tables, 5, 0, 2, 2],
+        ["missing", valid, [tables[0], tables[1]], 5, 0, 0, 2],
+        ["optional", valid, [[9, 0, words([0])], tables[1], tables[2]], 5, 0, 0, 2],
+        ["nonempty", valid, [[9, 1, words([1])], tables[1], tables[2]], 5, 0, 0, 2],
+        ["trailing", valid, [tables[0], tables[1], [11, 1, words([0, 0])]], 5, 0, 0, 2],
+        ["capture none", valid, tables, none_type, 0, 0, 2]]
+        append(vectors, [item[0], callable_image(item[1], item[2], item[3], item[4], item[5], item[6], 0, 1, [])])
+    return vectors
+
+pub fn large_callable_image()
+    padding = repeat(repeat(repeat(bytes([0]), 100), 100), 90)
+    jump = bytes([64, 0]) + words([900006])
+    raise = bytes([145, 2]) + words([0])
+    first = len(jump) + len(padding)
+    next = first + len(raise)
+    handlers = [words([0, first, next, next, 18, 0])]
+    tables = [[9, 1, words([0])], [10, 1, words([0])], [11, 1, words([0])]]
+    return callable_image(jump + padding + raise + print_op() + ret_op(), tables, 5, 0, 0, 2, 0, 1, handlers)

@@ -10,8 +10,9 @@ from testlib import run_fixtures_or_fail
 from testlib import test_case
 from std.string import split
 from std.string import trim
+from std.string import find
+from std.string import starts_with
 from std.string import ends_with
-from std.path import basename
 
 fn setup(name) { return temp_dir() }
 fn teardown(fixture) { close_temp(fixture) }
@@ -38,17 +39,47 @@ fn command(bin, exe, args, stdlib, cwd)
     for item in args { append(cmd, item) }
     return invoke(cmd, cwd)
 
+fn trace(stderr)
+    frames = []
+    for line in split(stderr, "\n")
+        if starts_with(line, "  at ")
+            append(frames, split(line, " (")[0])
+    return frames
+
+fn after(text, delimiter)
+    offset = find(text, delimiter)
+    assert_true(offset >= 0, "missing diagnostic delimiter")
+    tail = ""
+    for i in (offset + len(delimiter))..len(text) { tail = tail + text[i] }
+    return tail
+
+fn compare_runtime_error(direct, compiled, label)
+    source = string(direct["stderr"])
+    image = string(compiled["stderr"])
+    source_line = split(source, "\n")[0]
+    image_line = split(image, "\n")[0]
+    message = after(source_line, ": error: ")
+    detail = after(after(image_line, ", pc "), ": ")
+    assert_equal(split(detail, " [example.bb:")[0], message, label + ": error message")
+    frames = trace(image)
+    assert_true(len(frames) > 0, label + ": missing trace")
+    source_frames = trace(source)
+    assert_equal(len(frames), len(source_frames), label + ": trace depth")
+    for i in 0..len(frames) { assert_equal(frames[i], source_frames[i], label + ": trace frame") }
+
 fn compare_program(path, cwd, gcc, clang, stdlib)
     data = read_binary_fixture(path, 1048576)
     if ends_with(path, "readme/fib_naive.bb") { data = data + bytes("\nprint(fib_naive(93))\n") }
     if ends_with(path, "readme/fib_idiomatic.bb") { data = data + bytes("\nprint(fib_idiomatic(93))\n") }
     source = cwd + "/example.bb"
     artifact = cwd + "/example.bbc"
+    invoke(["rm", "-f", "--", artifact], cwd)
     write_binary_fixture(source, data)
     direct_a = command(gcc, "bluebird", ["example.bb"], stdlib, cwd)
     direct_b = command(clang, "bluebird", ["example.bb"], stdlib, cwd)
     peers(direct_a, direct_b, path + " source")
     assert_true(direct_a["exit_code"] == 0 or direct_a["exit_code"] == 1, path + ": unexpected source exit")
+    assert_equal(invoke(["test", "!", "-e", artifact], cwd)["exit_code"], 0, path + ": source wrote an image")
     for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
         args = ["build", "example.bb"]
         for flag in flags { append(args, flag) }
@@ -73,8 +104,10 @@ fn compare_program(path, cwd, gcc, clang, stdlib)
                 peers(a, b, label + " " + exe)
                 assert_equal(a["exit_code"], direct_a["exit_code"], label + ": compiled exit")
                 assert_equal(a["stdout"], direct_a["stdout"], label + ": compiled stdout")
+                if direct_a["exit_code"] == 1 { compare_runtime_error(direct_a, a, label) }
         else
             peers(build_a, direct_a, label + " rejected source")
+            assert_equal(invoke(["test", "!", "-e", artifact], cwd)["exit_code"], 0, label + ": rejected image exists")
 
 fn run_matrix(fixture)
     gcc = binary_path("BB_GCC_BUILD")

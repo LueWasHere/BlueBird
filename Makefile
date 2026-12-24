@@ -116,6 +116,9 @@ OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
 build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
 	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared $< -o $@ $(OPENSSL_LIBS)
 
+build/loopback-test-peer: tests/network/loopback_peer.c | build
+	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) $(LDFLAGS) $< -o $@ $(OPENSSL_LIBS)
+
 .PHONY: net
 net: build/net.so
 	install -d build/packages/net
@@ -140,7 +143,7 @@ testenv: build/testenv.so
 
 SELFTEST_TIMEOUT_MS ?= 30000
 .PHONY: test-selfhosted
-test-selfhosted: all testlib testenv
+test-selfhosted: all testlib testenv net build/packet.so build/box.so build/sample.so build/missing.so build/callbacks.so build/loopback-test-peer build/linkage-test build/contracts.so
 	@set -e; work=$$(mktemp -d build/selftest.XXXXXXXX); \
 	trap 'rm -rf -- "$$work"' EXIT; \
 	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \
