@@ -1,5 +1,6 @@
 name: BlueBird C17
 on:
+  workflow_dispatch:
   push:
     branches: [dev, master]
   pull_request:
@@ -8,9 +9,19 @@ on:
 permissions:
   contents: read
 
+# Supersede stale PR runs, but retain the result for each branch push.
+concurrency:
+  group: bluebird-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
-    runs-on: ubuntu-24.04
+  gcc:
+    name: GCC regression suite (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -18,12 +29,81 @@ jobs:
           persist-credentials: false
       - name: Build and run the README quick start
         run: |
-          make
+          make -j2 CC=gcc
           test "$(build/bluebird bluebird/examples/00_minimal.bb)" = ok
+      - name: Verify frozen BBVM images with both runners
+        run: python3 tests/compat/check.py
+      - name: Run seeded grammar and verifier checks
+        run: python3 tests/randomized.py --seed 42
       - name: Run unit tests, examples and regressions
-        run: make test
-      - name: Rebuild with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: make CC=gcc test
+
+  portability:
+    name: GCC and Clang bytecode parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Record GCC images and execution results
+        run: |
+          make -j2 CC=gcc
+          python3 tests/bytecode/conformance.py --vm --record "$RUNNER_TEMP/gcc-corpus"
+      - name: Compare Clang images and run GCC images with both Clang runners
+        run: |
+          make clean
+          make -j2 CC=clang
+          python3 tests/bytecode/conformance.py --vm --compare "$RUNNER_TEMP/gcc-corpus"
+      - name: Run the full suite with Clang
+        run: make CC=clang test
+
+  sanitizers:
+    name: Memory and undefined behavior
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build with AddressSanitizer and UndefinedBehaviorSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
         run: make sanitize
+
+  performance:
+    name: Benchmark comparison (advisory)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - name: Compare PR merge with its base on the same machine
+        run: |
+          make -j2 CC=gcc
+          make -C baseline -j2 CC=gcc
+          python3 tests/performance.py baseline
+
+  # Both branch rulesets require the exact check name "test".
+  test:
+    needs: [gcc, portability, sanitizers]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every suite to pass
+        env:
+          GCC: ${{ needs.gcc.result }}
+          PORTABILITY: ${{ needs.portability.result }}
+          SANITIZERS: ${{ needs.sanitizers.result }}
+        run: |
+          echo "GCC=$GCC portability=$PORTABILITY sanitizers=$SANITIZERS"
+          test "$GCC" = success && test "$PORTABILITY" = success && test "$SANITIZERS" = success
