@@ -33,7 +33,7 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net testlib
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
@@ -119,3 +119,8 @@ net: build/net.so
 	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
 	install -m 755 build/net.so build/packages/net/
 	install -m 644 bluebird/packages/http.bb bluebird/packages/http_client.bb bluebird/packages/http_server.bb build/packages/
+
+.PHONY: testlib
+testlib:
+	install -d build/packages
+	install -m 644 bluebird/packages/testlib.bb build/packages/

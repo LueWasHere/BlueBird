@@ -14,7 +14,7 @@ class TestLibrary(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             shutil.copyfile(ROOT / "tests/testlib" / f"{name}.bb", work / "main.bb")
-            library = ROOT / "bluebird/packages/testlib.bb"
+            library = BUILD / "packages/testlib.bb"
             if library.exists():
                 shutil.copyfile(library, work / "testlib.bb")
 
@@ -55,6 +55,8 @@ Tests: 1 passed, 0 failed, 0 skipped
 PASS good
 Tests: 1 passed, 1 failed, 0 skipped
 """, "test suite failed")
+    def test_empty_selection_status(self):
+        self.check("empty", "Tests: 0 passed, 0 failed, 1 skipped\n", "test suite failed")
 
 
 if __name__ == "__main__":
