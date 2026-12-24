@@ -245,3 +245,29 @@ The checks also compare public signatures against `bluebird/std/*.bb`,
 check local link destinations and compare the vector snippets with the SDK
 example. The full `make test` suite runs in CI and also exercises the vector
 and callback examples with native providers.
+
+## GitHub Actions
+
+On pushes and pull requests to `dev` and `master`, the required `test`
+check waits for the GCC suite, the Clang and bytecode comparison job,
+and the sanitizer suite. Open the failed job for the diagnostic.
+The comparison checks byte-for-byte image equality across compiler builds
+and runs the GCC images with both Clang-built runners.
+
+For a syntax change, add a small program with `# out: ` lines under
+`tests/programs/`. Include an operation that uses the resulting value so
+the test checks runtime behavior. Add invalid forms under `tests/rejects/`.
+The corpus runner picks up both directories automatically.
+
+To reproduce the compiler comparison from the repository root, run
+
+```sh
+snapshot=$(mktemp -d)
+make clean
+make CC=gcc
+python3 tests/bytecode/conformance.py --vm --record "$snapshot/corpus"
+make clean
+make CC=clang
+python3 tests/bytecode/conformance.py --vm --compare "$snapshot/corpus"
+make CC=clang test
+```
