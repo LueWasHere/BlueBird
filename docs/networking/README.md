@@ -40,11 +40,11 @@ Use `127.0.0.1` or `::1` for a loopback listener. Use normal OS permissions
 and network policy when choosing an address to bind or connect to.
 
 The [integration tests](../../tests/bytecode/network.py) include a loopback
-example with an ephemeral port and binary data. HTTP client and server adapters, TLS, and asynchronous I/O are later milestones.
+example with an ephemeral port and binary data. See the HTTP and TLS sections below for higher-level interfaces.
 
 ## HTTP/1.1 parser
 
-Copy `bluebird/packages/http.bb` next to your source and import
+Run `make net` and copy `build/packages/http.bb` next to your source and import
 `parse_request` or `parse_response` from `http`. The parser is written in
 BlueBird and can run with `--no-native`.
 
@@ -74,7 +74,8 @@ boundary and ignore framing headers.
 This first parser supports CRLF, fixed-length and chunked bodies, and
 close-delimited responses. It rejects duplicate Content-Length, combined
 Transfer-Encoding and Content-Length, and transfer codings other than
-chunked. Chunk extensions are currently rejected. Limits are 8 KiB per start
+chunked. Well-formed chunk extensions are ignored within the 128-byte
+chunk-line limit. Other limits are 8 KiB per start
 or header line, 32 KiB and 100 fields per header or trailer section, 4,096
 chunks, and 1 MiB of decoded body data. Targets and authority are returned
 for caller validation. Socket adapters and HTTP client/server APIs are
@@ -84,8 +85,8 @@ separate stages.
 
 ## HTTP/1.1 client
 
-Copy `bluebird/packages/http_client.bb` and `bluebird/packages/http.bb` beside
-your source, then stage the `net` package there with the procedure above.
+Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
+directory from `build/packages` beside your source.
 
 ```text
 from http_client import request
@@ -109,13 +110,39 @@ receive. DNS resolution and the total duration of the request are outside
 that budget. Request and decoded response bodies have a 1 MiB limit, and
 the response wire buffer is limited to 2 MiB.
 
-This API uses explicit plain-HTTP endpoints. TLS, redirects, custom headers,
-streaming bodies, and connection reuse are future work.
+This API uses explicit plain-HTTP endpoints. The TLS section below documents HTTPS. Redirects and custom headers are future work.
+
+For sequential requests to one origin, use
+`open_session(host, port, timeout_ms)`, then call
+`request_next(session, method, target, body, timeout_ms)`.
+The response adds a `reusable` flag. A close-delimited response or
+`Connection: close` retires the socket. A transfer or parser error also
+closes it and propagates to the caller. Call `close_session(session)`
+when done. The session performs one request at a time and never retries
+a failed request automatically.
+
+### Streaming client bodies
+
+Use `request_stream(method, host, port, target, length, produce, consume,
+timeout_ms)` for one request with a known upload length. The producer
+receives `(offset, limit)` and returns a nonempty packed chunk no larger than
+the requested limit. It runs only when there are upload bytes remaining.
+
+The consumer receives nonempty packed chunks up to 16 KiB. The result
+contains response metadata and `received`, the number of body bytes
+delivered to the consumer. Uploads and downloads retain the 1 MiB message
+limit. The streaming path accepts fixed-length, close-delimited, and chunked
+responses. For chunked responses it delivers decoded bytes to the consumer
+and returns validated trailers in the response metadata.
+
+Callbacks run synchronously. A callback or transfer error closes the socket
+and propagates. A consumer can receive partial data before a subsequent
+timeout or premature EOF. Socket timeouts still apply per operation.
 
 ## HTTP/1.1 server adapter
 
-Copy `bluebird/packages/http_server.bb` and `bluebird/packages/http.bb` beside
-your source and stage the `net` package there. Pass a listener and a named
+Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
+directory from `build/packages` beside your source. Pass a listener and a named
 function to `serve_once`.
 
 ```text
@@ -153,8 +180,22 @@ after the final response, a request with `Connection: close`, EOF, or an
 error. Each response is framed independently. Socket timeouts still apply
 per operation.
 
-Custom response headers, streaming, upgrades, and sending `100 Continue`
-remain outside this adapter's scope.
+Custom response headers, upgrades, and sending `100 Continue` remain
+outside the adapter's scope.
+
+### Streaming server bodies
+
+`serve_stream(listener, consume, handler, produce, timeout_ms)` accepts
+one request. It calls `consume(head, chunk)` for each nonempty piece of the
+fixed-length upload, then calls `handler(head)` to get a dictionary with
+integer `status` and response `length`. To send the response it calls
+`produce(head, offset, limit)` until that length has been sent. Each
+callback chunk is bounded by 16 KiB, and each body is limited to 1 MiB.
+HEAD replies do not call the producer.
+
+The streaming adapter closes the accepted socket on completion or a
+catchable error. It rejects chunked uploads with 501 before reading a body.
+The buffered server adapter still accepts chunked uploads.
 
 ## UDP datagrams
 
@@ -185,3 +226,29 @@ print(string(receive_from(receiver, 64, 1000)["data"]))
 close(sender)
 close(receiver)
 ```
+
+
+## TLS and HTTPS
+
+The `net` provider uses OpenSSL 3.x. Building it requires the OpenSSL
+development headers and libraries. Install `pkg-config` or set
+`OPENSSL_CFLAGS` and `OPENSSL_LIBS` when building `make net`. Running the TLS
+loopback tests also requires the `openssl` command and Python with SSL.
+
+`tls_connect(host, port, ca_file, timeout_ms)` opens a verified TLS stream.
+It requires TLS 1.2 or later and matches a DNS or IP subject alternative
+name. DNS names are sent as SNI. An empty `ca_file` uses OpenSSL's system
+trust paths. An explicit PEM file supplies the trust anchors for that
+connection. Verification cannot be disabled. The connect deadline covers
+TCP connection attempts and the TLS handshake after synchronous resolution.
+
+Use `send`, `send_all`, `receive`, and `receive_exact` with the resulting
+resource. TLS EOF requires a peer close notification. An abrupt transport
+close is an error. Close releases the shared resource and attempts a
+nonblocking TLS close notification. TCP write-side half-close does not apply
+to TLS streams.
+
+`request_tls(method, host, port, target, body, ca_file, timeout_ms)` performs
+one HTTPS request and returns the buffered HTTP response. It always uses
+TLS and does not retry over plain HTTP. Server-side TLS termination and
+HTTPS connection reuse are separate extensions.

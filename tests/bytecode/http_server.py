@@ -31,11 +31,10 @@ class Server(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ("http.bb", "http_server.bb"):
-                src = ROOT / "bluebird/packages" / name
+                src = BUILD / "packages" / name
                 if src.exists():
                     shutil.copyfile(src, root / name)
-            shutil.copytree(ROOT / "bluebird/packages/net", root / "net")
-            shutil.copyfile(BUILD / "net.so", root / "net/net.so")
+            shutil.copytree(BUILD / "packages/net", root / "net")
             (root / "main.bb").write_text(program)
             for mode in ("source", "embedded", "standalone"):
                 with self.subTest(mode=mode):
@@ -93,6 +92,27 @@ class Server(unittest.TestCase):
                       b"HTTP/1.1 200 \r\nContent-Length: 2\r\n\r\nA\xff"
                       b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 1\r\n\r\n\xff",
                       keep_write_open=True, program=program)
+
+    def test_stream_request_and_response(self):
+        program = PROGRAM.replace("from http_server import serve_once",
+                                  "from http_server import serve_stream")
+        first = program.index("fn handler")
+        last = program.index("listener =")
+        program = program[:first] + '''fn consume(head, chunk)
+    for octet in chunk { print(octet) }
+fn handler(head)
+    print(head["target"])
+    return {"status": 200, "length": 2}
+fn produce(head, offset, limit)
+    if offset == 0 { return bytes([255]) }
+    return bytes([65])
+
+''' + program[last:]
+        program = program.replace("serve_once(listener, handler, 2000)",
+                                  "serve_stream(listener, consume, handler, produce, 2000)")
+        self.exchange([b"POST /stream HTTP/1.1\r\nHost: local\r\nContent-Length: 2\r\n\r\n\0", b"B"],
+                      b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 2\r\n\r\n\xffA",
+                      "0\n66\n/stream\n", program=program)
 
     def test_head(self):
         self.exchange([b"HEAD / HTTP/1.1\r\nHost: local\r\n\r\n"],

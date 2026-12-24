@@ -33,7 +33,7 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so build/net.so
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
@@ -56,6 +56,7 @@ test: docs-test bytecode-conformance all build/value-test build/file_limits-test
 	python3 tests/bytecode/http.py
 	python3 tests/bytecode/http_client.py
 	python3 tests/bytecode/http_server.py
+	python3 tests/bytecode/tls.py
 	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
@@ -106,11 +107,14 @@ build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h inclu
 
 build/net_exports.h: build/bluebird bluebird/packages/net/net.bbi bluebird/packages/net/bluebird.toml
 	build/bluebird sdk generate bluebird/packages/net > $@.tmp && mv $@.tmp $@
+OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
+OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
 build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
-	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared $< -o $@ $(OPENSSL_LIBS)
 
 .PHONY: net
 net: build/net.so
 	install -d build/packages/net
 	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
 	install -m 755 build/net.so build/packages/net/
+	install -m 644 bluebird/packages/http.bb bluebird/packages/http_client.bb bluebird/packages/http_server.bb build/packages/

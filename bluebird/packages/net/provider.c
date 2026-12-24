@@ -5,6 +5,9 @@
 #include <netdb.h>
 #include <stdio.h>
 #include <poll.h>
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +15,12 @@
 #include <unistd.h>
 
 enum { SOCKET_KIND = 1, MAX_RECEIVE = 1024 * 1024 };
-typedef struct { int fd; bool listener, write_closed, datagram; } Socket;
+typedef struct {
+    int fd;
+    bool listener, write_closed, datagram, tls_failed;
+    SSL *tls;
+    BIO_METHOD *bio_method;
+} Socket;
 typedef struct { struct sockaddr_storage storage; socklen_t size; } Address;
 
 static const BBApiV3 *packed;
@@ -75,8 +83,24 @@ static BBStatus endpoint(BBContext *ctx, size_t index, bool allow_ephemeral, Add
 
 static void destroy_socket(void *payload) {
     Socket *s = payload;
+    if (s->tls && !s->tls_failed && SSL_is_init_finished(s->tls)) {
+        ERR_clear_error();
+        (void)SSL_shutdown(s->tls);
+        ERR_clear_error();
+    }
+    SSL_free(s->tls);
+    BIO_meth_free(s->bio_method);
     close(s->fd);
     free(s);
+}
+
+static BBStatus adopt_socket(BBContext *ctx, Socket *s) {
+    BBHandle h;
+    if (packed->base.resource_adopt(ctx, SOCKET_KIND, s, destroy_socket, &h)) {
+        destroy_socket(s);
+        return BB_PANIC;
+    }
+    return api->result(ctx, h);
 }
 
 static BBStatus adopt(BBContext *ctx, int fd, bool listener, bool datagram) {
@@ -86,12 +110,7 @@ static BBStatus adopt(BBContext *ctx, int fd, bool listener, bool datagram) {
         return network_error(ctx, "cannot allocate socket");
     }
     *s = (Socket){.fd=fd, .listener=listener, .datagram=datagram};
-    BBHandle h;
-    if (packed->base.resource_adopt(ctx, SOCKET_KIND, s, destroy_socket, &h)) {
-        destroy_socket(s);
-        return BB_PANIC;
-    }
-    return api->result(ctx, h);
+    return adopt_socket(ctx, s);
 }
 
 static BBStatus borrow_socket(BBContext *ctx, Socket **out) {
@@ -248,9 +267,10 @@ static BBStatus bb_impl_resolve(BBContext *ctx) {
     return status == BB_OK ? api->result(ctx, result) : status;
 }
 
-static BBStatus bb_impl_connect_host(BBContext *ctx) {
+static BBStatus connect_host_socket(BBContext *ctx, size_t timeout_index,
+                                    int *socket_fd, int64_t *socket_deadline) {
     int64_t port, timeout;
-    if (number(ctx, 1, &port) || number(ctx, 2, &timeout)) return BB_PANIC;
+    if (number(ctx, 1, &port) || number(ctx, timeout_index, &timeout)) return BB_PANIC;
     if (port < 1 || port > 65535) return network_error(ctx, "port out of range");
     if (timeout < 0) return network_error(ctx, "timeout must be nonnegative");
     char service[6];
@@ -275,12 +295,159 @@ static BBStatus bb_impl_connect_host(BBContext *ctx) {
         }
     }
     freeaddrinfo(addresses);
-    if (fd >= 0) return adopt(ctx, fd, false, false);
-    return network_error(ctx, timed_out ? "connect_host timed out" : "cannot connect to host");
+    if (fd < 0) return network_error(ctx, timed_out ? "connect_host timed out" : "cannot connect to host");
+    *socket_fd = fd;
+    *socket_deadline = deadline;
+    return BB_OK;
 }
 
 static bool retryable(int error) {
     return error == EAGAIN || error == EWOULDBLOCK || error == EINTR;
+}
+
+static BBStatus bb_impl_connect_host(BBContext *ctx) {
+    int fd;
+    int64_t deadline;
+    BBStatus status = connect_host_socket(ctx, 2, &fd, &deadline);
+    return status == BB_OK ? adopt(ctx, fd, false, false) : status;
+}
+
+/* A socket BIO keeps SIGPIPE suppression local to writes on this connection. */
+static int tls_bio_read(BIO *bio, char *data, int size) {
+    const Socket *s = BIO_get_data(bio);
+    BIO_clear_retry_flags(bio);
+    ssize_t n = recv(s->fd, data, (size_t)size, 0);
+    if (n < 0 && retryable(errno)) BIO_set_retry_read(bio);
+    return (int)n;
+}
+
+static int tls_bio_write(BIO *bio, const char *data, int size) {
+    const Socket *s = BIO_get_data(bio);
+    BIO_clear_retry_flags(bio);
+    ssize_t n = send(s->fd, data, (size_t)size, MSG_NOSIGNAL);
+    if (n < 0 && retryable(errno)) BIO_set_retry_write(bio);
+    return (int)n;
+}
+
+static long tls_bio_ctrl(BIO *bio, int command, long arg, void *ptr) {
+    (void)bio;
+    (void)arg;
+    (void)ptr;
+    return command == BIO_CTRL_FLUSH;
+}
+
+static bool tls_attach(Socket *s) {
+    s->bio_method = BIO_meth_new(BIO_TYPE_SOURCE_SINK, "BlueBird socket");
+    if (!s->bio_method || !BIO_meth_set_read(s->bio_method, tls_bio_read) ||
+        !BIO_meth_set_write(s->bio_method, tls_bio_write) ||
+        !BIO_meth_set_ctrl(s->bio_method, tls_bio_ctrl)) return false;
+    BIO *bio = BIO_new(s->bio_method);
+    if (!bio) return false;
+    BIO_set_data(bio, s);
+    BIO_set_init(bio, 1);
+    SSL_set_bio(s->tls, bio, bio);
+    return true;
+}
+
+static BBStatus tls_text(BBContext *ctx, size_t index, char *out, size_t capacity) {
+    BBHandle h;
+    const char *text;
+    size_t size;
+    if (api->arg(ctx, index, &h) || api->view(ctx, h, &text, &size)) return BB_PANIC;
+    if (size >= capacity || memchr(text, 0, size))
+        return network_error(ctx, "invalid TLS hostname or trust path");
+    memcpy(out, text, size);
+    out[size] = 0;
+    return BB_OK;
+}
+
+static bool tls_identity(SSL *ssl, const char *host) {
+    unsigned char ip[16];
+    X509_VERIFY_PARAM *verify = SSL_get0_param(ssl);
+    X509_VERIFY_PARAM_set_hostflags(verify, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS |
+                                              X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+    if (inet_pton(AF_INET, host, ip) == 1 || inet_pton(AF_INET6, host, ip) == 1)
+        return X509_VERIFY_PARAM_set1_ip_asc(verify, host) == 1;
+    return SSL_set1_host(ssl, host) == 1 && SSL_set_tlsext_host_name(ssl, host) == 1;
+}
+
+static int tls_wait(Socket *s, int error, int64_t deadline) {
+    if (error == SSL_ERROR_WANT_READ) return wait_ready(s->fd, POLLIN, deadline);
+    if (error == SSL_ERROR_WANT_WRITE) return wait_ready(s->fd, POLLOUT, deadline);
+    return -1;
+}
+
+static BBStatus bb_impl_tls_connect(BBContext *ctx) {
+    char host[NI_MAXHOST], trust[4096];
+    BBStatus status = tls_text(ctx, 0, host, sizeof host);
+    if (status != BB_OK) return status;
+    status = tls_text(ctx, 2, trust, sizeof trust);
+    if (status != BB_OK) return status;
+    if (!host[0] || strchr(host, '%')) return network_error(ctx, "invalid TLS hostname");
+    SSL_CTX *config = SSL_CTX_new(TLS_client_method());
+    if (!config) return network_error(ctx, "cannot create TLS context");
+    SSL_CTX_set_verify(config, SSL_VERIFY_PEER, NULL);
+    bool configured = SSL_CTX_set_min_proto_version(config, TLS1_2_VERSION) == 1 &&
+        (trust[0] ? SSL_CTX_load_verify_locations(config, trust, NULL) :
+                    SSL_CTX_set_default_verify_paths(config)) == 1;
+    SSL *ssl = configured ? SSL_new(config) : NULL;
+    SSL_CTX_free(config);
+    if (!ssl || !tls_identity(ssl, host)) {
+        SSL_free(ssl);
+        return network_error(ctx, "cannot configure TLS trust or identity");
+    }
+    int fd;
+    int64_t deadline;
+    status = connect_host_socket(ctx, 3, &fd, &deadline);
+    if (status != BB_OK) {
+        SSL_free(ssl);
+        return status;
+    }
+    Socket *s = calloc(1, sizeof *s);
+    if (!s) {
+        SSL_free(ssl);
+        close(fd);
+        return network_error(ctx, "cannot allocate TLS socket");
+    }
+    s->fd = fd;
+    s->tls = ssl;
+    if (!tls_attach(s)) {
+        destroy_socket(s);
+        return network_error(ctx, "cannot attach TLS socket");
+    }
+    SSL_set_mode(ssl, SSL_MODE_ENABLE_PARTIAL_WRITE);
+    int ready;
+    do {
+        ERR_clear_error();
+        int result = SSL_connect(ssl);
+        if (result == 1) return adopt_socket(ctx, s);
+        ready = tls_wait(s, SSL_get_error(ssl, result), deadline);
+    } while (ready > 0);
+    const char *message = ready == 0 ? "TLS handshake timed out" :
+        SSL_get_verify_result(ssl) != X509_V_OK ? "TLS peer certificate verification failed" :
+        "TLS handshake failed";
+    destroy_socket(s);
+    return network_error(ctx, message);
+}
+
+/* On a failed TLS operation, retire the session. A pending write must
+   never be retried by another API call with a different buffer. */
+static ssize_t tls_transfer(Socket *s, uint8_t *input, const uint8_t *output,
+                            size_t size, int64_t deadline) {
+    if (s->tls_failed) return -1;
+    for (;;) {
+        size_t count = 0;
+        ERR_clear_error();
+        int result = output ? SSL_write_ex(s->tls, output, size, &count) :
+                              SSL_read_ex(s->tls, input, size, &count);
+        if (result == 1) return (ssize_t)count;
+        int error = SSL_get_error(s->tls, result);
+        if (!output && error == SSL_ERROR_ZERO_RETURN) return 0;
+        int ready = tls_wait(s, error, deadline);
+        if (ready > 0) continue;
+        s->tls_failed = true;
+        return ready == 0 ? -2 : -1;
+    }
 }
 
 /* Linux can return pending errors from the incoming connection via accept4.
@@ -336,7 +503,8 @@ static BBStatus send_bytes(BBContext *ctx, bool all) {
     size_t total = 0;
     bool timed_out = false;
     while (total < size) {
-        ssize_t sent = send(s->fd, data + total, size - total, MSG_NOSIGNAL);
+        ssize_t sent = s->tls ? tls_transfer(s, NULL, data + total, size - total, deadline) :
+                               send(s->fd, data + total, size - total, MSG_NOSIGNAL);
         if (sent > 0) {
             total += (size_t)sent;
             if (!all) return return_number(ctx, sent);
@@ -346,6 +514,7 @@ static BBStatus send_bytes(BBContext *ctx, bool all) {
             }
             continue;
         }
+        if (s->tls) { timed_out = sent == -2; break; }
         if (sent == 0 || !retryable(errno)) break;
         int ready = wait_ready(s->fd, POLLOUT, deadline);
         if (ready > 0) continue;
@@ -376,7 +545,8 @@ static BBStatus receive_bytes(BBContext *ctx, bool exact) {
     size_t total = 0;
     const char *reason = NULL;
     while (total < (size_t)limit) {
-        ssize_t size = recv(s->fd, buffer + total, (size_t)limit - total, 0);
+        ssize_t size = s->tls ? tls_transfer(s, buffer + total, NULL, (size_t)limit - total, deadline) :
+                               recv(s->fd, buffer + total, (size_t)limit - total, 0);
         if (size > 0) {
             total += (size_t)size;
             if (!exact) break;
@@ -390,7 +560,8 @@ static BBStatus receive_bytes(BBContext *ctx, bool exact) {
             if (exact) reason = "reached EOF";
             break;
         }
-        int ready = retryable(errno) ? wait_ready(s->fd, POLLIN, deadline) : -1;
+        int ready = s->tls ? (size == -2 ? 0 : -1) :
+                    retryable(errno) ? wait_ready(s->fd, POLLIN, deadline) : -1;
         if (ready > 0) continue;
         reason = ready == 0 ? "timed out" : "failed";
         break;
@@ -414,6 +585,7 @@ static BBStatus bb_impl_shutdown_write(BBContext *ctx) {
     BBStatus status = borrow_socket(ctx, &s);
     if (status != BB_OK) return status;
     if (s->listener || s->datagram) return network_error(ctx, "expected a stream");
+    if (s->tls) return network_error(ctx, "TCP half-close is unavailable on TLS streams");
     if (!s->write_closed && shutdown(s->fd, SHUT_WR) < 0)
         return network_error(ctx, "cannot shut down write side");
     s->write_closed = true;

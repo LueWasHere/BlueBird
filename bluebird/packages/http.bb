@@ -94,18 +94,16 @@ fn response_line(data, stop)
         if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid reason phrase") }
     return {"status": status, "reason": string(span(data, 13, stop))}
 
-fn body_size(text, radix, metadata)
+fn content_length(text, metadata)
     data = bytes(text)
     if len(data) == 0 { throw HTTPError("missing body length") }
     result = 0
     for c in data
         n = -1
         if c >= 48 and c <= 57 { n = c - 48 }
-        if radix == 16 and c >= 65 and c <= 70 { n = c - 55 }
-        if radix == 16 and c >= 97 and c <= 102 { n = c - 87 }
         if n < 0 { throw HTTPError("invalid body length") }
         if not metadata
-            result = result * radix + n
+            result = result * 10 + n
             if result > 1048576 { throw HTTPError("body too large") }
     return result
 
@@ -124,7 +122,7 @@ fn framing(headers, request, metadata)
             host = true
         if name == "content-length"
             if length >= 0 { throw HTTPError("duplicate Content-Length") }
-            length = body_size(value, 10, metadata)
+            length = content_length(value, metadata)
         if name == "transfer-encoding"
             if chunked or lower(bytes(value), 0, len(value)) != "chunked"
                 throw HTTPError("unsupported Transfer-Encoding")
@@ -133,13 +131,78 @@ fn framing(headers, request, metadata)
     if chunked and length >= 0 { throw HTTPError("ambiguous message framing") }
     return [length, chunked]
 
+fn hex_value(c)
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    return -1
+
+fn skip_ows(data, pos, end)
+    while pos < end and (data[pos] == 32 or data[pos] == 9)
+        pos = pos + 1
+    return pos
+
+fn quoted_end(data, pos, end)
+    while pos < end
+        c = data[pos]
+        if c == 34 { return pos + 1 }
+        if c == 92
+            pos = pos + 1
+            if pos == end { break }
+            c = data[pos]
+        if (c < 32 and c != 9) or c == 127
+            throw HTTPError("invalid chunk extension value")
+        pos = pos + 1
+    throw HTTPError("unterminated chunk extension value")
+
+fn chunk_size(data, first, end)
+    pos = first
+    size = 0
+    while pos < end
+        n = hex_value(data[pos])
+        if n < 0 { break }
+        size = size * 16 + n
+        if size > 1048576 { throw HTTPError("body too large") }
+        pos = pos + 1
+    if pos == first { throw HTTPError("missing chunk size") }
+    while pos < end
+        pos = skip_ows(data, pos, end)
+        if pos == end or data[pos] != 59 { throw HTTPError("invalid chunk extension") }
+        pos = skip_ows(data, pos + 1, end)
+        name = pos
+        while pos < end and token(data[pos])
+            pos = pos + 1
+        if pos == name { throw HTTPError("missing chunk extension name") }
+        equals = skip_ows(data, pos, end)
+        if equals < end and data[equals] == 61
+            pos = skip_ows(data, equals + 1, end)
+            if pos < end and data[pos] == 34
+                pos = quoted_end(data, pos + 1, end)
+            else
+                value = pos
+                while pos < end and token(data[pos])
+                    pos = pos + 1
+                if pos == value { throw HTTPError("missing chunk extension value") }
+    return size
+
+pub fn parse_chunk_head(data: bytes, eof: bool) -> dict
+    stop = line_end(data, 0, 128)
+    if stop < 0 { return incomplete(eof) }
+    size = chunk_size(data, 0, stop)
+    return {"complete": true, "consumed": stop + 2, "size": size}
+
+pub fn parse_trailer_section(data: bytes, eof: bool) -> dict
+    result = fields(data, 0, true)
+    if not result[0] { return incomplete(eof) }
+    return {"complete": true, "consumed": result[1], "trailers": result[2]}
+
 fn chunks(data, pos, eof)
     octets = []
     count = 0
     while true
         stop = line_end(data, pos, 128)
         if stop < 0 { return incomplete(eof) }
-        size = body_size(string(span(data, pos, stop)), 16, false)
+        size = chunk_size(data, pos, stop)
         pos = stop + 2
         if size == 0
             tail = fields(data, pos, true)
@@ -168,28 +231,35 @@ fn parse_head(data, request, eof)
     result["complete"] = true
     return result
 
+fn response_frame(result, method)
+    status = result["status"]
+    if method == "CONNECT" and status >= 200 and status < 300
+        return [0, false]
+    forbidden = status < 200 or status == 204
+    bodyless = method == "HEAD" or forbidden or status == 304
+    frame = framing(result["headers"], false, bodyless)
+    if forbidden and (frame[0] >= 0 or frame[1])
+        throw HTTPError("framing header on bodyless response")
+    if bodyless { return [0, false] }
+    return frame
+
+pub fn parse_response_head(data: bytes, request_method: string, eof: bool) -> dict
+    result = parse_head(data, false, eof)
+    if result["complete"]
+        frame = response_frame(result, request_method)
+        result["length"] = frame[0]
+        result["chunked"] = frame[1]
+    return result
+
 fn parse(data, method, request, eof)
     result = parse_head(data, request, eof)
     if not result["complete"] { return result }
     start = result["consumed"]
-    bodyless = false
-    tunnel = false
-    forbidden = false
-    if not request
-        status = result["status"]
-        tunnel = method == "CONNECT" and status >= 200 and status < 300
-        forbidden = status < 200 or status == 204
-        bodyless = method == "HEAD" or forbidden or status == 304 or tunnel
-    length = 0
-    chunked = false
-    # Successful CONNECT switches to a tunnel at the end of the headers.
-    if not tunnel
-        frame = framing(result["headers"], request, bodyless)
-        if forbidden and (frame[0] >= 0 or frame[1])
-            throw HTTPError("framing header on bodyless response")
-        if not bodyless
-            length = frame[0]
-            chunked = frame[1]
+    frame = []
+    if request { frame = framing(result["headers"], true, false) }
+    else { frame = response_frame(result, method) }
+    length = frame[0]
+    chunked = frame[1]
     if chunked
         decoded = chunks(data, start, eof)
         if not decoded["complete"] { return decoded }
@@ -212,7 +282,10 @@ fn parse(data, method, request, eof)
 
 pub fn parse_request_head(data: bytes, eof: bool) -> dict
     result = parse_head(data, true, eof)
-    if result["complete"] { framing(result["headers"], true, false) }
+    if result["complete"]
+        frame = framing(result["headers"], true, false)
+        result["length"] = frame[0]
+        result["chunked"] = frame[1]
     return result
 
 pub fn parse_request(data: bytes, eof: bool) -> dict
