@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml"><img src="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml/badge.svg?branch=master" alt="C17 build and tests on master"></a>
+  <strong>master</strong> <a href="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml/badge.svg?branch=master" alt="C17 build and tests on master"></a>
+  <strong>dev</strong> <a href="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml?query=branch%3Adev"><img src="https://github.com/LueWasHere/BlueBird/actions/workflows/ci.yml/badge.svg?branch=dev" alt="C17 build and tests on dev"></a>
   <br>
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
