@@ -29,7 +29,7 @@ The example prints one passing case and a totals line.
 A catchable assertion failure or other thrown error is recorded on its
 case. Control characters and backslashes in failure messages are escaped
 to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
-Python harness migration is a later milestone.
+Run `make test` to check the BlueBird runner alongside the Python suite.
 
 ## Fixtures
 
@@ -103,9 +103,9 @@ the API in use.
 
 ## Python suite migration
 
-Run `make test-selfhosted` to build and execute the BlueBird ports. The full
-`make test` target runs the Python and BlueBird suites side by side during
-migration.
+Run `make test-selfhosted` to execute the BlueBird suite on its own. The full
+`make test` target runs the Python and BlueBird suites side by side pending
+the migration audit and CI cutover.
 
 | Area | BlueBird coverage |
 |---|---|
@@ -113,7 +113,9 @@ migration.
 | Modules and standard library | Module imports and diagnostics, source-free loading, stdlib resolution, built-ins, binary data, and file I/O |
 | Runtime | Frame and source size, allocation limits, large branches, and live-heap behavior after unwinding |
 | Documentation | Runnable examples, SDK snippets, public stdlib signatures, and local links |
-| Bytecode | Frozen compatibility, golden disassembly, generated verifier, opcode and heap vectors, heap pressure, packed operand checks, callable and linkage wire fixtures, and build-profile parity |
+| Bytecode and CLI | Frozen compatibility, generated verifier and execution vectors, opcode and branch-label coverage, image metadata, source roundtrips, atomic output, and mapped and stripped diagnostics |
+| Extended file I/O | Text and binary modes, sparse and virtual files, descriptor pressure, file size limits, garbage collection, and independent file opcode verification |
+| Test infrastructure | Discovery, filtering, timeouts, signal handling, assertion output, fixtures, process capture, and temporary directory ownership |
 | Native extensions | Relocated SDK, packed bytes ABI, resources and finalizers, linkage, dynamic loading, callbacks, and argument and error contracts |
 | Networking | TCP and UDP loopback, descriptor pressure, hostname lookup, IPv6 scope, HTTP/1.1 parser and raw-wire client and server checks, and TLS trust and shutdown behavior |
 | Seeded checks | Arithmetic oracle, direct and compiled execution, malformed source and truncated image headers |
@@ -126,11 +128,14 @@ runners across debug, release, and stripped variants.
 BB_GCC_BUILD=/path/to/gcc/build BB_CLANG_BUILD=/path/to/clang/build make test-cross-compiler
 ```
 
-Python still covers supplemental bytecode diagnostics and CLI checks,
-extended file I/O, and bootstrap regression wrappers. Keep Python enabled
-until these have equivalent coverage. The BlueBird seeded suite uses its own
-deterministic sequence. Use `BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence.
-For longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make.
+The final regression ports live in `tests/selftest/test_cli.bb`,
+`test_file_io.bb`, and `test_bootstrap.bb`. `test_generated_images.bb`
+checks fixture integrity, rejects malformed images before producing output,
+and verifies the disassembler and both execution runners.
+
+The seeded suite uses a separate deterministic sequence from Python. Use
+`BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence. For
+longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make.
 
 `write_binary_fixture(path, data)`, `read_binary_fixture(path, limit)`,
 and `assert_binary_fixture(path, expected, limit)` use packed bytes and cap

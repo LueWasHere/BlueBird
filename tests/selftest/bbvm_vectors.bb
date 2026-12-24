@@ -495,3 +495,32 @@ pub fn large_callable_image()
     handlers = [words([0, first, next, next, 18, 0])]
     tables = [[9, 1, words([0])], [10, 1, words([0])], [11, 1, words([0])]]
     return callable_image(jump + padding + raise + print_op() + ret_op(), tables, 5, 0, 0, 2, 0, 1, handlers)
+
+fn file_profile(code, tables, minor)
+    extra = []
+    if minor == 2 { extra = [[9, 1, words([0])], [10, 1, words([0])], [11, 1, words([0])]] }
+    data = image(code + ret_op(), [], extra, bytes([]), tables)
+    return slice(data, 0, 6) + bytes([minor]) + slice(data, 7, len(data))
+
+pub fn file_vectors()
+    vectors = []
+    for minor in [1, 2]
+        for target in [16, 17, 24, 26, 27]
+            code = bytes([160, 8]) + words([0, 26, 0]) + bytes([160, 0]) + words([0, target, 0])
+            status = 1
+            if minor == 2 and (target == 16 or target == 26) { status = 0 }
+            append(vectors, [status, file_profile(code, [], minor)])
+    for item in [[0, "IOError", 256, 40, 2], [1, "OtherError", 256, 40, 2],
+        [1, "IOError", 18, 40, 2], [1, "IOError", 9999, 40, 2],
+        [1, "IOError", 256, 56, 2], [1, "IOError", 256, 40, 1]]
+        pool = words([4])
+        for name in ["<entry>", item[1], "data", "x"]
+            pool = pool + bytes([15]) + words([len(name)]) + bytes(name)
+        types = words([1, 1]) + bytes([2]) + words([4294967295])
+        code = bytes([196, item[3]]) + words([0, item[2], 2, 3])
+        append(vectors, [item[0], file_profile(code, [[1, pool], [2, types]], item[4])])
+    return vectors
+
+pub fn signed_immediate_image()
+    code = bytes([17, 12]) + words([0, 4294967295]) + ret_op()
+    return image(code, [], [], bytes([]), [])

@@ -521,8 +521,8 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Add bounded binary fixture creation and comparison helpers and sorted file enumeration.
   - [x] Port the language and diagnostic corpus, original examples, module tests, runtime stress tests, executable documentation, and standard library tests.
   - [x] Port the native SDK and extension tests, plus the TCP, UDP, HTTP, and TLS loopback suites.
-  - [ ] Finish supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regression coverage. [Track migration coverage.](docs/testing/README.md#python-suite-migration)
-  - [ ] Run Python and BlueBird suites side by side. Compare coverage and expected outcomes across source execution, compiled images, and standalone `bbvm`.
+  - [x] Port supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regressions. [See migration coverage.](docs/testing/README.md#python-suite-migration)
+  - [x] Verify the Python and BlueBird suites side by side on Linux x86-64, including source execution, compiled images, and standalone `bbvm`.
   - [ ] Switch the test targets and CI to the BlueBird runner once parity is verified. Retire the superseded Python tests and document how to add cases.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 

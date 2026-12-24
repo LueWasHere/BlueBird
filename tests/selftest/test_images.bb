@@ -1,5 +1,9 @@
 from harness import expect_output
 from harness import invoke
+from std.string import find
+from std.string import split
+from std.string import starts_with
+from std.string import join
 from testenv import temp_dir
 from testenv import temp_path
 from testenv import close_temp
@@ -27,6 +31,17 @@ fn frozen_malformed(fixture)
 fn golden(fixture)
     path = "tests/bytecode/print.bbc"
     expect_output(["build/bluebird", "verify", path], "")
+    listing = string(invoke(["build/bluebird", "inspect", path], 0)["stdout"])
+    for marker in ["BBVM 0.1", "298 bytes", "3 instructions"]
+        assert_true(find(listing, marker) >= 0, marker)
+    code = ""
+    for line in split(listing, "\n")
+        if starts_with(line, "CODE")
+            tokens = []
+            for token in split(line, " ")
+                if len(token) > 0 { append(tokens, token) }
+            code = join(tokens, " ")
+    assert_equal(code, "CODE 6 272 22 required", "golden CODE section")
     expect_output(["build/bluebird", "disasm", path], string(read_binary_fixture("tests/bytecode/print.bba", 65536)))
     expect_output(["build/bluebird", path], "42\n")
     expect_output(["build/bbvm", path], "42\n")
