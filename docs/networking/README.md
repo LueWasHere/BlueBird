@@ -9,7 +9,7 @@ existing `--no-native` policy.
 
 | Function | Behavior |
 |---|---|
-| `listen(address, port, backlog)` | Bind a numeric IPv4 or IPv6 address. Use port zero for an OS-assigned port and a positive backlog. |
+| `listen(address, port, backlog)` | Bind a numeric IPv4 or IPv6 address, including scoped IPv6 addresses. Use port zero for an OS-assigned port and a positive backlog. |
 | `local_port(socket)` | Return the local port of a listener or connected stream. |
 | `connect(address, port, timeout_ms)` | Open a TCP stream to a numeric address and a port from 1 through 65535. |
 | `accept(listener, timeout_ms)` | Return a stream that stays usable after the listener closes. |
@@ -29,7 +29,8 @@ Timeouts, closed sockets, and OS errors raise `NetworkError`. Releasing an
 unreachable socket also closes its descriptor.
 
 Resolution uses the operating system's synchronous resolver, including its
-hosts file and DNS configuration. The socket timeout in `connect_host`
+hosts file and DNS configuration. Numeric addresses returned by `resolve` can be passed to `connect` and
+`listen`, including IPv6 addresses with a scope. The socket timeout in `connect_host`
 starts after resolution. A failing `send_all` or `receive_exact` reports the
 number of bytes transferred in its error message. A partial transfer has
 already changed the stream. In particular, a failed exact read consumes any

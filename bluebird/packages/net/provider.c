@@ -43,7 +43,7 @@ static BBStatus endpoint(BBContext *ctx, bool listener, Address *address) {
         number(ctx, 1, &port)) return BB_PANIC;
     if (port < (listener ? 0 : 1) || port > 65535)
         return network_error(ctx, "port out of range");
-    char input[INET6_ADDRSTRLEN];
+    char input[NI_MAXHOST];
     if (!size || size >= sizeof input || memchr(text, 0, size))
         return network_error(ctx, "expected a numeric IP address");
     memcpy(input, text, size);
@@ -54,6 +54,19 @@ static BBStatus endpoint(BBContext *ctx, bool listener, Address *address) {
         memcpy(&address->storage, &v4, sizeof v4);
         address->size = sizeof v4;
     } else if (inet_pton(AF_INET6, input, &v6.sin6_addr) == 1) {
+        memcpy(&address->storage, &v6, sizeof v6);
+        address->size = sizeof v6;
+    } else if (strchr(input, '%')) {
+        /* Resolver output can include an IPv6 interface name or scope ID.
+           Numeric-only lookup parses the scope without querying DNS. */
+        struct addrinfo hints = {.ai_family=AF_INET6, .ai_socktype=SOCK_STREAM,
+                                 .ai_flags=AI_NUMERICHOST};
+        struct addrinfo *scoped;
+        if (getaddrinfo(input, NULL, &hints, &scoped))
+            return network_error(ctx, "invalid scoped IPv6 address");
+        memcpy(&v6, scoped->ai_addr, sizeof v6);
+        freeaddrinfo(scoped);
+        v6.sin6_port = htons((uint16_t)port);
         memcpy(&address->storage, &v6, sizeof v6);
         address->size = sizeof v6;
     } else return network_error(ctx, "expected a numeric IP address");
