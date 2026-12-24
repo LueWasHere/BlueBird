@@ -55,18 +55,20 @@ fn case_failures(name, body, hooks)
         return failures
     setup: callable = hooks[0]
     teardown: callable = hooks[1]
+    fixture = []
     try
         fixture = setup(name)
-        try
-            body(fixture)
-        catch error: Error
-            append(failures, ["test ", error])
-        try
-            teardown(fixture)
-        catch error: Error
-            append(failures, ["teardown ", error])
     catch error: Error
         append(failures, ["setup ", error])
+        return failures
+    try
+        body(fixture)
+    catch error: Error
+        append(failures, ["test ", error])
+    try
+        teardown(fixture)
+    catch error: Error
+        append(failures, ["teardown ", error])
     return failures
 
 fn run(cases, filter, hooks)

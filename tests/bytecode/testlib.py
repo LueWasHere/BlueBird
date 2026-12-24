@@ -1,5 +1,6 @@
 """Test the BlueBird-authored test runner in all three execution modes."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -20,7 +21,8 @@ class TestLibrary(unittest.TestCase):
 
             def run(exe, *args):
                 return subprocess.run([BUILD / exe, *args], cwd=work, text=True,
-                                      capture_output=True, timeout=10)
+                                      capture_output=True, timeout=10,
+                                      env={**os.environ, "BBVM_GC_STRESS": "1"})
 
             built = run("bluebird", "build", "main.bb", "--release", "--strip")
             self.assertEqual(built.returncode, 0, built.stderr)

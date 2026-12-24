@@ -36,8 +36,10 @@ Case discovery, timeouts, and Python harness migration are later milestones.
 Call `run_fixture_tests(cases, filter, setup, teardown)` to create a fresh
 fixture for each selected case. `setup(name)` returns the fixture value.
 The test body and `teardown(fixture)` each receive that value under the
-normal BlueBird argument rules. Return an explicit reference or resource
-when the body and teardown need to share mutable state.
+normal BlueBird argument rules. Use a resource or return a reference from setup when the body and teardown
+need to share mutable state. For a reference fixture, both callbacks must
+declare a matching `ref` parameter to receive the cell. Ordinary parameters
+read the value.
 
 If setup throws, the body and teardown are skipped for that case. If the
 test body throws after successful setup, teardown still runs. If both

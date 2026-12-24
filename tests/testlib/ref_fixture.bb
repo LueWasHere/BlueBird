@@ -13,4 +13,4 @@ fn teardown(n: ref int32)
     assert_equal(n, 10, "lost the reference fixture")
     print("teardown", n)
 
-run_fixtures_or_fail([test_case("ref", body)], "")
+run_fixtures_or_fail([test_case("ref", body)], "", setup, teardown)
