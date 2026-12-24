@@ -63,7 +63,9 @@ fn profiles(fixture)
     root = temp_path(fixture)
     image = root + "/image.bbc"
     for source in ["tests/bytecode/print.bb", "tests/bytecode/conversions.bb", "tests/bytecode/entry.bb",
-                   "tests/bytecode/dynamic_add.bb", "tests/bytecode/dynamic_each.bb"]
+                   "tests/bytecode/dynamic_add.bb", "tests/bytecode/dynamic_each.bb",
+                   "tests/programs/binary_local_rhs.bb", "tests/programs/loop_dead_iterator.bb",
+                   "tests/programs/loop_ref_reset.bb"]
         direct = invoke(["build/bluebird", source], 0)
         for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
             args = ["build/bluebird", "build", source, "-o", image]

@@ -108,6 +108,7 @@ static void resolve_expression(Node *n) {
         if (binding || (!n->token->module && find_class(name))) {
             if (binding) {
                 n->form = INDIRECT;
+                binding->referenced = 1;
                 n->binding = binding;
                 n->slot = binding->slot;
             } else {
@@ -169,6 +170,7 @@ static void resolve_expression(Node *n) {
             return;
         }
         if (!binding) fail(n->token->offset, "undefined variable '%s'", n->token->text);
+        binding->referenced = 1;
         n->slot = binding->slot;
         if (n->form == ADDRESS_OF) binding->addressed = 1;
     } else if (n->form == CONDITIONAL) {
@@ -189,6 +191,7 @@ static void bind(Node *n, int local) {
     if (!local && old) {
         if (n->declaration) fail(offset, "duplicate declaration");
         if (old->immutable && n->form != WRITE) fail(offset, "immutable binding");
+        old->referenced = 1;
         n->slot = old->slot;
     } else {
         if (n->form == WRITE) fail(offset, "undefined reference");
@@ -258,6 +261,7 @@ int resolve(Node *root) {
             Node *binding = lookup(n->token);
             if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
             if (!n->through_ref && binding->immutable) fail(offset, "immutable binding");
+            binding->referenced = 1;
             n->binding = binding;
             n->slot = binding->slot;
             expression(n->left);
