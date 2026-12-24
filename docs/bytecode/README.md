@@ -20,6 +20,15 @@ Programs with only BlueBird functions use empty vectors. Reference parameters
 use slot flag 2 and require a writable cell of the declared type.
 Descriptor 20 is a callable binding or result. No new constant tags are valid.
 
+In 0.2 descriptor 26 denotes immutable bytes in BlueBird bindings and
+results, including reference parameters. Native signatures exclude it.
+CAST to 26 accepts a string, bytes or a list of integers in 0..255.
+CAST to 16 accepts only bytes and copies the integers into a new list.
+CAST to string preserves raw bytes. Version 0.1 rejects both new CAST
+targets and descriptor 26. For bytes, SNAPSHOT preserves the sequence,
+LEN counts bytes and indexed reads return signed integers. Writes fail.
+ADD_DYNAMIC concatenates two byte sequences. Equality compares contents.
+
 | Hex | Instruction | Operands |
 |---|---|---|
 | b0 | LOAD_FUNCTION | D kind:u32 functionID:u32 |
@@ -256,7 +265,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
-updates. Only lists and dictionaries are iterable. ADD, CONCAT and KEYS
+updates. In 0.1 only lists and dictionaries are iterable. ADD, CONCAT and KEYS
 retain their more specific contracts. Experimental 0.1 now defines
 59 instructions. Earlier readers reject images
 containing the new opcodes.

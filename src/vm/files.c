@@ -140,7 +140,9 @@ typedef struct Chunk {
     unsigned char data[];
 } Chunk;
 
-static Scalar read_chunk(BBImage *b, OpenFile *file, bool line, Id count, Scalar size) {
+static Scalar read_chunk(BBImage *b, OpenFile *file, bool line, bool packed, Id count, Scalar size) {
+    if (packed && !file->binary) return failure(file->error, "read_bytes requires binary mode");
+    bool list = file->binary && !packed;
     if (!file->readable) return failure(file->error, "file is not readable");
     int64_t requested = INT64_MAX;
     if (count && (!integer(size, &requested) || requested < 0))
@@ -182,11 +184,11 @@ static Scalar read_chunk(BBImage *b, OpenFile *file, bool line, Id count, Scalar
         release_until(b, mark);
         return failure(file->error, "read too large, use smaller chunks");
     }
-    HeapObject *owner = bb_object(b, file->binary ? used : 0, file->binary ? 0 : used);
+    HeapObject *owner = bb_object(b, list ? used : 0, list ? 0 : used);
     unsigned char *data = (unsigned char *)owner->items;
     Id at = 0;
     for (chunk = head; chunk; chunk = chunk->next) {
-        if (file->binary) {
+        if (list) {
             for (Id i = 0; i < chunk->length; i++)
                 owner->items[at+i] = number(chunk->data[i]);
         } else memcpy(data + at, chunk->data, chunk->length);
@@ -195,17 +197,18 @@ static Scalar read_chunk(BBImage *b, OpenFile *file, bool line, Id count, Scalar
     release_until(b, mark);
     if (used && lseek(file->fd, pos + used, SEEK_SET) < 0)
         return failure(file->error, "cannot advance file position");
-    if (file->binary) return (Scalar){.type=LIST, .object=owner, .length=used};
-    return (Scalar){.type=STRING, .object=owner, .text=data, .length=used};
+    if (list) return (Scalar){.type=LIST, .object=owner, .length=used};
+    return (Scalar){.type=packed ? BYTES : STRING, .object=owner, .text=data, .length=used};
 }
 
 static Scalar write_chunk(BBImage *b, OpenFile *file, Scalar value) {
     if (!file->writable) return failure(file->error, "file is not writable");
-    if (value.type != (file->binary ? LIST : STRING))
-        return failure(file->error, "expected binary byte list or text string for file mode");
+    if (file->binary ? (value.type != LIST && value.type != BYTES) : value.type != STRING)
+        return failure(file->error, "expected bytes, byte list or text string for file mode");
     const unsigned char *data;
-    if (file->binary) {
-        if (value.length > BINARY_LIMIT) return failure(file->error, "byte list too large");
+    if (file->binary && value.length > BINARY_LIMIT)
+        return failure(file->error, "binary write too large");
+    if (value.type == LIST) {
         HeapObject *buffer = bb_object(b, 0, value.length);
         unsigned char *bytes = (unsigned char *)buffer->items;
         for (Id i = 0; i < value.length; i++) {
@@ -237,7 +240,7 @@ Scalar bb_file_op(BBImage *b, Frame *frame, Scalar *globals, Id op, Scalar path,
     bool ok = false;
     if (handle.type == FILE_HANDLE) {
         OpenFile *file = (OpenFile *)handle.object->items;
-        value = reading ? read_chunk(b, file, false, 0, (Scalar){0}) : write_chunk(b, file, data);
+        value = reading ? read_chunk(b, file, false, false, 0, (Scalar){0}) : write_chunk(b, file, data);
         ok = close_file(file) && value.type != 18;
     }
     if (!reading) return (Scalar){.type=BOOLEAN, .i=ok};
@@ -260,9 +263,11 @@ Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count
     if (file->fd < 0) return failure(error, "file is closed");
     Scalar first = count ? bb_read(args[0]) : none;
     if (named(b, method, "read") && count <= 1)
-        return read_chunk(b, file, false, count, first);
+        return read_chunk(b, file, false, false, count, first);
+    if (named(b, method, "read_bytes") && count <= 1)
+        return read_chunk(b, file, false, true, count, first);
     if (named(b, method, "readline") && count <= 1)
-        return read_chunk(b, file, true, count, first);
+        return read_chunk(b, file, true, false, count, first);
     if (named(b, method, "write") && count == 1)
         return write_chunk(b, file, first);
     if (named(b, method, "flush") && !count)

@@ -85,7 +85,7 @@ static Id descriptor(const char *name) {
     if (!strcmp(name, "none")) return NONE;
     if (!strcmp(name, "Error")) return 18;
     Type t = type_name(name);
-    if (t == CALLABLE) callables = true;
+    if (t == CALLABLE || t == BYTES_TYPE) callables = true;
     if (t) return wire_type(t);
     Class *owner = find_class(name);
     if (!owner && !error_name(name)) fail(-1, "unknown type '%s'", name);
@@ -340,7 +340,8 @@ static void expression(Node *n, Id d) {
     case CAST:
         x = evaluate(n->left);
         y = descriptor(t->text);
-        if (y > 15) fail(t->offset, "cast requires scalar target");
+        if (y == 16) callables = true;
+        else if (y > 15 && y != 26) fail(t->offset, "cast requires scalar target");
         line(t);
         op(0xa0, 0); arg(d); arg(y); arg(x);
         break;

@@ -33,7 +33,7 @@ static void type(FILE *out, Id t) {
     static const char *const types[] = {
         "any", "bool", "int8", "int16", "int32", "int64", "Uint8", "Uint16",
         "Uint32", "Uint64", "float32", "float64", "Ufloat32", "Ufloat64",
-        "char", "string", "list", "dict", "Error", "class", "callable"
+        "char", "string", "list", "dict", "Error", "class", "callable", [26]="bytes"
     };
     if (t == NONE) fputs("none", out);
     else if (t >= 256) fprintf(out, "type%u", t);

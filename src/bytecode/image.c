@@ -289,6 +289,7 @@ bool is_error(BBImage *b, Id t) {
 }
 
 static void descriptor(BBImage *b, Id t) {
+    if (t == 26 && b->minor == 2) return;
     if (t > (b->minor == 2 ? 20u : 19u) && (t < 256 || t - 256 >= b->types)) reject(b, "invalid descriptor");
 }
 
@@ -386,7 +387,7 @@ static void functions(BBImage *b) {
         f->slot = allocate(b, f->slots, sizeof(Binding));
         for (Id j = 0; j < f->slots; j++) {
             Binding a = binding(b, &r, b->minor == 2 && j < f->arity ? 3 : 1);
-            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20)))
+            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20 && a.type != 26)))
                 reject(b, "invalid reference parameter");
             f->slot[j] = a;
         }

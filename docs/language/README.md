@@ -204,6 +204,11 @@ Strings concatenate with `+`. Single and double quotes support escaped
 quotes, backslashes, tabs, carriage returns and newlines. Prefix a string
 with `f` to interpolate expressions. Double braces print literal braces.
 
+[Bytes](../builtins/README.md#bytes) are immutable sequences. Indexing from
+zero and iteration give integers from 0 through 255. Use `+` to concatenate
+two sequences and `==` or `!=` to compare their contents. To edit one,
+convert to a list, change the list, then convert back to bytes.
+
 Lists can mix types. Index from zero. Dictionaries use unique string keys.
 `len` counts string bytes, list elements or dictionary entries. Update a
 single index or key on a mutable binding. Updating a copy leaves the original
