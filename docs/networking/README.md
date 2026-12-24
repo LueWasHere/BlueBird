@@ -109,8 +109,7 @@ receive. DNS resolution and the total duration of the request are outside
 that budget. Request and decoded response bodies have a 1 MiB limit, and
 the response wire buffer is limited to 2 MiB.
 
-This API uses explicit plain-HTTP endpoints. TLS, redirects, custom headers,
-and streaming bodies are future work.
+This API uses explicit plain-HTTP endpoints. TLS, redirects, and custom headers are future work.
 
 For sequential requests to one origin, use
 `open_session(host, port, timeout_ms)`, then call
@@ -120,6 +119,23 @@ The response adds a `reusable` flag. A close-delimited response or
 closes it and propagates to the caller. Call `close_session(session)`
 when done. The session performs one request at a time and never retries
 a failed request automatically.
+
+### Streaming client bodies
+
+Use `request_stream(method, host, port, target, length, produce, consume,
+timeout_ms)` for one request with a known upload length. The producer
+receives `(offset, limit)` and returns a nonempty packed chunk no larger than
+the requested limit. It runs only when there are upload bytes remaining.
+
+The consumer receives nonempty packed chunks up to 16 KiB. The result
+contains response metadata and `received`, the number of body bytes
+delivered to the consumer. Uploads and downloads retain the 1 MiB message
+limit. The streaming path accepts fixed-length and close-delimited responses.
+Use the buffered client for chunked responses.
+
+Callbacks run synchronously. A callback or transfer error closes the socket
+and propagates. A consumer can receive partial data before a subsequent
+timeout or premature EOF. Socket timeouts still apply per operation.
 
 ## HTTP/1.1 server adapter
 

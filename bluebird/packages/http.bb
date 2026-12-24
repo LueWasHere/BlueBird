@@ -168,28 +168,35 @@ fn parse_head(data, request, eof)
     result["complete"] = true
     return result
 
+fn response_frame(result, method)
+    status = result["status"]
+    if method == "CONNECT" and status >= 200 and status < 300
+        return [0, false]
+    forbidden = status < 200 or status == 204
+    bodyless = method == "HEAD" or forbidden or status == 304
+    frame = framing(result["headers"], false, bodyless)
+    if forbidden and (frame[0] >= 0 or frame[1])
+        throw HTTPError("framing header on bodyless response")
+    if bodyless { return [0, false] }
+    return frame
+
+pub fn parse_response_head(data: bytes, request_method: string, eof: bool) -> dict
+    result = parse_head(data, false, eof)
+    if result["complete"]
+        frame = response_frame(result, request_method)
+        result["length"] = frame[0]
+        result["chunked"] = frame[1]
+    return result
+
 fn parse(data, method, request, eof)
     result = parse_head(data, request, eof)
     if not result["complete"] { return result }
     start = result["consumed"]
-    bodyless = false
-    tunnel = false
-    forbidden = false
-    if not request
-        status = result["status"]
-        tunnel = method == "CONNECT" and status >= 200 and status < 300
-        forbidden = status < 200 or status == 204
-        bodyless = method == "HEAD" or forbidden or status == 304 or tunnel
-    length = 0
-    chunked = false
-    # Successful CONNECT switches to a tunnel at the end of the headers.
-    if not tunnel
-        frame = framing(result["headers"], request, bodyless)
-        if forbidden and (frame[0] >= 0 or frame[1])
-            throw HTTPError("framing header on bodyless response")
-        if not bodyless
-            length = frame[0]
-            chunked = frame[1]
+    frame = []
+    if request { frame = framing(result["headers"], true, false) }
+    else { frame = response_frame(result, method) }
+    length = frame[0]
+    chunked = frame[1]
     if chunked
         decoded = chunks(data, start, eof)
         if not decoded["complete"] { return decoded }

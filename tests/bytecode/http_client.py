@@ -142,6 +142,18 @@ catch e: HTTPError
                       [b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nX"],
                       "[88]\nHTTPError\n", wire, program)
 
+    def test_stream_producer_cannot_overrun_length(self):
+        program = '''from http_client import request_stream
+fn produce(offset, limit) { return bytes([1, 2]) }
+fn consume(chunk) { print("unexpected") }
+try
+    request_stream("POST", "127.0.0.1", PORT, "/", 1, produce, consume, 1000)
+catch e: HTTPError
+    print(e.type)
+'''
+        wire = b"POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 1\r\n\r\n"
+        self.exercise("POST", "/", "[]", [], "HTTPError\n", wire, program)
+
     def test_timeout_cleanup(self):
         wire = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
         self.exercise("GET", "/", "[]", [], "NetworkError\n", wire)
