@@ -24,7 +24,7 @@ round 3 true
 
 ## len
 
-`len(value)` returns an integer counting bytes in a string, elements in a
+`len(value)` returns an integer counting bytes in a string or `bytes` value, elements in a
 list or entries in a dictionary. Empty collections give zero. Use
 [`count`](../stdlib/collections.md#count) for occurrences of a particular value.
 
@@ -132,10 +132,31 @@ print(char("A"))
 A
 ```
 
+## bytes
+
+`bytes(value)` packs a list of integers from 0 through 255 or takes a string's
+raw bytes. Passing an existing byte sequence preserves its value. `list(data)`
+makes an independent integer list. `string(data)` preserves every byte,
+including zero, without checking UTF-8. Printing the sequence directly
+shows `<bytes>`. Use a list to inspect individual values.
+
+```bluebird
+packet: bytes = bytes([0, 255]) + bytes("AB")
+print(len(packet), packet[1], list(packet))
+print(bytes(string(packet)) == packet)
+```
+
+**Output**
+
+```text
+4 255 [0, 255, 65, 66]
+true
+```
+
 ## Collection and callable checks
 
 Use `list`, `dict` and `callable` as annotations. They check the assigned
-value and cannot be called as casts. Use literals to create collections
+value. Only `list` also supports conversion from bytes. Use literals to create collections
 and [named functions](../language/README.md#named-functions-as-values) for callables.
 
 ```bluebird

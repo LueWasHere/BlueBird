@@ -1,6 +1,7 @@
 #include "compiler/modules.h"
 #include "cli/listing.h"
 #include "cli/sdk.h"
+#include "cli/test_runner.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
@@ -9,6 +10,7 @@
 
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "sdk")) return sdk_command(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "test")) return test_command(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "inspect") || !strcmp(argv[1], "disasm"))) {
         bool assembly = !strcmp(argv[1], "disasm");
         if (argc == 3) return list_image(argv[2], NULL, assembly);
@@ -25,7 +27,7 @@ int main(int argc, char **argv) {
     command = argc > 1 ? argv[1] : "";
     bool explicit = build || options.check || !strcmp(command, "run");
     if (!strcmp(command, "--help") || (build ? argc < 3 : argc != (explicit ? 3 : 2))) {
-        fprintf(stderr, "Usage: bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird sdk --help\n       bluebird check FILE.bb\n"
+        fprintf(stderr, "Usage: bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird sdk --help\n       bluebird test DIR [--filter TEXT] [--timeout-ms N] [--no-native]\n       bluebird check FILE.bb\n"
                         "       bluebird verify FILE.bbc\n       bluebird inspect FILE.bbc\n"
                         "       bluebird disasm FILE.bbc [-o FILE.bba]\n"
                         "       bluebird build FILE.bb [-o FILE.bbc] [--release]\n"

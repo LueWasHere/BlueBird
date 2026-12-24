@@ -79,6 +79,12 @@ static void dispose(BBModule *m) {
     free(m);
 }
 
+static bool supported_type(const BBModule *m, uint32_t type) {
+    return (type && type <= BB_DICT) || type == BB_CALLABLE ||
+           (type == BB_RESOURCE && m->abi_minor >= BB_ABI_V2_MINOR) ||
+           (type == BB_BYTES && m->abi_minor == BB_ABI_V3_MINOR);
+}
+
 static bool bind_export(BBModule *m, const BBExport *entry) {
     const BBSignature *s = &entry->signature;
     if (!s->name || !entry->function || s->count > MAX_SLOTS ||
@@ -89,7 +95,7 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     const BBSignature *want = &m->expected[i];
     NativeFunction *fn = m->functions + i;
     if (s->count != want->count || s->result != want->result ||
-        (s->result != BB_NONE && (!s->result || (s->result > BB_DICT && s->result != BB_CALLABLE))) ||
+        (s->result != BB_NONE && !supported_type(m, s->result)) ||
         strcmp(s->effect, want->effect)) return false;
     fn->effect = native_error_type(m->image, s->effect, false);
     fn->name = copy_name(s->name);
@@ -104,7 +110,7 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     for (size_t j = 0; j < s->count; j++) {
         BBParam a = s->params[j], p = want->params[j];
         if (!a.name || !*a.name || !p.name || strcmp(a.name,p.name) ||
-            !a.type || (a.type > BB_DICT && a.type != BB_CALLABLE) || a.type != p.type ||
+            !supported_type(m, a.type) || a.type != p.type ||
             a.mode > BB_REF || a.mode != p.mode) return false;
         for (size_t k = 0; k < j; k++)
             if (!strcmp(a.name, s->params[k].name)) return false;
@@ -132,10 +138,11 @@ BBStatus native_define(BBModule *m, const char *name, const char *version,
     return BB_OK;
 }
 
-BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
-                            const BBSignature *expected, size_t count, BBInit init) {
+static BBStatus register_provider(BBImage *b, const char *name, const char *version,
+                                  const BBSignature *expected, size_t count,
+                                  BBInit init, BBInitV2 init_v2, BBInitV3 init_v3) {
     uint64_t owner = native_thread();
-    if (!owner || builder || !b || b->native_disabled || !init || !name || !version || !*version ||
+    if (!owner || builder || !b || b->native_disabled || (!init && !init_v2 && !init_v3) || !name || !version || !*version ||
         !expected || !count || count > MAX_SLOTS) return BB_PANIC;
     if (!b->native) {
         b->native = calloc(1, sizeof *b->native);
@@ -155,6 +162,7 @@ BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
     BBModule *m = calloc(1, sizeof *m);
     if (!m) return native_fail(r, "allocation failed");
     m->image = b;
+    m->abi_minor = init_v3 ? BB_ABI_V3_MINOR : init_v2 ? BB_ABI_V2_MINOR : BB_ABI_MINOR;
     m->name = copy_name(name);
     m->version = copy_name(version);
     m->expected = expected;
@@ -162,7 +170,9 @@ BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
     m->functions = calloc(count, sizeof *m->functions);
     r->initializing = true;
     builder = m;
-    bool ok = m->name && m->version && m->functions && init(bb_native_api(), m) == BB_OK &&
+    bool ok = m->name && m->version && m->functions &&
+              (init_v3 ? init_v3(bb_native_api_v3(), m) :
+               init_v2 ? init_v2(bb_native_api_v2(), m) : init(bb_native_api(), m)) == BB_OK &&
               m->defined && !m->failed;
     builder = NULL;
     if (ok) {
@@ -174,6 +184,21 @@ BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
     return ok ? BB_OK : native_fail(r, "native registration or signature mismatch");
 }
 
+BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
+                            const BBSignature *expected, size_t count, BBInit init) {
+    return register_provider(b, name, version, expected, count, init, NULL, NULL);
+}
+
+BBStatus bb_native_register_v2(BBImage *b, const char *name, const char *version,
+                               const BBSignature *expected, size_t count, BBInitV2 init) {
+    return register_provider(b, name, version, expected, count, NULL, init, NULL);
+}
+
+BBStatus bb_native_register_v3(BBImage *b, const char *name, const char *version,
+                               const BBSignature *expected, size_t count, BBInitV3 init) {
+    return register_provider(b, name, version, expected, count, NULL, NULL, init);
+}
+
 size_t bb_native_retained(BBImage *b) {
     return b->native ? b->native->count : 0;
 }
@@ -182,17 +207,20 @@ void bb_native_shutdown(BBImage *b) {
     NativeRuntime *r = b->native;
     if (!r) return;
     r->initializing = true;
-    // Keep every library mapped while shutdown hooks still own native state.
-    for (BBModule *m = r->modules; m; m = m->next) {
-        if (m->shutdown) m->shutdown(m->state);
-        m->shutdown = NULL;
-    }
     if (r->count && b->trace_gc)
         fprintf(stderr, "gc native retained at shutdown=%zu\n", r->count);
     while (r->retained) {
         Root *root = r->retained;
         r->retained = root->next;
         free(root);
+    }
+    r->count = 0;
+    // Resource finalizers need live provider state and mapped code.
+    bb_collect(b, NULL, NULL);
+    // Keep every library mapped while shutdown hooks still own native state.
+    for (BBModule *m = r->modules; m; m = m->next) {
+        if (m->shutdown) m->shutdown(m->state);
+        m->shutdown = NULL;
     }
     while (r->modules) {
         BBModule *m = r->modules;
@@ -201,7 +229,6 @@ void bb_native_shutdown(BBImage *b) {
     }
     b->native = NULL;
     free(r);
-    bb_collect(b, NULL, NULL);
 }
 
 void bb_disable_native(BBImage *b) { b->native_disabled = true; }
@@ -217,7 +244,8 @@ void bb_link_native(BBImage *b) {
         Signature *s = e.signature;
         BBModule *m = r ? r->modules : NULL;
         while (m && strcmp(m->name, e.module->name)) m = m->next;
-        if (m && !strcmp(m->version, e.module->version) && m->count == e.module->count) {
+        if (m && m->abi_minor == e.module->abi_minor &&
+            !strcmp(m->version, e.module->version) && m->count == e.module->count) {
             size_t j = 0;
             while (j < m->count && strcmp(m->functions[j].name, e.name)) j++;
             if (j < m->count) {

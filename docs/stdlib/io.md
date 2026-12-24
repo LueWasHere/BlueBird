@@ -87,17 +87,32 @@ Byte offsets and sizes are integers. Methods marked `none` produce no value.
 
 | Method | Result and behavior |
 |---|---|
+| `f.read_bytes([size])` | Binary mode only. Read up to `size` bytes (default all remaining) as immutable [bytes](../builtins/README.md#bytes). EOF returns an empty sequence. |
 | `f.read([size])` | Read up to `size` bytes, defaulting to all remaining bytes. Returns a string in text mode or a list of byte integers in binary mode. Zero bytes or EOF gives `""` or `[]`. |
 | `f.readline([size])` | Like `read`, stopping after the first LF byte (included), the requested limit or the per-call cap, whichever comes first. A long line can span calls. |
-| `f.write(data)` | Write a text string or a binary list of integers from 0 through 255. Validates all bytes before writing. Returns the number of bytes written on success. |
+| `f.write(data)` | Write a text string or, in binary mode, packed bytes or a list of integers from 0 through 255. Validates all bytes before writing. Returns the number of bytes written on success. |
 | `f.tell()` | Return the current byte offset from the start. |
 | `f.seek(offset[, origin])` | Return the new position. Origin 0 means start (default), 1 means current position and 2 means end. A negative resulting position fails. |
 | `f.truncate([size])` | Set the length to a nonnegative byte count, defaulting to the current position. Extending fills the gap with zeros. Leaves the cursor unchanged. Returns `none`. |
 | `f.flush()` | Request OS synchronization of writable file data via `fsync`. Read-only handles need no work. Returns `none`. |
 | `f.close()` | Release the descriptor for all copies. Safe to repeat. Returns `none`. |
 
+```bluebird
+f = open("packet.bin", "w+b")
+f.write(bytes([0, 255, 65]))
+f.seek(0)
+print(list(f.read_bytes(2)), f.read_bytes() == bytes("A"))
+f.close()
+```
+
+**Output**
+
+```text
+[0, 255] true
+```
+
 A text read can return up to 16 MiB. A binary read or write can transfer
-up to 1 MiB because each byte occupies a list element. A `read` exceeding
+up to 1 MiB, including packed transfers. A `read` exceeding
 the result cap throws before moving the cursor. Stream larger files in
 small chunks. A failed transfer can advance the cursor. Use `tell` to check.
 

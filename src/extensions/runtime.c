@@ -46,10 +46,14 @@ static void require(BBContext *c, const void *ptr) {
     if (!ptr) fault(c, "missing output pointer");
 }
 
-static Scalar lookup(BBContext *c, BBHandle h) {
+static Root *lookup_root(BBContext *c, BBHandle h) {
     for (Root *root = c->locals; root; root = root->next)
-        if (h.token == root->token) return root->value;
+        if (h.token == root->token) return root;
     fault(c, "invalid or expired local handle");
+}
+
+static Scalar lookup(BBContext *c, BBHandle h) {
+    return lookup_root(c, h)->value;
 }
 
 static uint64_t root_value(BBContext *c, Root **head, size_t *count, Scalar value) {
@@ -58,7 +62,7 @@ static uint64_t root_value(BBContext *c, Root **head, size_t *count, Scalar valu
     if (!id) fault(c, "native handle space exhausted");
     Root *r = malloc(sizeof *r);
     if (!r) fault(c, "native handle allocation failed");
-    *r = (Root){*head, id, value};
+    *r = (Root){.next=*head, .token=id, .value=value};
     bb_retain(value);
     *head = r;
     (*count)++;
@@ -68,6 +72,80 @@ static uint64_t root_value(BBContext *c, Root **head, size_t *count, Scalar valu
 static BBStatus local(BBContext *c, Scalar value, BBHandle *out) {
     require(c, out);
     out->token = root_value(c, &c->locals, &c->count, value);
+    return BB_OK;
+}
+
+// Each resource owns one provider payload. Closing invalidates all aliases
+// immediately, but a suspended native call may still hold a borrowed pointer.
+typedef struct {
+    BBModule *owner;
+    void *payload;
+    BBShutdown destroy;
+    Id kind, pins;
+    bool closed;
+} Resource;
+
+static void dispose_resource(Resource *resource) {
+    if (!resource->payload || resource->pins) return;
+    void *payload = resource->payload;
+    resource->payload = NULL;
+    // A destructor can run during collect() or close(). Never lend it the
+    // triggering call's API context or allow entry into its runtime.
+    BBContext *saved = active;
+    NativeRuntime *runtime = resource->owner->image->native;
+    bool initializing = runtime->initializing;
+    runtime->initializing = true;
+    active = NULL;
+    resource->destroy(payload);
+    active = saved;
+    runtime->initializing = initializing;
+}
+
+void bb_native_finalize(HeapObject *object) {
+    dispose_resource((Resource *)object->items);
+}
+
+static BBStatus native_resource_adopt(BBContext *c, Id kind, void *payload, BBShutdown destroy,
+                               BBHandle *out) {
+    ENTER(c);
+    if (!kind || !payload || !destroy || !out) return fail(c, "invalid native resource");
+    HeapObject *object = bb_object(c->image, 0, sizeof(Resource));
+    // Root creation can fail. Leave ownership with the provider until it succeeds.
+    local(c, (Scalar){.type=RESOURCE, .object=object}, out);
+    Resource resource = {.owner=c->module, .payload=payload, .destroy=destroy, .kind=kind};
+    memcpy(object->items, &resource, sizeof resource);
+    object->finalizer = FINALIZE_RESOURCE;
+    return BB_OK;
+}
+
+static Resource *checked_resource(BBContext *c, Root *root, Id kind) {
+    if (root->value.type != RESOURCE) return NULL;
+    Resource *resource = (Resource *)root->value.object->items;
+    return resource->owner == c->module && resource->kind == kind ? resource : NULL;
+}
+
+static BBStatus native_resource_borrow(BBContext *c, BBHandle h, Id kind, void **out) {
+    ENTER(c);
+    require(c, out);
+    *out = NULL;
+    Root *root = lookup_root(c, h);
+    Resource *resource = checked_resource(c, root, kind);
+    if (!resource) return fail(c, "foreign resource or incorrect kind");
+    if (resource->closed) return BB_OK; // Provider can raise a domain-specific error.
+    if (!root->pinned) {
+        root->pinned = true;
+        resource->pins++;
+    }
+    *out = resource->payload;
+    return BB_OK;
+}
+
+static BBStatus native_resource_close(BBContext *c, BBHandle h, Id kind) {
+    ENTER(c);
+    Resource *resource = checked_resource(c, lookup_root(c, h), kind);
+    if (!resource) return fail(c, "foreign resource or incorrect kind");
+    resource->closed = true;
+    dispose_resource(resource);
     return BB_OK;
 }
 
@@ -329,16 +407,55 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
     return out ? local(c, result, out) : BB_OK;
 }
 
-const BBApi *bb_native_api(void) {
-    static const BBApi api = {
-        BB_ABI_MAJOR, BB_ABI_MINOR, sizeof(BBApi), 0,
-        native_define, state, arg, integer, unsigned_integer, floating, boolean,
-        string, as_i64, as_u64, as_f64, as_bool, view, list, dictionary,
-        length, get, put, append, read_ref, write_ref, retain, borrow, release,
+static BBStatus packed_bytes(BBContext *c, const uint8_t *data, size_t n, BBHandle *out) {
+    ENTER(c);
+    require(c, out);
+    if (!data && n) return fail(c, "missing packed bytes");
+    HeapObject *owner = bb_object(c->image, 0, n);
+    if (n) memcpy(owner->items, data, n);
+    Scalar v = {.type=BYTES, .length=(Id)n, .text=(const unsigned char *)owner->items, .object=owner};
+    return local(c, v, out);
+}
+
+static BBStatus packed_view(BBContext *c, BBHandle handle, const uint8_t **data, size_t *size) {
+    ENTER(c);
+    require(c, data);
+    require(c, size);
+    Scalar v = bb_constrain(c->image, BYTES, lookup(c, handle));
+    *data = v.text;
+    *size = v.length;
+    return BB_OK;
+}
+
+_Static_assert(BB_BYTES == BYTES, "bytes descriptor mismatch");
+_Static_assert(BB_RESOURCE == RESOURCE, "resource descriptor mismatch");
+#define API_FIELDS \
+        native_define, state, arg, integer, unsigned_integer, floating, boolean, \
+        string, as_i64, as_u64, as_f64, as_bool, view, list, dictionary, \
+        length, get, put, append, read_ref, write_ref, retain, borrow, release, \
         collect, result, finish, raise_error, panic_error, callback
+
+const BBApi *bb_native_api(void) {
+    static const BBApi api = {BB_ABI_MAJOR, BB_ABI_MINOR, sizeof(BBApi), 0, API_FIELDS};
+    return &api;
+}
+
+const BBApiV2 *bb_native_api_v2(void) {
+    static const BBApiV2 api = {
+        {BB_ABI_MAJOR, BB_ABI_V2_MINOR, sizeof(BBApiV2), 0, API_FIELDS},
+        native_resource_adopt, native_resource_borrow, native_resource_close
     };
     return &api;
 }
+const BBApiV3 *bb_native_api_v3(void) {
+    static const BBApiV3 api = {
+        {{BB_ABI_MAJOR, BB_ABI_V3_MINOR, sizeof(BBApiV3), 0, API_FIELDS},
+         native_resource_adopt, native_resource_borrow, native_resource_close},
+        packed_bytes, packed_view
+    };
+    return &api;
+}
+#undef API_FIELDS
 
 static BBStatus prepare(BBContext *c, const Scalar *args) {
     ENTER(c);
@@ -400,6 +517,11 @@ BBStatus bb_native_call(BBImage *b, const char *module, const char *name,
     while (c.locals) {
         Root *p = c.locals;
         c.locals = p->next;
+        if (p->pinned) {
+            Resource *resource = (Resource *)p->value.object->items;
+            resource->pins--;
+            if (resource->closed) dispose_resource(resource);
+        }
         free(p);
     }
     free(c.args);

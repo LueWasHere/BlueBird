@@ -39,7 +39,7 @@ typedef struct { Id fn, pc, external_plus_one; } TraceSite;
 
 typedef struct { char *name; Id type, mode; } Parameter;
 typedef struct { Id arity, result, effect; Parameter *params; } Signature;
-typedef struct { char *name, *version; Id count; } Provider;
+typedef struct { char *name, *version; Id count, abi_minor; } Provider;
 typedef struct { char *name; Provider *module; Signature *signature; } External;
 
 void read_linkage(BBImage *b);

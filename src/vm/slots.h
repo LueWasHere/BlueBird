@@ -3,7 +3,7 @@
 
 /* Strings borrow image bytes or retain a heap owner.
    Type zero is an empty binding and can never be read as a value. */
-enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23, FILE_HANDLE = 24 };
+enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23, FILE_HANDLE = 24, RESOURCE = 25, BYTES = 26 };
 struct Scalar {
     Id type, length;
     struct HeapObject *object;
@@ -22,7 +22,8 @@ typedef struct HeapObject {
     size_t bytes;
     Id count, trace_depth, refs;
     Binding binding;
-    bool marked, file;
+    bool marked;
+    enum { FINALIZE_NONE, FINALIZE_FILE, FINALIZE_RESOURCE } finalizer;
     Scalar items[];
 } HeapObject;
 

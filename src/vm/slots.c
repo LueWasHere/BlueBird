@@ -386,7 +386,10 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             break;
         case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
         case 0xa1: assign(b, frame, d, bb_format(b, x)); break;
-        case 0xa2: assign(b, frame, d, bb_concat(b, x, y)); break;
+        case 0xa2:
+            if (x.type != STRING || y.type != STRING) reject(b, "expected strings");
+            assign(b, frame, d, bb_concat(b, x, y));
+            break;
         case 0x90:
             x = bb_constrain(b, STRING, x);
             x.type = fields[1];

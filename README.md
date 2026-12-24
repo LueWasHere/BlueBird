@@ -1,11 +1,10 @@
 <p align="center">
-  <img src="BlueBird.png" width="156" alt="BlueBird logo">
+  <img src="assets/bluebird.svg" width="156" alt="BlueBird mascot">
 </p>
 
-<h1 align="center">BlueBird Programming language</h1>
+<h1 align="center">BlueBird Programming Language</h1>
 
 <p align="center">
-  The BlueBird Programming language.
   <strong>No macros. No magic. Just flight.</strong>
 </p>
 
@@ -53,7 +52,7 @@ travels with it. An out-of-range write still fails.
 ## Quick start
 
 On Linux, install GNU Make and a C17 compiler such as GCC. The clone command
-uses Git and GitHub CLI. Python 3 is needed for tests.
+uses Git and GitHub CLI. The regression suite also uses OpenSSL for loopback TLS tests.
 
 ```sh
 gh repo clone LueWasHere/BlueBird
@@ -186,6 +185,9 @@ The experimental [C extension SDK](docs/extensions/sdk.md) supports Linux
 x86-64 and ARM64. A module can combine BlueBird and C functions. Each
 function has one implementation. The compiler reads its signature from a
 `.bbi` interface and generates the C registration table on request.
+[ABI 0.2 resources](docs/extensions/sdk.md#provider-owned-resources) let
+extensions return opaque values with shared lifetimes. Existing ABI 0.1
+providers can run alongside them.
 
 Try the [vector example](bluebird/examples/vector/) from the repository
 root after running `make`. BlueBird formats the result of a C dot product.
@@ -258,9 +260,23 @@ Only run code you trust.
 
 ## Performance
 
-### Across 11 execution modes
+### VM optimization results
 
-BlueBird launched quickly, then lost ground as the work grew. CPython finished
+Median runtime fell **58.8% for source execution** and **58.7% for standalone
+`bbvm`** across 30 compute cases after the VM optimizations. A separate
+51-sample startup recheck measured a 0.3% increase for source execution and
+effectively unchanged startup for standalone `bbvm`.
+
+The before-and-after comparison ran on one pinned Linux x86-64 core with
+GCC 15.2.0 and `-O3 -DNDEBUG`. Each build ran nine alternating samples per
+compute case and execution mode, with output verified.
+
+[Integration results and methodology](https://github.com/LueWasHere/BlueBird/pull/15) ·
+[Optimization measurements](benchmarks/optimization/)
+
+### Historical comparison across 11 execution modes
+
+In this pre-optimization run, BlueBird launched quickly, then lost ground as the work grew. CPython finished
 all 30 compute cases faster. Precompiled BBVM stayed within 2% of BlueBird
 source in every compute case, so the VM is the first place to investigate.
 
@@ -334,7 +350,7 @@ make clean
 make
 ```
 
-`make test` runs C unit tests, strict CLI checks, examples, both README
+`make test` runs C unit tests and the BlueBird regression suite, including CLI checks, examples, both README
 functions and bytecode conformance. `make sanitize` rebuilds and tests with
 GCC's address and undefined behavior sanitizers. The last two commands
 restore a normal build. See the [test guide](tests/) and
@@ -482,7 +498,32 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
   - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
   - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
-- [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
+- [x] **Networking library (`net`).**
+  - [x] Build the [Linux TCP socket foundation](docs/networking/README.md) on x86-64 and ARM64, with resource-backed sockets, IPv4 and IPv6, timeouts, and packed bytes.
+  - [x] Add hostname resolution, address fallback, exact transfers, and write-side shutdown.
+  - [x] Parse [HTTP/1.1 requests and responses](docs/networking/README.md#http11-parser), including fragmented and chunked messages.
+  - [x] Ship a [plain HTTP/1.1 client](docs/networking/README.md#http11-client) for one request per connection.
+  - [x] Add a [plain HTTP/1.1 server adapter](docs/networking/README.md#http11-server-adapter) that parses requests, calls a handler, writes framed responses, and closes connections on errors or timeouts.
+  - [x] Complete HTTP transport helpers.
+    - [x] Support bounded server connection reuse and pipelining.
+    - [x] Reuse client connections for sequential requests and retire sockets on close or error.
+    - [x] Stream fixed-length client uploads and fixed-length or close-delimited downloads in bounded chunks.
+    - [x] Decode chunked client responses incrementally and return trailer fields.
+    - [x] Stream fixed-length server request and response bodies through callbacks.
+  - [x] Add [UDP sockets](docs/networking/README.md#udp-datagrams) with explicit peer addresses and tests for packet boundaries, empty datagrams, and truncation.
+  - [x] Add [OpenSSL-backed TLS clients](docs/networking/README.md#tls-and-https) with certificate and endpoint identity verification.
+  - [x] Document supported protocols and limits, add runnable examples, and verify package builds and loopback suites on Linux x86-64 and ARM64.
+- [ ] **BlueBird test library.** Start after the networking library.
+  - [x] Add [named cases, assertions, filtering, and pass/fail reporting](docs/testing/README.md), including a nonzero exit for failed suites.
+  - [x] Add per-case fixtures with setup, teardown, and independent error reporting.
+  - [x] Add [test-file discovery and per-file timeouts](docs/testing/README.md#discover-test-files-from-the-cli).
+  - [x] Add [temporary directories, subprocess execution, and bounded output capture](docs/testing/README.md#subprocesses-and-temporary-directories).
+  - [x] Add bounded binary fixture creation and comparison helpers and sorted file enumeration.
+  - [x] Port the language and diagnostic corpus, original examples, module tests, runtime stress tests, executable documentation, and standard library tests.
+  - [x] Port the native SDK and extension tests, plus the TCP, UDP, HTTP, and TLS loopback suites.
+  - [x] Port supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regressions. [See migration coverage.](docs/testing/README.md#repository-regression-suite)
+  - [x] Verify the Python and BlueBird suites side by side on Linux x86-64, including source execution, compiled images, and standalone `bbvm`.
+  - [x] Switch the test targets and CI to the BlueBird runner, retire the superseded Python tests, and document how to add cases.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
@@ -508,3 +549,6 @@ so we can discuss the design. Include tests for the behavior you change.
 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 <p align="center"><em>“Let your programs fly free as a bluebird”</em></p>
+
+The [BlueBird mascot](assets/bluebird.svg) is credited in the
+[third-party notices](THIRD_PARTY_NOTICES.md).

@@ -129,9 +129,9 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     in->scalar_move = true;
                 if (op == 0xb1 && type && type != 20) reject(b, "expected callable");
                 if (op == 0x61 && type && type != 19) reject(b, "expected class object");
-                if (op == 0x77 && type && type != 16 && type != 17)
+                if (op == 0x77 && type && type != 16 && type != 17 && type != 26)
                     reject(b, "expected collection");
-                if (op == 0x27 && type && !(type >= 2 && type <= 15) && !is_error(b, type))
+                if (op == 0x27 && type && type != 26 && !(type >= 2 && type <= 15) && !is_error(b, type))
                     reject(b, "invalid addition operand");
                 if (op >= 0x20 && op <= 0x26 && type && (type < 2 || type > 13))
                     reject(b, "expected numeric operand");
@@ -196,6 +196,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "expected IOError");
                 break;
             }
+            if (op == 0xa0 && b->minor == 2 && (x == 16 || x == 26)) break;
             if (op == 0x90 ? !is_error(b, x) : (!x || x > 15))
                 reject(b, "invalid type operand");
             break;

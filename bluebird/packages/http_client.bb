@@ -1,0 +1,251 @@
+from std.string import split
+from std.string import trim
+from http import parse_response
+from http import parse_response_head
+from http import parse_chunk_head
+from http import parse_trailer_section
+from net import connect_host
+from net import tls_connect
+from net import send_all
+from net import receive
+from net import close
+
+fn authority(host, port)
+    if len(host) == 0 or len(host) > 253 or port < 1 or port > 65535
+        throw HTTPError("invalid HTTP authority")
+    ipv6 = false
+    for octet in bytes(host)
+        if octet == 58 { ipv6 = true }
+        if octet != 58 and not ((octet >= 48 and octet <= 57) or (octet >= 65 and octet <= 90) or (octet >= 97 and octet <= 122) or octet == 45 or octet == 46)
+            throw HTTPError("invalid HTTP host")
+    result = host
+    if ipv6 { result = "[" + host + "]" }
+    if port != 80 { result = result + ":" + string(port) }
+    return result
+
+fn hex_digit(octet)
+    return (octet >= 48 and octet <= 57) or (octet >= 65 and octet <= 70) or (octet >= 97 and octet <= 102)
+
+fn validate_target(data)
+    delimiters = bytes("!-._~$&'()*+,;=:@/?")
+    i = 0
+    while i < len(data)
+        octet = data[i]
+        if octet == 37
+            if i + 2 >= len(data) or not hex_digit(data[i + 1]) or not hex_digit(data[i + 2])
+                throw HTTPError("invalid HTTP percent escape")
+            i = i + 3
+        else
+            allowed = (octet >= 48 and octet <= 57) or (octet >= 65 and octet <= 90) or (octet >= 97 and octet <= 122)
+            if not allowed
+                for delimiter in delimiters
+                    if octet == delimiter { allowed = true }
+            if not allowed { throw HTTPError("invalid HTTP target") }
+            i = i + 1
+
+fn request_head(method, host, port, target, length, close_after)
+    if method != "GET" and method != "HEAD" and method != "POST"
+        throw HTTPError("unsupported HTTP method")
+    if len(target) == 0 or len(method) + len(target) + 10 > 8192 or target[0] != "/"
+        throw HTTPError("expected an origin-form HTTP target")
+    validate_target(bytes(target))
+    if length < 0 or length > 1048576 { throw HTTPError("HTTP request body too large") }
+    head = method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port) + "\r\n"
+    if close_after { head = head + "Connection: close\r\n" }
+    return bytes(head + "Content-Length: " + string(length) + "\r\n\r\n")
+
+fn tail(data, start)
+    rest = []
+    for i in start..len(data)
+        append(rest, data[i])
+    return bytes(rest)
+
+fn lower_ascii(text)
+    result = []
+    for octet in bytes(text)
+        if octet >= 65 and octet <= 90 { octet = octet + 32 }
+        append(result, octet)
+    return string(bytes(result))
+
+fn peer_closes(reply)
+    for pair in reply["headers"]
+        if pair[0] == "connection"
+            for option in split(pair[1], ",")
+                if lower_ascii(trim(option)) == "close" { return true }
+    return false
+
+fn read_reply(stream, method, timeout_ms, session)
+    data = bytes([])
+    eof = false
+    interim = 0
+    while true
+        reply = parse_response(data, method, eof)
+        if reply["complete"]
+            status = reply["status"]
+            if status == 101 { throw HTTPError("HTTP upgrade is unsupported") }
+            if status >= 200
+                if session
+                    if reply["consumed"] != len(data)
+                        throw HTTPError("unexpected bytes after HTTP response")
+                    reply["reusable"] = not eof and not peer_closes(reply)
+                return reply
+            interim = interim + 1
+            if interim > 16 { throw HTTPError("too many informational responses") }
+            data = tail(data, reply["consumed"])
+        else
+            chunk = receive(stream, 16384, timeout_ms)
+            eof = len(chunk) == 0
+            if len(data) + len(chunk) > 2097152
+                throw HTTPError("HTTP response wire buffer too large")
+            data = data + chunk
+
+fn single_request(stream, method, wire, timeout_ms)
+    reply = {}
+    try
+        send_all(stream, wire, timeout_ms)
+        reply = read_reply(stream, method, timeout_ms, false)
+    catch e: Error
+        close(stream)
+        throw e
+    close(stream)
+    return reply
+
+pub fn request(method: string, host: string, port: int32, target: string, body: bytes, timeout_ms: int32) -> dict
+    wire = request_head(method, host, port, target, len(body), true) + body
+    stream = connect_host(host, port, timeout_ms)
+    return single_request(stream, method, wire, timeout_ms)
+
+pub fn open_session(host: string, port: int32, timeout_ms: int32) -> dict
+    authority(host, port)
+    stream = connect_host(host, port, timeout_ms)
+    return {"stream": stream, "host": host, "port": port}
+
+pub fn request_next(session: dict, method: string, target: string, body: bytes, timeout_ms: int32) -> dict
+    head = request_head(method, session["host"], session["port"], target, len(body), false)
+    stream: resource = session["stream"]
+    reply = {}
+    try
+        send_all(stream, head + body, timeout_ms)
+        reply = read_reply(stream, method, timeout_ms, true)
+    catch e: Error
+        close(stream)
+        throw e
+    if not reply["reusable"] { close(stream) }
+    return reply
+
+pub fn close_session(session: dict) -> none
+    close(session["stream"])
+
+
+fn stream_upload(stream, length, produce, timeout_ms)
+    sent = 0
+    while sent < length
+        limit = length - sent
+        if limit > 16384 { limit = 16384 }
+        chunk: bytes = produce(sent, limit)
+        if len(chunk) == 0 or len(chunk) > limit
+            throw HTTPError("upload producer returned an invalid chunk length")
+        send_all(stream, chunk, timeout_ms)
+        sent = sent + len(chunk)
+
+fn stream_more(stream, timeout_ms)
+    data = receive(stream, 16384, timeout_ms)
+    if len(data) == 0 { throw HTTPError("truncated chunked response") }
+    return data
+
+fn stream_chunked(stream, data, consume, timeout_ms, head)
+    received = 0
+    chunks = 0
+    while true
+        header = parse_chunk_head(data, false)
+        while not header["complete"]
+            data = data + stream_more(stream, timeout_ms)
+            header = parse_chunk_head(data, false)
+        left = header["size"]
+        data = tail(data, header["consumed"])
+        if left == 0 { break }
+        chunks = chunks + 1
+        if chunks > 4096 { throw HTTPError("too many chunks") }
+        if received + left > 1048576 { throw HTTPError("body too large") }
+        received = received + left
+        while left > 0
+            if len(data) == 0 { data = stream_more(stream, timeout_ms) }
+            if len(data) <= left
+                consume(data)
+                left = left - len(data)
+                data = bytes([])
+            else
+                octets = []
+                for i in 0..left
+                    append(octets, data[i])
+                consume(bytes(octets))
+                data = tail(data, left)
+                left = 0
+        while len(data) < 2
+            data = data + stream_more(stream, timeout_ms)
+        if data[0] != 13 or data[1] != 10 { throw HTTPError("invalid chunk terminator") }
+        data = tail(data, 2)
+    trailer = parse_trailer_section(data, false)
+    while not trailer["complete"]
+        data = data + stream_more(stream, timeout_ms)
+        trailer = parse_trailer_section(data, false)
+    if trailer["consumed"] != len(data) { throw HTTPError("unexpected bytes after HTTP response") }
+    head["trailers"] = trailer["trailers"]
+    head["received"] = received
+    return head
+
+fn stream_download(stream, method, consume, timeout_ms)
+    data = bytes([])
+    head = {}
+    interim = 0
+    eof = false
+    while true
+        head = parse_response_head(data, method, eof)
+        if head["complete"]
+            if head["status"] == 101 { throw HTTPError("HTTP upgrade is unsupported") }
+            data = tail(data, head["consumed"])
+            if head["status"] >= 200 { break }
+            interim = interim + 1
+            if interim > 16 { throw HTTPError("too many informational responses") }
+        else
+            chunk = receive(stream, 16384, timeout_ms)
+            eof = len(chunk) == 0
+            data = data + chunk
+    if head["chunked"]
+        return stream_chunked(stream, data, consume, timeout_ms, head)
+    length = head["length"]
+    received = 0
+    while true
+        received = received + len(data)
+        if received > 1048576 or (length >= 0 and received > length)
+            throw HTTPError("HTTP response exceeds its body limit")
+        if len(data) > 0 { consume(data) }
+        if received == length { break }
+        limit = 16384
+        if length >= 0 and length - received < limit { limit = length - received }
+        data = receive(stream, limit, timeout_ms)
+        if len(data) == 0
+            if length >= 0 { throw HTTPError("truncated message") }
+            break
+    head["received"] = received
+    return head
+
+pub fn request_stream(method: string, host: string, port: int32, target: string, length: int32, produce: callable, consume: callable, timeout_ms: int32) -> dict
+    head = request_head(method, host, port, target, length, true)
+    stream = connect_host(host, port, timeout_ms)
+    reply = {}
+    try
+        send_all(stream, head, timeout_ms)
+        stream_upload(stream, length, produce, timeout_ms)
+        reply = stream_download(stream, method, consume, timeout_ms)
+    catch e: Error
+        close(stream)
+        throw e
+    close(stream)
+    return reply
+
+
+pub fn request_tls(method: string, host: string, port: int32, target: string, body: bytes, ca_file: string, timeout_ms: int32) -> dict
+    wire = request_head(method, host, port, target, len(body), true) + body
+    stream = tls_connect(host, port, ca_file, timeout_ms)
+    return single_request(stream, method, wire, timeout_ms)

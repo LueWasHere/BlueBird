@@ -11,7 +11,7 @@ chooses C or BlueBird per function. A module can mix them. The platform
 selects a build of the same C implementation. It never selects a second
 implementation in a different language.
 
-- [C ABI 0.1, ownership and callbacks](abi.md)
+- [C ABI 0.1 and 0.2, ownership and callbacks](abi.md)
 - [BBVM 0.2 records, instructions and validation](bytecode.md)
 - [Implementation order and acceptance tests](#acceptance)
 
@@ -96,8 +96,10 @@ Use the existing identifier and type spellings. Require unique function
 names, unique parameter names, annotated parameters and an explicit result.
 Allow optional `| !XxxxError`. Omitted effects retain the existing unrestricted
 throw rule. No overloads, initializers, bodies, defaults, imports or executable
-statements. Version one exposes scalar types, list, dict, callable, and
-`ref T` parameters. Only a result may be `none`. Native classes, reference
+statements. The interface supports scalar types, list, dict, callable and
+`ref T` parameters. Native functions that accept or return a
+[`resource`](sdk.md#provider-owned-resources) require `abi = "0.2"` in
+the native table. The manifest format stays at 1. Only a result may be `none`. Native classes, reference
 results, closures and anonymous functions are deferred.
 
 1. For a local import resolve a sibling `name.bb` or a sibling
@@ -164,6 +166,6 @@ Work tests-first in this order. Each row is independently reviewable.
 | Callbacks | Exercise BlueBird → C → BlueBird → C, forced GC, retained references, typed throws, fatal panics and cleanup. |
 | SDK and release | Ship headers, build flags, examples and a compatibility matrix. Compare identical callers, results, errors and traces on Linux x86-64 and ARM64 in both launchers. Run regression and sanitizer suites. |
 
-A later milestone can add native-backed classes and finalizers. Direct FFI to
+A later milestone can add native-backed classes. Direct FFI to
 ordinary C libraries, precise callable signatures and worker-thread runtime
 access require separate designs.

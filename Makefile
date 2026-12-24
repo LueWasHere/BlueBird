@@ -25,30 +25,22 @@ build/extensions-test: tests/unit/extensions.c build/provider.o $(engine) | buil
 build/%-test: tests/unit/%.c $(engine)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 .PHONY: bytecode-fixtures bytecode-conformance
-bytecode-fixtures: all
-	python3 tests/bytecode/conformance.py
+bytecode-fixtures:
+	$(MAKE) test-selfhosted SELFTEST_FILTER=vector_integrity
+
 bytecode-conformance: bytecode-fixtures
-	python3 tests/bytecode/conformance.py --vm
+	$(MAKE) test-selfhosted SELFTEST_FILTER=images
+	$(MAKE) test-selfhosted SELFTEST_FILTER=test_cli
 
-docs-test: all
-	python3 tests/docs.py
+docs-test:
+	$(MAKE) test-selfhosted SELFTEST_FILTER=test_docs
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so
+test: build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test test-selfhosted
 	build/heap-test
 	build/file_limits-test
+	build/resources-test
 	build/extensions-test
 	build/value-test
-	python3 tests/run.py --strict
-	python3 tests/phase2.py
-	python3 tests/modules.py
-	python3 tests/stdlib.py
-	python3 tests/bytecode/file_io.py
-	python3 tests/bytecode/callables.py
-	python3 tests/bytecode/linkage.py
-	python3 tests/bytecode/dynamic.py
-	python3 tests/bytecode/callbacks.py
-	python3 tests/bytecode/contracts.py
-	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
@@ -85,3 +77,65 @@ install-sdk: all
 build/contracts.so: tests/extensions/contracts.c include/bluebird.h
 	@mkdir -p build
 	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+
+build/box_exports.h: build/bluebird tests/extensions/box/box.bbi tests/extensions/box/bluebird.toml
+	build/bluebird sdk generate tests/extensions/box > $@.tmp && mv $@.tmp $@
+build/box.so: tests/extensions/box/provider.c build/box_exports.h include/bluebird.h include/bluebird_abi.h
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+
+build/packet_exports.h: build/bluebird tests/extensions/packet/packet.bbi tests/extensions/packet/bluebird.toml
+	build/bluebird sdk generate tests/extensions/packet > $@.tmp && mv $@.tmp $@
+build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h include/bluebird.h include/bluebird_abi.h
+	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared $< -o $@
+
+build/net_exports.h: build/bluebird bluebird/packages/net/net.bbi bluebird/packages/net/bluebird.toml
+	build/bluebird sdk generate bluebird/packages/net > $@.tmp && mv $@.tmp $@
+OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
+OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
+build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
+	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared $< -o $@ $(OPENSSL_LIBS)
+
+build/loopback-test-peer: tests/network/loopback_peer.c | build
+	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) $(LDFLAGS) $< -o $@ $(OPENSSL_LIBS)
+
+.PHONY: net
+net: build/net.so
+	install -d build/packages/net
+	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
+	install -m 755 build/net.so build/packages/net/
+	install -m 644 bluebird/packages/http.bb bluebird/packages/http_client.bb bluebird/packages/http_server.bb build/packages/
+
+.PHONY: testlib
+testlib:
+	install -d build/packages
+	install -m 644 bluebird/packages/testlib.bb build/packages/
+
+build/testenv_exports.h: build/bluebird bluebird/packages/testenv/testenv.bbi bluebird/packages/testenv/bluebird.toml
+	build/bluebird sdk generate bluebird/packages/testenv > $@.tmp && mv $@.tmp $@
+build/testenv.so: bluebird/packages/testenv/provider.c build/testenv_exports.h include/bluebird.h
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+.PHONY: testenv
+testenv: build/testenv.so
+	install -d build/packages/testenv
+	install -m 644 bluebird/packages/testenv/bluebird.toml bluebird/packages/testenv/testenv.bbi build/packages/testenv/
+	install -m 755 build/testenv.so build/packages/testenv/
+
+SELFTEST_TIMEOUT_MS ?= 30000
+export SELFTEST_FILTER ?=
+.PHONY: test-selfhosted
+test-selfhosted: all testlib testenv net build/packet.so build/box.so build/sample.so build/missing.so build/callbacks.so build/loopback-test-peer build/linkage-test build/contracts.so
+	@set -e; work=$$(mktemp -d build/selftest.XXXXXXXX); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \
+	cp -R build/packages/testenv "$$work/"; \
+	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS) --filter "$$SELFTEST_FILTER"
+
+.PHONY: test-cross-compiler
+export BB_SNAPSHOT_MODE ?=
+export BB_SNAPSHOT_DIR ?=
+test-cross-compiler: all testlib testenv
+	@set -e; work=$$(mktemp -d build/cross-compiler.XXXXXXXX); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	install -m 644 tests/cross_compiler/compare.bb tests/selftest/runtime_trace.bb build/packages/testlib.bb "$$work/"; \
+	cp -R build/packages/testenv "$$work/"; \
+	build/bluebird "$$work/compare.bb"

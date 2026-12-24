@@ -189,6 +189,17 @@ write `from std.math import gcd` to make the dependency explicit.
   includes all functions and runs without the sources. Debug maps preserve
   file locations. `--embed-source` includes the text of every dependency.
 
+## Native resources
+
+A C extension can return an opaque `resource`. You can annotate a binding
+with `resource`, pass it to a function or store it in a collection. Copies
+share the same underlying object. Use the provider's close function when
+finished. Closing one copy closes all copies. The provider defines the
+available operations and errors for a closed resource. This type is separate
+from the built-in file handles returned by `open`.
+
+See [the SDK example](../extensions/sdk.md#provider-owned-resources).
+
 ## Operators and collections
 
 Equality (`==` and `!=`) compares scalar values of the same type. Ordering
@@ -203,6 +214,11 @@ Division by zero and arithmetic overflow terminate execution.
 Strings concatenate with `+`. Single and double quotes support escaped
 quotes, backslashes, tabs, carriage returns and newlines. Prefix a string
 with `f` to interpolate expressions. Double braces print literal braces.
+
+[Bytes](../builtins/README.md#bytes) are immutable sequences. Indexing from
+zero and iteration give integers from 0 through 255. Use `+` to concatenate
+two sequences and `==` or `!=` to compare their contents. To edit one,
+convert to a list, change the list, then convert back to bytes.
 
 Lists can mix types. Index from zero. Dictionaries use unique string keys.
 `len` counts string bytes, list elements or dictionary entries. Update a

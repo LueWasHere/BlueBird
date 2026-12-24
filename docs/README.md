@@ -18,6 +18,8 @@ BBVM 0.2 features.
 | Define a class or override a method | [Classes](language/README.md#classes-and-methods) |
 | Print, append, count bytes or convert a value | [Built-ins](builtins/README.md) |
 | Look up a library function | [Standard library index](stdlib/README.md) |
+| Open a TCP connection or listen on a socket | [TCP sockets](networking/README.md) |
+| Write and run tests in BlueBird | [Test library](testing/README.md) |
 | Find a complete program | [Example sources](../bluebird/examples/) |
 
 ## Extending and maintaining BlueBird

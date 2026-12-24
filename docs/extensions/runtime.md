@@ -2,7 +2,7 @@
 
 ## Testing a static C extension
 
-The [public header](../../include/bluebird.h) defines the experimental ABI 0.1.
+The [public header](../../include/bluebird.h) defines experimental ABIs 0.1 through 0.3.
 The [test provider](../../tests/extensions/provider.c) builds with only that
 header and system headers. The [host test](../../tests/unit/extensions.c)
 links it directly and supplies the expected module contract.
@@ -44,10 +44,10 @@ Run these commands from the repository root to exercise actual imports.
 
 ```sh
 make all build/linkage-test
-python3 tests/bytecode/linkage.py
+make test-selfhosted SELFTEST_FILTER=linkage
 ```
 
-The [linkage suite](../../tests/bytecode/linkage.py) creates temporary modules,
+The [linkage suite](../../tests/selftest/test_linkage.bb) creates temporary modules,
 builds portable images and checks the reader with independent bytecode vectors.
 The [static host](../../tests/unit/linkage.c) registers a C function before
 calling `bb_execute`. It exercises direct calls, function values, reference
@@ -98,7 +98,7 @@ header and records lifecycle events. Run the tests from the repository root.
 
 ```sh
 make all build/linkage-test build/sample.so build/missing.so
-python3 tests/bytecode/dynamic.py
+make test-selfhosted SELFTEST_FILTER=dynamic
 ```
 
 The tests use temporary directories and exercise both launchers.
@@ -142,12 +142,36 @@ print(apply(twice, 21))
 The example prints `42`. The [callback fixture](../../tests/extensions/callbacks.c) also retains
 a callable and a reference across invocations, then calls the function
 twice after the original BlueBird frame has returned. Run the
-[callback tests](../../tests/bytecode/callbacks.py) with forced collection.
+[callback tests](../../tests/selftest/test_callbacks.bb) with forced collection.
 
 ```sh
 make all build/sample.so build/callbacks.so
-python3 tests/bytecode/callbacks.py
+make test-selfhosted SELFTEST_FILTER=callbacks
 ```
 
 See the [callback contract](abi.md#synchronous-callbacks) for cleanup,
 argument ownership, return values and nesting limits.
+
+## Native resource lifetime
+
+A provider using [ABI 0.2 or later](sdk.md#provider-owned-resources) can return a
+`resource` through a declared interface. The loader compares each module's
+ABI in the image and manifest before opening libraries. It selects the matching
+entry point `bb_module_init_v1`, `bb_module_init_v2`, or `bb_module_init_v3`.
+
+- Adoption transfers ownership only after a local root exists. On failure
+  the caller still owns the payload.
+- All copies share a closed state. Only the originating provider can borrow
+  or close a value of the expected kind. Borrowing a closed resource returns
+  a null payload so the provider can choose a domain-specific error.
+- A successful borrow pins the payload for the rest of that native call.
+  If a nested callback closes the resource, new borrows see it as closed
+  immediately. Existing borrows remain valid until the last borrowing
+  context exits, including error exits.
+- A close, collection or runtime shutdown releases the payload exactly
+  once. Destructors cannot use the triggering call's context. At shutdown
+  the runtime drops persistent roots and collects before running provider
+  shutdown hooks and unloading shared libraries.
+
+Run `make build/resources-test && build/resources-test` for the
+[internal provider tests](../../tests/unit/resources.c).

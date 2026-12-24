@@ -61,4 +61,4 @@ paths, paths over 4095 bytes and whole-file reads over 16 MiB. Use [bounded read
 is still fatal. Checking, building, inspecting and verifying do not execute
 the program's file operations.
 
-Run `make test` to include the [library tests](../../tests/stdlib.py).
+Run `make test` to include the [library tests](../../tests/selftest/test_stdlib.bb).

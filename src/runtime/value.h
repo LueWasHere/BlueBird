@@ -4,7 +4,7 @@
 // Source type names and parsed numeric literals. Runtime values live in vm/slots.h.
 typedef enum {
     ANY, INT, BOOL, STR, LIST, I8, I16, I32, U8, U16, U32, U64,
-    REAL, F32, UF32, UF64, CHAR, DICT, CALLABLE
+    REAL, F32, UF32, UF64, CHAR, DICT, CALLABLE, RESOURCE_TYPE, BYTES_TYPE
 } Type;
 
 typedef struct {
