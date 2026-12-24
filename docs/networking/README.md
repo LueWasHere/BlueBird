@@ -49,6 +49,9 @@ Copy `bluebird/packages/http.bb` next to your source and import
 BlueBird and can run with `--no-native`.
 
 - `parse_request(data: bytes, eof: bool)` parses a request.
+- `parse_request_head(data: bytes, eof: bool)` validates the request line and
+  headers, including framing, and reports their boundary without waiting for
+  the body.
 - `parse_response(data: bytes, request_method: string, eof: bool)` parses
   a response. Pass the original request method so HEAD and successful
   CONNECT responses leave subsequent bytes untouched.
@@ -108,3 +111,39 @@ the response wire buffer is limited to 2 MiB.
 
 This API uses explicit plain-HTTP endpoints. TLS, redirects, custom headers,
 streaming bodies, and connection reuse are future work.
+
+## HTTP/1.1 server adapter
+
+Copy `bluebird/packages/http_server.bb` and `bluebird/packages/http.bb` beside
+your source and stage the `net` package there. Pass a listener and a named
+function to `serve_once`.
+
+```text
+from net import listen
+from net import close
+from http_server import serve_once
+
+fn hello(req)
+    return {"status": 200, "body": bytes("hello\n")}
+
+listener = listen("127.0.0.1", 8080, 4)
+serve_once(listener, hello, 1000)
+close(listener)
+```
+
+The adapter accepts one connection, passes the parsed request dictionary to
+the handler, writes a fixed-length response, and closes that connection.
+The caller retains the listener and can call `serve_once` again. The handler
+returns a dictionary with an integer final status (200 through 599) and a
+packed bytes body. HEAD responses send the representation length and omit
+the body. Use an empty body for 204, 205, and 304.
+
+Malformed requests receive an empty 400 response. CONNECT receives an empty
+501 response. Requests with `Expect` receive an empty 417 response once the
+headers are complete so clients waiting for `100 Continue` can stop. Network errors and catchable handler errors propagate to the
+caller after the accepted socket closes. The timeout applies separately
+to accept, each receive, and the final send. The wire buffer cap is 2 MiB,
+and request and response bodies are capped at 1 MiB.
+
+This adapter serves one request per connection. Persistent connections,
+custom response headers, streaming, upgrades, and sending `100 Continue` are outside its initial scope.

@@ -155,7 +155,7 @@ fn chunks(data, pos, eof)
             append(octets, data[i])
         pos = end + 2
 
-fn parse(data, method, request, eof)
+fn parse_head(data, request, eof)
     stop = line_end(data, 0, 8192)
     if stop < 0 { return incomplete(eof) }
     result = {}
@@ -163,8 +163,15 @@ fn parse(data, method, request, eof)
     else { result = response_line(data, stop) }
     section = fields(data, stop + 2, false)
     if not section[0] { return incomplete(eof) }
-    start = section[1]
     result["headers"] = section[2]
+    result["consumed"] = section[1]
+    result["complete"] = true
+    return result
+
+fn parse(data, method, request, eof)
+    result = parse_head(data, request, eof)
+    if not result["complete"] { return result }
+    start = result["consumed"]
     bodyless = false
     tunnel = false
     forbidden = false
@@ -177,7 +184,7 @@ fn parse(data, method, request, eof)
     chunked = false
     # Successful CONNECT switches to a tunnel at the end of the headers.
     if not tunnel
-        frame = framing(section[2], request, bodyless)
+        frame = framing(result["headers"], request, bodyless)
         if forbidden and (frame[0] >= 0 or frame[1])
             throw HTTPError("framing header on bodyless response")
         if not bodyless
@@ -201,6 +208,11 @@ fn parse(data, method, request, eof)
         result["trailers"] = []
         result["consumed"] = start + length
     result["complete"] = true
+    return result
+
+pub fn parse_request_head(data: bytes, eof: bool) -> dict
+    result = parse_head(data, true, eof)
+    if result["complete"] { framing(result["headers"], true, false) }
     return result
 
 pub fn parse_request(data: bytes, eof: bool) -> dict
