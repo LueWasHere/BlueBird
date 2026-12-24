@@ -498,13 +498,13 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
   - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
   - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
-- [ ] **Networking library (`net`).**
+- [x] **Networking library (`net`).**
   - [x] Build the [Linux TCP socket foundation](docs/networking/README.md) on x86-64 and ARM64, with resource-backed sockets, IPv4 and IPv6, timeouts, and packed bytes.
   - [x] Add hostname resolution, address fallback, exact transfers, and write-side shutdown.
   - [x] Parse [HTTP/1.1 requests and responses](docs/networking/README.md#http11-parser), including fragmented and chunked messages.
   - [x] Ship a [plain HTTP/1.1 client](docs/networking/README.md#http11-client) for one request per connection.
   - [x] Add a [plain HTTP/1.1 server adapter](docs/networking/README.md#http11-server-adapter) that parses requests, calls a handler, writes framed responses, and closes connections on errors or timeouts.
-  - [ ] Complete HTTP transport helpers.
+  - [x] Complete HTTP transport helpers.
     - [x] Support bounded server connection reuse and pipelining.
     - [x] Reuse client connections for sequential requests and retire sockets on close or error.
     - [x] Stream fixed-length client uploads and fixed-length or close-delimited downloads in bounded chunks.
@@ -514,8 +514,9 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Add [OpenSSL-backed TLS clients](docs/networking/README.md#tls-and-https) with certificate and endpoint identity verification.
   - [x] Document supported protocols and limits, add runnable examples, and verify package builds and loopback suites on Linux x86-64 and ARM64.
 - [ ] **BlueBird test library.** Start after the networking library.
-  - [ ] Define test cases, assertions, fixtures, setup and teardown, and stable failure reporting.
-  - [ ] Build a runner with case discovery, filtering, timeouts, and CI-friendly exit codes.
+  - [x] Add [named cases, assertions, filtering, and pass/fail reporting](docs/testing/README.md), including a nonzero exit for failed suites.
+  - [ ] Add fixtures, setup and teardown.
+  - [ ] Build a runner with case discovery and timeouts.
   - [ ] Add the helpers needed to replace Python harnesses, including temporary directories, subprocess execution, output capture, and binary fixtures.
   - [ ] Port language and diagnostics tests, executable documentation, and standard library tests.
   - [ ] Port bytecode conformance, malformed and frozen images, native SDK and extension tests, networking loopback tests, and seeded checks.
