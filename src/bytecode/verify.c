@@ -432,10 +432,77 @@ void verify_code(BBImage *b) {
         b->offset = start;
         if (b->minor == 2) check_targets(b, f, &flow);
         analyze(b, f, &flow);
+        f->nins = flow.n;
         release_until(b, mark);
     }
     b->current = ABSENT;
     debug_info(b, starts);
     release_until(b, scratch);
     b->verified = true;
+}
+
+/* The same runtime representation is used when an image exceeds the
+   optional cache budget. The verifier has already checked every operand. */
+Id bb_decode_verified(BBImage *b, const Function *f, Id pc, DecodedIns *out) {
+    size_t start = b->sections[6].pos + f->start;
+    Reader r = {start + pc, start + f->length};
+    Id op = read_le(b, &r, 1);
+    Id modes = read_le(b, &r, 1);
+    *out = (DecodedIns){.pc=pc, .op=op};
+    const char *layout = bb_opcodes[op].layout;
+    for (Id i = 0; layout[i]; i++) {
+        char kind = layout[i];
+        Id offset = r.pos - start - pc;
+        Id x = out->fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
+        switch (kind) {
+        case 'A': out->count = read_le(b, &r, 2); break;
+        case 'J': out->jump = x; break;
+        case 'L':
+            out->has_link = 1;
+            out->link = x;
+            out->link_offset = offset;
+            out->lmode = modes & 3;
+            modes >>= 2;
+            break;
+        case 'S':
+            out->src[out->nsrc] = x;
+            out->src_offset[out->nsrc] = offset;
+            out->src_mode[out->nsrc++] = modes & 3;
+            modes >>= 2;
+            break;
+        case 'D': case 'Q': modes >>= 2; break;
+        }
+    }
+    return r.pos - start;
+}
+
+static Id instruction_index(const Function *f, Id pc) {
+    Id first = 0, end = f->nins;
+    while (first < end) {
+        Id mid = first + (end - first) / 2;
+        if (f->ins[mid].pc < pc) first = mid + 1;
+        else end = mid;
+    }
+    return first;
+}
+
+void bb_cache_code(BBImage *b) {
+    for (Id i = 0; i < b->functions; i++) {
+        Function *f = b->fn + i;
+        f->ins = bb_cache_alloc(b, f->nins, sizeof *f->ins);
+        if (!f->ins) continue;
+        Id pc = 0;
+        for (Id j = 0; j < f->nins; j++)
+            pc = bb_decode_verified(b, f, pc, f->ins + j);
+        for (Id j = 0; j < f->nins; j++) {
+            DecodedIns *in = f->ins + j;
+            if (in->op >= 0x40 && in->op <= 0x42)
+                in->jump = instruction_index(f, in->jump);
+        }
+    }
+    for (Id i = 0; i < b->handlers; i++) {
+        Handler *h = b->handler + i;
+        Function *f = b->fn + h->fn;
+        h->target_ip = f->ins ? instruction_index(f, h->target) : h->target;
+    }
 }

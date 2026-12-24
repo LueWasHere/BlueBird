@@ -32,7 +32,11 @@ static Frame *push_args(BBImage *b, Frame *caller, Id fn, Id dest, const Scalar 
             if (ref.type != ALIAS || ref.readonly || ref.object->binding.type != f->slot[i].type)
                 reject(b, "expected writable reference of declared type");
             frame->slots[i] = ref;
-        } else frame->slots[i] = bb_copy(b, bb_constrain(b, f->slot[i].type, bb_read(value)));
+        } else {
+            Scalar v = bb_constrain(b, f->slot[i].type, bb_read(value));
+            if (v.type >= 256) v = bb_copy(b, v);
+            bb_slot_set(frame->slots + i, v);
+        }
         if (b->source) b->source->declaration = false;
     }
     return frame;
@@ -52,15 +56,18 @@ static Frame *pop(BBImage *b, Frame *frame) {
 static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
     if (dest == ABSENT) return;
     if (!value.type) reject(b, "missing return value");
-    bb_store(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
+    bb_store_fast(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
 }
 
-static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x) {
+static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x, Id offset) {
     if (mode == 2) return bb_constant(b, x);
     if (mode == 3) return (Scalar){.type=SIGNED,
         .i=x <= INT32_MAX ? (int64_t)x : (int64_t)x - INT64_C(4294967296)};
     Scalar v = bb_read(mode ? globals[x] : frame->slots[x]);
-    if (!v.type) reject(b, mode ? "uninitialized global" : "uninitialized local");
+    if (!v.type) {
+        b->offset += offset;
+        reject(b, mode ? "uninitialized global" : "uninitialized local");
+    }
     return v;
 }
 
@@ -103,10 +110,10 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error, Frame *stop, Sca
             error = save_trace(b, error);
             // Each handler entry introduces a new binding. A previous
             // caught error may still be reachable through an escaped cell.
-            frame->slots[h->dest] = error;
+            bb_slot_set(frame->slots + h->dest, error);
             frame->pending = (Scalar){0};
             frame->stage = 0;
-            frame->pc = h->target;
+            frame->ip = h->target_ip;
             return frame;
         }
         Id effect = b->fn[frame->fn].effect;
@@ -142,18 +149,18 @@ static Frame *dispatch(BBImage *b, Frame *caller, Scalar self, Id fn, Id dest, I
     if (count != method.arity) reject(b, "wrong argument count");
     if (method.result == NONE && dest != ABSENT) reject(b, "capture of none");
     Frame *frame = push(b, caller, fn, dest, base);
-    if (method.flags & 1) frame->slots[method.arity] = self;
+    if (method.flags & 1) bb_slot_set(frame->slots + method.arity, self);
     return frame;
 }
 
 /* Resume the same instruction after each initializer. Only publish the
    result after both stages and all required base constructors succeed. */
 static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent,
-                        Id base, Id count) {
+                        Id base, Id count, Id ip) {
     Class c = b->class[id];
     if (!frame->stage) {
         if (parent && parent->type) reject(b, "base already initialized");
-        frame->pending = (Scalar){.type=c.type, .object=bb_object(b, c.fields+c.count, 0)};
+        bb_slot_set(&frame->pending, (Scalar){.type=c.type, .object=bb_object(b, c.fields+c.count, 0)});
     }
     while (frame->stage < 2) {
         bool init = frame->stage++ == 1;
@@ -163,7 +170,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
             continue;
         }
         if (init) bb_access(b, id, b->fn[fn].flags);
-        frame->pc = frame->site;
+        frame->ip = ip;
         return dispatch(b, frame, frame->pending, fn, ABSENT, base, init ? count : 0);
     }
     for (Id i = 0; i < c.count; i++) {
@@ -178,7 +185,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         }
         reject(b, "base not initialized");
     }
-    if (parent) *parent = frame->pending;
+    if (parent) bb_slot_set(parent, frame->pending);
     else assign(b, frame, dest, frame->pending);
     frame->pending = (Scalar){0};
     frame->stage = 0;
@@ -189,43 +196,50 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
     while (frame) {
         if (b->stress || b->live >= b->threshold) bb_collect(b, frame, globals);
         Function *f = &b->fn[frame->fn];
-        size_t start = b->sections[6].pos + f->start;
-        frame->site = frame->pc;
+        Id cur_ip = frame->ip;
+        DecodedIns uncached;
+        const DecodedIns *in;
+        if (f->ins) {
+            in = f->ins + cur_ip;
+            frame->ip = cur_ip + 1;
+        } else {
+            in = &uncached;
+            frame->ip = bb_decode_verified(b, f, cur_ip, &uncached);
+        }
+        frame->site = in->pc;
         b->trace_depth = frame->depth;
         b->trace[frame->depth-1] = (TraceSite){frame->fn, frame->site, 0};
         location(b, frame->fn, frame->site);
-        Reader r = {start + frame->pc, start + f->length};
-        Id op = read_le(b, &r, 1);
-        Id modes = read_le(b, &r, 1);
-        Id fields[4] = {0}, count = 0, n = 0;
+        Id op = in->op;
+        const Id *fields = in->fields;
+        Id count = in->count;
+        Id d = fields[0];
         Scalar *slot = NULL;
         Binding binding = {0};
-        Scalar operands[2] = {0};
-        const char *layout = bb_opcodes[op].layout;
-        for (Id i = 0; layout[i]; i++) {
-            char kind = layout[i];
-            Id x = fields[i] = read_le(b, &r, kind == 'V' ? 2 : 4);
-            if (kind == 'A') count = read_le(b, &r, 2);
-            if (kind == 'S') {
-                Scalar value = source(b, frame, globals, modes & 3, x);
-                if (op == 0xb3)
-                    value = bb_prepare_argument(b, modes & 3 ? globals[x] : frame->slots[x], value);
-                operands[n++] = value;
+        if (in->has_link) {
+            slot = in->lmode ? globals + in->link : frame->slots + in->link;
+            binding = in->lmode ? b->global[in->link] : f->slot[in->link];
+            if (!slot->type) {
+                b->offset += in->link_offset;
+                reject(b, "uninitialized binding");
             }
-            if (kind == 'L') {
-                slot = modes & 3 ? globals+x : frame->slots+x;
-                binding = modes & 3 ? b->global[x] : f->slot[x];
-                if (!slot->type) reject(b, "uninitialized binding");
-            }
-            if (strchr("DQSL", kind)) modes >>= 2;
         }
-        frame->pc = r.pos - start;
-        location(b, frame->fn, frame->site);
-        Id d = fields[0];
-        Scalar x = operands[0], y = operands[1];
-        Scalar link = slot ? bb_target(*slot) : (Scalar){0};
-        Scalar target = bb_read(link);
+        Scalar x = {0}, y = {0};
+        if (in->nsrc) {
+            Id mode = in->src_mode[0], operand = in->src[0];
+            x = source(b, frame, globals, mode, operand, in->src_offset[0]);
+            if (op == 0xb3) {
+                b->offset += in->src_offset[0];
+                x = bb_prepare_argument(b, mode ? globals[operand] : frame->slots[operand], x);
+                b->offset -= in->src_offset[0];
+            }
+        }
+        if (in->nsrc > 1)
+            y = source(b, frame, globals, in->src_mode[1], in->src[1], in->src_offset[1]);
+        Scalar link = {0}, target = {0};
         if (slot) {
+            link = bb_target(*slot);
+            target = bb_read(link);
             target.readonly |= binding.flags & 1;
             if (link.type == ALIAS) target.readonly |= link.readonly;
         }
@@ -248,16 +262,22 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         case 0x10: frame->slots[d] = (Scalar){0}; break;
         case 0xb3:
         case 0x11: assign(b, frame, d, x); break;
-        case 0x12: bb_store(b, globals + d, b->global[d], x); break;
+        case 0x12: bb_store_fast(b, globals + d, b->global[d], x); break;
         case 0x13:
             if (globals[d].type) reject(b, "global already initialized");
             bb_ref(b, slot, binding);
-            globals[d] = *slot;
+            bb_slot_set(globals + d, *slot);
             break;
-        case 0x40: frame->pc = d; break;
-        case 0x41: case 0x42:
-            if (bb_constrain(b, BOOLEAN, x).i == (op == 0x41)) frame->pc = fields[1];
+        case 0x40:
+            frame->ip = in->jump;
             break;
+        case 0x41: case 0x42: {
+            Scalar cond = x.type == BOOLEAN ? x : bb_constrain(b, BOOLEAN, x);
+            if (cond.i == (op == 0x41)) {
+                frame->ip = in->jump;
+            }
+            break;
+        }
         case 0xb0:
             assign(b, frame, d, (Scalar){.type=CALLABLE, .length=fields[2] + (fields[1] ? b->functions : 0)});
             break;
@@ -287,7 +307,7 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             // Dynamically bound class aliases retain constructor behavior.
             if (frame->stage || x.type == CLASS) {
                 Id id = frame->stage ? b->named[frame->pending.type-256].owner : x.length;
-                frame = construct(b, frame, id, d, NULL, fields[2], count);
+                frame = construct(b, frame, id, d, NULL, fields[2], count, cur_ip);
                 break;
             }
             if (x.type != CALLABLE) reject(b, "expected callable");
@@ -317,27 +337,27 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         case 0x61: {
             if (!frame->stage && x.type != CLASS) reject(b, "expected class");
             Id id = frame->stage ? b->named[frame->pending.type-256].owner : x.length;
-            frame = construct(b, frame, id, d, NULL, fields[2], count);
+            frame = construct(b, frame, id, d, NULL, fields[2], count, cur_ip);
             break;
         }
         case 0x62: assign(b, frame, d, bb_field(b, x, fields[2], NULL)); break;
         case 0x63: bb_field(b, target, fields[1], &x); break;
         case 0x64: {
             Scalar *base = base_slot(b, frame->slots[f->arity], d);
-            frame = construct(b, frame, d, ABSENT, base, fields[1], count);
+            frame = construct(b, frame, d, ABSENT, base, fields[1], count, cur_ip);
             break;
         }
         case 0x66:
             // The verifier requires a fresh temporary. Ordinary assignment
             // would clone the receiver and lose both mutations and permissions.
-            frame->slots[d] = bb_field(b, target, fields[2], NULL);
+            bb_slot_set(frame->slots + d, bb_field(b, target, fields[2], NULL));
             break;
         case 0x67:
             // Capture the resolved instance (including inherited permissions)
             // before an argument can replace its binding.
             if (target.type != CLASS && target.type != FILE_HANDLE && !bb_instance(b, target.type))
                 reject(b, "expected instance");
-            frame->slots[d] = target;
+            bb_slot_set(frame->slots + d, target);
             break;
         case 0x70: case 0x71:
             assign(b, frame, d, bb_collection(b, op, frame->slots+fields[1], count, x, y, x));
@@ -351,16 +371,18 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
                 op = op == 0x78 ? 0x73 : 0x74;
             }
             if (target.readonly) reject(b, "immutable binding");
-            Scalar value = bb_collection(b, op, NULL, 0, target, x, y);
-            if (link.type == ALIAS) bb_store(b, link.object->items, link.object->binding, value);
-            else bb_store(b, slot, binding, value);
+            bool unique_slot = !in->lmode && slot->type == target.type &&
+                               (!binding.type || binding.type == target.type);
+            Scalar value = bb_update_collection(b, op, target, x, y, unique_slot);
+            if (link.type == ALIAS) bb_store_fast(b, link.object->items, link.object->binding, value);
+            else bb_store_fast(b, slot, binding, value);
             break;
         }
         case 0x80: case 0x82: assign(b, frame, d, bb_ref(b, slot, binding)); break;
         case 0x81:
             if (link.type != ALIAS) reject(b, "expected reference");
             if (target.readonly) reject(b, "immutable binding");
-            bb_store(b, link.object->items, link.object->binding, x);
+            bb_store_fast(b, link.object->items, link.object->binding, x);
             break;
         case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
         case 0xa1: assign(b, frame, d, bb_format(b, x)); break;

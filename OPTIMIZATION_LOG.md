@@ -1,0 +1,222 @@
+# BlueBird Optimization Log
+
+## Repository, environment, and safety constraints
+
+- Repository: `LueWasHere/BlueBird`
+- Working clone: `/home/lue/Desktop/bluebird_optimizations/BlueBird`
+- Target branch: `optimize` (never push to `dev`, `master`, `main`, Codex, or any other ref)
+- Baseline commit: `016100b12acb8d151999c4ae9d9f7fc454a0cd7a`
+- Push command when publishing: `git push origin HEAD:refs/heads/optimize`
+- The clone has a repository-local `.git/hooks/pre-push` safeguard that rejects pushes to every ref other than `refs/heads/optimize`.
+- Commit identity: `LueWasHere <82827429+LueWasHere@users.noreply.github.com>` (author and committer name is literally `LueWasHere`), with no agent co-author trailers.
+- No force pushes, PRs, merges, ruleset changes (ruleset `30206691`), or edits to the read-only reference repository `/home/lue/Desktop/bb_imma_deving_oml/BlueBird/benchmarks`.
+- Historical benchmark files are left untouched. New measurements are stored under `benchmarks/optimization/`.
+
+### Environment
+
+- Linux x86-64 (Ubuntu 26.04.1 LTS)
+- Intel Core i7-12700H, 16 GB RAM, benchmark CPU affinity `4`
+- GCC 15.2.0, GNU Make 4.4.1, Python 3.14.4
+- `perf` is unavailable (`perf_event_paranoid=4`); profiling used `gprof` and targeted timing/instrumentation.
+
+### Measurement protocol
+
+Correctness is checked with `make test` (bytecode conformance in compiler and VM modes, unit tests, strict source/error tests, and phase-2 tests) and `make sanitize` (ASan + UBSan). Performance is measured on a clean release build:
+
+```sh
+make clean && make -j8 CFLAGS="-O3 -DNDEBUG"
+python3 tools/benchmark_suite.py --languages bluebird,bbvm --rounds 5 --warmups 2 \
+  --memory-runs 1 --skip-steady --cpu 4 --bluebird-cflags "-O3 -DNDEBUG" \
+  --output-prefix benchmarks/optimization/<name>-linux-x86_64
+```
+
+The benchmark suite was not modified and workloads were not changed.
+
+## Baseline
+
+- Commit: `016100b12acb8d151999c4ae9d9f7fc454a0cd7a`
+- Fresh release correctness: `make test` passed (128 output checks, 150 expected errors, 0 known failures; bytecode conformance 9 valid / 376 malformed vectors / 37 execution cases / 30 heap cases; phase-2 passed).
+- Fresh release benchmark artifacts:
+  - `benchmarks/optimization/baseline-linux-x86_64.json`
+  - `benchmarks/optimization/baseline-linux-x86_64.md`
+  - `benchmarks/optimization/baseline-linux-x86_64_summary.csv` and per-workload CSV files
+- Representative baseline medians (BlueBird source / BBVM, ms): startup 0.430 / 0.376; int_arith 500000 530.15 / 522.43; float_arith 200000 281.97 / 280.06; rec_fib 26 223.09 / 216.67; sieve 5000 189.28 / 185.56; array_ops 800 306.27 / 303.45; matmul 48 164.59 / 162.97; call_overhead 500000 377.24 / 370.23; gc_pressure 300000 462.50 / 457.04; slot_pressure 100000 452.48 / 495.45 (noisy).
+
+## Optimization 1: Verified-instruction cache and constant cache
+
+- Goal: remove per-executed-instruction bytecode decoding from the VM dispatch loop.
+- Observation: the dispatch loop re-read each instruction's opcode, mode byte, layout characters, and operands with `read_le`, used `strchr` for operand classes, re-parsed binding/source modes every execution, and decoded constant-pool scalars on every read. Profiling showed `read_le`, `bb_constrain`, and related decode paths executed hundreds of thousands of times on short benchmarks.
+- Changes:
+  - `src/bytecode/verify.c`, `src/bytecode/internal.h`: during verification, store a `DecodedIns` array per function containing resolved fields, source operands/modes, binding link/mode, and branch targets as instruction indices. Handlers store the resolved target instruction index.
+  - `src/vm/slots.c`, `src/vm/slots.h`: track the instruction index (`ip`) in `Frame` and execute decoded instructions directly. Branch, handler, and constructor-resume paths use instruction indices. Verified operand evaluation order and bindings are preserved.
+  - `src/vm/scalar.c`, `src/bytecode/internal.h`, `src/bytecode/image.c`: predecode constant-pool scalars once at image load and return cached values from `bb_constant`; free instruction arrays in `bb_free`.
+- Correctness:
+  - `make test`: passed (128 output checks, 150 expected errors, 0 failures; conformance compiler and VM modes passed; unit tests and phase-2 passed).
+  - `make sanitize`: passed under ASan + UBSan (phase-2 skipped the same one sanitizer-incompatible case as expected).
+- Benchmark artifacts:
+  - `benchmarks/optimization/decode-linux-x86_64.json`
+  - `benchmarks/optimization/decode-linux-x86_64.md`
+  - `benchmarks/optimization/decode-linux-x86_64_summary.csv` and per-workload CSV files
+- Results versus fresh baseline:
+  - Startup unchanged within noise (BlueBird 0.430 -> 0.430 ms; BBVM 0.376 -> 0.378 ms).
+  - Across all 60 non-startup cells: median wall-time reduction 32.9%, mean 29.9%, range 1.2% to 46.0% (geometric-mean speedup 43.8%).
+  - Examples (BlueBird source / BBVM median ms, baseline -> optimized):
+    - int_arith 500000: 530.15 -> 343.21 / 522.43 -> 366.62 (~35% / ~30% faster)
+    - float_arith 200000: 281.97 -> 172.53 / 280.06 -> 175.83 (~39% / ~37% faster)
+    - rec_fib 26: 223.09 -> 147.22 / 216.67 -> 149.00 (~34% / ~31% faster)
+    - array_ops 800: 306.27 -> 209.48 / 303.45 -> 227.03 (~32% / ~25% faster)
+    - matmul 48: 164.59 -> 114.77 / 162.97 -> 113.31 (~30% / ~30% faster)
+    - nested_loops 600: 281.55 -> 170.82 / 281.77 -> 178.73 (~39% / ~37% faster)
+    - slot_pressure 100000: 452.48 -> 259.06 / 495.45 -> 267.73 (~43% / ~46% faster)
+    - sieve 5000: 189.28 -> 187.06 / 185.56 -> 182.97 (~1% faster; dominated by collection/GC work, targeted next)
+  - Peak RSS effects were small: median +2 KB, min -132 KB, max +188 KB.
+- Rejected/not-taken alternatives: caching only opcode/layout pointers per PC was considered, but would still require scanning layouts, extracting modes, and resolving branch targets each execution. Caching the full decoded form gives larger gains with modest metadata memory and keeps verification as the single validation point.
+
+## Optimization 2: Scalar store and constraint fast paths
+
+- Goal: reduce per-instruction helper overhead in the dispatch loop.
+- Observation: the optimized profile showed millions of calls to `bb_subclass`, `bb_constrain`, `bb_copy`, and `bb_store` even for plain same-type scalar assignments. Every `MOV`/store paid for `bb_subclass` checks and a `bb_copy` call although primitive/non-instance values are never cloned, and branch instructions constrained already-boolean values.
+- Changes:
+  - `src/vm/scalar.c`: check `!type`, exact type, and error-base cases before `bb_subclass`, and only attempt `bb_subclass` when both types are in the instance namespace.
+  - `src/vm/slots.h`, `src/vm/slots.c`, `src/vm/members.c`: add an inline `bb_store_fast` path for the common case where the destination is not boxed, the value is not an instance/error type, no type conversion is needed, and the binding is not immutable. All conversion, cloning, boxing, equality/error, and immutable-binding cases still go through canonical `bb_store`.
+  - `src/vm/objects.c`: only call `bb_copy` for values with type >= 256 (the only possible instance/error namespace); values below 256 are never cloned by `bb_copy`.
+  - `src/vm/slots.c`: skip `bb_constrain` for conditional branches whose operand is already boolean.
+- Correctness:
+  - `make test`: passed (128 output checks, 150 expected errors, 0 failures; bytecode conformance compile and VM modes, unit tests, phase-2 passed).
+  - `make sanitize`: passed under ASan + UBSan (expected sanitizer-only phase-2 skip).
+  - Validated bit-for-byte store semantics for boxing, aliases, immutable bindings, typed conversions, instances, and errors through the canonical slow path; full conformance suite passes.
+- Rejected experiment: inlining the `bb_read` unbox loop directly into `source()` / the dispatch loop was benchmarked and consistently regressed several workloads (e.g. int_arith 500000 331 -> 426 ms, call_overhead 245 -> 299 ms, array_ops 195 -> 244 ms in A/B tests). Keeping the existing out-of-line `bb_read` call produced much better generated code, so that experiment was reverted and is not part of the committed change.
+- Benchmark artifacts:
+  - `benchmarks/optimization/faststore-linux-x86_64.json`
+  - `benchmarks/optimization/faststore-linux-x86_64.md`
+  - `benchmarks/optimization/faststore-linux-x86_64_summary.csv` and per-workload CSV files
+- Results:
+  - Versus Optimization 1 (`decode`): all 60 non-startup cells improved, median 17.3% faster, mean 17.2%, range 1.6% to 28.8% faster; geometric-mean speedup 21.1%.
+  - Versus baseline: median 44.8% faster, mean 41.8%, range 3.0% to 56.9%; geometric-mean speedup 74.1% across all 60 timed cells.
+  - Representative medians (BlueBird source / BBVM, ms; decode -> faststore):
+    - int_arith 500000: 343.21 -> 283.57 / 366.62 -> 287.11 (~17% / ~22% faster)
+    - float_arith 200000: 172.53 -> 143.36 / 175.83 -> 146.34 (~17% / ~17% faster)
+    - rec_fib 26: 147.22 -> 121.58 / 149.00 -> 124.87 (~17% / ~16% faster)
+    - array_ops 800: 209.48 -> 171.71 / 227.03 -> 171.53 (~18% / ~24% faster)
+    - call_overhead 500000: 272.08 -> 214.30 / 281.90 -> 215.70 (~21% / ~24% faster)
+    - gc_pressure 300000: 307.08 -> 250.19 / 312.84 -> 256.99 (~19% / ~18% faster)
+    - nested_loops 600: 170.82 -> 141.29 / 178.73 -> 141.83 (~17% / ~21% faster)
+    - slot_pressure 100000: 259.06 -> 207.91 / 267.73 -> 213.30 (~20% / ~20% faster)
+    - sieve 5000: 187.06 -> 175.72 / 182.97 -> 180.02 (~6% / ~2% faster; collection copying still dominates)
+  - Peak RSS versus decode: median 0 KB, range -160 to +156 KB. Startup remains noise-level (0.413 / 0.354 ms in this run).
+
+## Optimization 3: Copy-on-write collection ownership and slot fast paths
+
+- Goal: stop deep-copying LIST/DICT values on every mutation and every slot store, and remove redundant slot reads/stores in the compiler output.
+- Observation: baseline `bb_collection` (list/dict op results) always deep-copied its input, so `append`-style loops were O(n^2) in copying; every slot store of a collection value copied it again even when the slot held the only reference. Profiling showed `bb_copy`/`bb_collection` dominating sieve, insertion_sort and array workloads. Separately, the compiler emitted temp-copy slot reads for INDEX/BINARY operands and routed every collection update through the generic store path.
+- Changes (7 files):
+  - `src/vm/slots.h`, `src/vm/objects.c`, `src/vm/slots.c`, `src/vm/members.c`: add an exact-after-GC reference count `HeapObject.refs` for LIST/DICT. `bb_retain` increments; `bb_slot_set` increments on store (with a self-assignment guard so COW fast-path results stored back to the same slot do not double-count); GC resets `refs` to 0 and recomputes it by marking globals, frames and pending/container items, so between GCs `refs` is an upper bound on the true reference count and `refs == 1` soundly implies exclusive ownership. `bb_collection` mutates in place when `refs == 1` (list append grows geometrically, `cap = length < 4 ? 4 : length * 2`, capped by `MAX_MEMORY / sizeof(Scalar)`; dict in-place update requires `x.object->count >= 2 && x.length <= x.object->count - 2`), otherwise it copies as before. `bb_ref` boxes a slot 1:1 without changing the count (the direct reference moves from slot to box); overwriting a boxed slot can only overcount, which the next GC recomputes. Dict keys are always STRING (type 15, enforced by `position()`), so unretained key stores are safe. Shared (global) bindings are gated to the copy path via `!shared`; op 0x13 LINK_GLOBAL boxes the entry local and the global holds the BOX.
+  - `src/ast/node.h`, `src/compiler/portable.c`: compiler `pure()` analysis; INDEX/BINARY with a non-global READ left operand and pure right operand read the slot directly (no temp copy); `update_collection` emits direct 0x73/0x74 ops for bindings that are neither `addressed` nor `shared`.
+  - `src/semantic/resolve.c`: mark bindings `addressed` when ADDRESS_OF is used on them, REF is used (both sides), or they receive a call result (`call_value`) — conservative compiler-level gating; the VM `refs == 1` check remains the actual safety gate.
+- Correctness model (audited, no holes found):
+  - `refs` is exact after each GC and only incremented between GCs, so it is an upper bound on the true count; `refs == 1` therefore soundly implies exclusive ownership for in-place mutation.
+  - All persistent LIST/DICT writes go through `bb_slot_set` (via `assign`/`bb_store_fast`/`bb_store`/direct, including `move` op 0x11); no undercounting path exists.
+  - Function-call semantics: `push()` shares LIST/DICT args into the callee frame but `bb_slot_set` increments refs, so the callee sees refs >= 2 and its mutations copy — the caller is unaffected (verified empirically with probes and `tests/programs/insertion_sort.bb`, whose second output is the ORIGINAL unsorted list).
+  - `bb_copy`/`clone` only deep-copy instances (type >= 256); LIST/DICT values are shared shallowly everywhere, with `bb_retain` added in `clone` for shared fields.
+  - The `item.type < 16` fast-path guard excludes LIST/DICT items from in-place mutation — a conservative performance tradeoff, not a correctness issue.
+  - Baseline semantics confirmed: baseline `bb_collection` always copies on mutation, so the in-place fast paths are observationally equivalent when `refs == 1`.
+- Correctness validation:
+  - New regression test `tests/programs/cow_ownership.bb` (27 print statements, 27 `# out:` expectations) covering: exclusive in-place list append/set, exclusive dict update, aliased list/dict forcing copy, ref-box write-through vs box-local writes, nested collections, function-argument COW, fresh return value, geometric growth, dict growth, copy-then-mutate, snapshot iteration while mutating. Output is byte-identical to a clean-rebuilt baseline (b820439) worktree.
+  - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance 9 valid / 376 malformed vectors / 37 execution cases / 30 heap cases; unit tests; phase-2 10 OK).
+  - `make sanitize` (ASan + UBSan): passed fully (the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
+  - GC stress: `BBVM_GC_STRESS=1 python3 tests/run.py --strict` passed (129 output checks, 150 expected errors, 0 known failures).
+- Benchmark artifacts (controlled back-to-back pair, same machine, ~85 s apart, both `-O3 -DNDEBUG`, rounds 5, warmups 2, memory-runs 1, CPU affinity 4):
+  - Base (b820439 clean): `benchmarks/optimization/opt3-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}`
+  - Candidate (b820439 + this change): `benchmarks/optimization/opt3-cowown-linux-x86_64{...}` (same file set)
+  - Graphs (generated by `tools/plot_optimization_ab.py`, stdlib-only SVG + Pillow PNG, all values read from the CSVs): `benchmarks/optimization/opt3-ab-median-ms.{svg,png}` and `opt3-ab-reduction.{svg,png}`
+  - Historical first-pass WIP artifacts `cowown-linux-x86_64*` are kept for provenance only; the controlled `opt3-*` pair supersedes them for the A/B comparison. Machine state varies ~15-19% between benchmark sessions in absolute times, so relative gains from the controlled pair are the headline.
+- Results (controlled pair, BlueBird source, largest size per workload, median ms base -> candidate):
+  - sieve 5000: 196.88 -> 5.90 (-97.0%, 33.4x; O(n^2) copying eliminated)
+  - insertion_sort 768: 231.29 -> 89.49 (-61.3%, 2.58x)
+  - float_arith 200000: 178.71 -> 113.37 (-36.6%, 1.58x)
+  - int_arith 500000: 338.30 -> 228.35 (-32.5%, 1.48x)
+  - matmul 48: 106.49 -> 71.99 (-32.4%, 1.48x)
+  - rec_fib 26: 140.27 -> 98.03 (-30.1%, 1.43x)
+  - collatz 4000: 171.08 -> 122.35 (-28.5%, 1.40x)
+  - call_overhead 500000: 232.40 -> 177.07 (-23.8%, 1.31x)
+  - iter_fib 20000: 332.86 -> 260.13 (-21.9%, 1.28x)
+  - nested_loops 600: 147.94 -> 116.48 (-21.3%, 1.27x)
+  - slot_pressure 100000: 224.69 -> 179.22 (-20.2%, 1.25x)
+  - array_ops 800: 185.18 -> 149.45 (-19.3%, 1.24x)
+  - string_build 20000: 36.20 -> 31.53 (-12.9%, 1.15x)
+  - object_alloc 200000: 254.01 -> 260.68 (+2.6% slower, 0.97x; the only regression, from `refs` bookkeeping on instance allocation)
+  - Across all 60 non-startup cells (both implementations): median runtime reduction 24.0%, mean 28.5%, range -4.6% to 97.1%; geometric-mean speedup 1.56x. BlueBird source: median 24.3%; BBVM: median 23.8%.
+  - The ~20-36% gains on pure-scalar workloads (int_arith, rec_fib, float_arith, call_overhead, ...) come from the compiler `pure()`/direct-slot-read fast paths bundled in the same diff, not from COW itself; COW drives the collection workloads (sieve, insertion_sort, array_ops, gc_pressure).
+  - Peak RSS versus base: median +28 KB, mean +49 KB, range -348 to +308 KB (the `refs` field plus retained boxes). Startup is noise-level (0.450 -> 0.495 ms BlueBird in this run).
+- Notes:
+  - The earlier "Adam Duncan" author name on commits 6abac56/b820439 was a mislabel; the required identity is literally `LueWasHere <82827429+LueWasHere@users.noreply.github.com>` (author and committer). Existing commits are not rewritten.
+  - Rejected experiment (carried over from Optimization 2): inlining the `bb_read` unbox loop into the dispatch loop regressed several workloads and remains reverted.
+
+## Optimization 4: function-call and frame-management overhead (dead Frame.pc removal)
+
+- Goal: reduce the per-call and per-instruction overhead of the VM call/frame machinery, guided by profiling.
+- Profiling method: `perf` is unavailable, so a gprof build (`-O3 -DNDEBUG -pg -fno-inline`) was used for call counts on `call_overhead` and `rec_fib`, plus a standalone calloc/free microbenchmark for the frame-allocation cost. Note `-fno-inline` inflates the apparent self-time of small helpers; call counts are reliable, self-time percentages are not.
+- Findings (call counts, `rec_fib` 26 = 392,836 calls):
+  - `source()` (operand fetch) 4.13M, `bb_read` 3.73M, `location()` 3.93M, `bb_slot_set` 3.14M, `assign`/`bb_store_fast` 2.75M each, `bb_operation` 0.98M, `bb_constrain` 0.79M, `allocate`/`push`/`pop`/`release_until` ~0.39M each (one frame alloc/free per call).
+  - The CLI runs programs via `bb_execute` (not `bb_execute_source`), so `b->source` is NULL at runtime and the per-argument source-map bookkeeping in `push` is just a predictable NULL branch.
+  - Only 13 opcodes carry an `L` (link) operand (RET_REF, LINK_GLOBAL, INVOKE, SET, BORROW_FIELD, BORROW_RECEIVER, PUT, APPEND, PUT_REF, APPEND_REF, REF, WRITE, REBIND_REF), so the `bb_target`/`bb_read` link resolution in the dispatch loop runs only for those; scalar workloads mostly skip it.
+  - `bb_collect` traces every frame slot (`for i < b->fn[f->fn].slots: mark(f->slots[i])`), so any frame reuse must zero the slots region or GC would trace stale values and the "uninitialized binding" check would be weakened.
+- Rejected: frame pooling / free-list to avoid the per-call `calloc`+`free`. A microbenchmark mimicking the frame allocation pattern (240-byte block, touch header+slots, free, repeat 2M times) measured calloc+free at ~14.5-15.5 ns/call and pooled reuse+memset at ~9 ns/call — a saving of only ~6 ns/call. glibc tcache already makes small calloc/free cheap, so for rec_fib (392K calls) that is ~2.4 ms of 98 ms (~2.4%) and for call_overhead (500K calls) ~1.7% — not worth the complexity and the MAX_MEMORY-accounting/free-list risk. Dropped.
+- Accepted change: remove the dead `Frame.pc` field. `frame->pc` is written in five places (dispatch loop line computing the next-instruction pc every instruction, the two jump cases, `propagate` handler entry, and `construct`) but is never read anywhere in the tree — execution resumes from `frame->ip`, error reporting uses `frame->site`, and tracebacks use `TraceSite.pc` copied from `frame->site`. The dispatch-loop write is a second instruction fetch (`f->ins[cur_ip+1].pc`) plus a bounds check plus a store on every single instruction. Removing the field and all five writes eliminates that per-instruction work and shrinks `Frame` by 8 bytes. This is pure dead-code elimination; semantics are unchanged.
+- Correctness validation:
+  - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance, unit tests, phase-2 all OK).
+  - `make sanitize` (ASan + UBSan): passed fully (10 tests OK; the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
+  - GC stress: `BBVM_GC_STRESS=1` on `tests/programs/cow_ownership.bb` and `benchmarks/cross-language/rec_fib/rec_fib.bb`, both exit 0.
+  - Byte-identical output vs the clean-rebuilt baseline (8265027) worktree across 82 test programs + 16 benchmark programs, 0 diffs. The change is pure dead-store elimination, so observable behavior is unchanged by construction.
+- Benchmark artifacts (two measurement methods, same machine, both `-O3 -DNDEBUG`):
+  - Controlled sequential harness pair (base 18:29:42 -> cand 18:30:32 UTC, zero gap, rounds 5, warmups 2, memory-runs 1, CPU affinity 4): `benchmarks/optimization/opt4-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}` and `opt4-pcremove-linux-x86_64{...}` (62 cells each, all status ok).
+  - Alternating A/B (the reliable method for a ~1% effect; see below): `benchmarks/optimization/opt4-alternating-base_summary.csv` and `opt4-alternating-cand_summary.csv` (31 bluebird cells, median of 21 interleaved base/cand runs, 3 warmups, `taskset -c 4`), plus raw per-round samples in `/tmp/opencode/opt4_ab_full.json`.
+  - Graphs (generated by `tools/plot_optimization_ab.py` from the alternating CSVs, stdlib-only SVG + Pillow PNG, all values read from the CSVs): `benchmarks/optimization/opt4-alternating-median-ms.{svg,png}` and `opt4-alternating-reduction.{svg,png}`.
+- Measurement-method note: the sequential controlled harness runs base and candidate in separate ~50 s blocks with only 5 rounds, so block-to-block machine drift (~1-2%) swamps a ~1.3% effect; it reported median +0.18%, mean -0.14%, geomean 0.9987x, 14/31 cells regressing (range -3.6% to +3.9%) — i.e. noise. The alternating A/B interleaves base and candidate round-by-round (cancelling slow drift) with 21 rounds and is the authoritative measurement here. The controlled-harness CSVs are kept for provenance; the alternating pair is the headline.
+- Results (alternating A/B, 31 cells, median of 21 interleaved runs, largest size per workload, base -> candidate median ms):
+  - float_arith 200000: 101.27 -> 99.18 (-2.06%, 1.021x)
+  - array_ops 800: 130.83 -> 128.09 (-2.09%, 1.021x)
+  - slot_pressure 100000: 160.49 -> 157.80 (-1.67%, 1.017x)
+  - insertion_sort 768: 78.01 -> 76.51 (-1.92%, 1.020x)
+  - call_overhead 500000: 159.64 -> 157.10 (-1.59%, 1.016x)
+  - int_arith 500000: 202.64 -> 199.45 (-1.57%, 1.016x)
+  - gc_pressure 300000: 179.69 -> 177.00 (-1.50%, 1.015x)
+  - iter_fib 20000: 235.44 -> 231.33 (-1.74%, 1.018x)
+  - rec_fib 26: 89.66 -> 89.33 (-0.37%, 1.004x)
+  - matmul 48: 61.41 -> 60.69 (-1.17%, 1.012x)
+  - collatz 4000: 109.61 -> 108.25 (-1.24%, 1.013x)
+  - nested_loops 600: 104.79 -> 103.74 (-1.00%, 1.010x)
+  - string_build 20000: 29.11 -> 28.88 (-0.80%, 1.008x)
+  - object_alloc 200000: 214.88 -> 211.81 (-1.43%, 1.015x)
+  - sieve 5000: 5.52 -> 5.50 (-0.33%, 1.003x)
+  - Across all 31 cells: median runtime reduction +1.39%, mean +1.24%, geometric-mean speedup 1.0126x, range -2.56% to +2.32%. 30/31 cells faster; the only negative is `startup` (-2.56%, 0.94 -> 0.96 ms), which measures process launch rather than VM compute and is excluded from the graphs. Every one of the 15 workloads shows a positive reduction at its largest size (0.3% to 2.1%).
+  - The gain is small but consistent and broad-based, exactly as expected from removing one bounds-checked instruction fetch + store per dispatched instruction; it is largest on instruction-dense scalar/loop workloads (float_arith, array_ops, slot_pressure, insertion_sort) and smallest on the few workloads dominated by allocation or collection work.
+- Notes:
+  - `Function.nins` is now only written at verify time (its only read was the removed dispatch-loop line); harmless, zero runtime cost, left in place to keep the diff focused. `Handler.target` is still used by the verifier/disassembler, so it is not orphaned.
+  - Per-instruction error-context bookkeeping (`location()`/`b->offset`/`b->trace`) cannot be deferred: `b->current` is read at runtime by `src/vm/members.c` for access-control checks (private constructor/method), and `b->offset`/`b->trace` feed error reporting. Investigated and rejected as unsafe.
+  - Frame pooling was rejected earlier in this section with microbenchmark data (glibc tcache already makes small calloc/free cheap; only ~6 ns/call saving).
+
+## Optimization 5: dispatch-loop overhead investigation (no committed change)
+
+- Goal: after Optimization 4, find and implement a measurable win in the remaining per-instruction dispatch/operand/store overhead, working from the existing disassembly rather than broad re-profiling or revisiting trace/error bookkeeping.
+- Profiling method: `perf` is unavailable (`perf_event_paranoid=4`), but `valgrind --tool=callgrind` works and `callgrind_annotate` is available, so callgrind replaced gprof as the profiler. Profiled a clean release build (`make clean && make -j8 CFLAGS="-O3 -DNDEBUG"`) on rec_fib, int_arith, object_alloc, and startup.
+- Findings (callgrind self-time, clean release build):
+  - rec_fib: `run_frames` 39.71%, `source` 16.61%, `assign` 14.87%, `bb_operation` 7.92%, `bb_read` 5.88%, `push` 5.00%, `calloc` ~3.9%, `bb_constrain` 1.59%, `allocate` 1.50%.
+  - int_arith: `run_frames` 42.53%, `source` 20.14%.
+  - object_alloc: `run_frames` 26.37%, `source` 9.80%, `assign` 7.91%, malloc/free ~10%, `bb_copy` 5.05%, `bb_field` 4.23%, `bb_read` 3.89%, `bb_store` 2.60%.
+  - The per-instruction dispatch/operand/store cycle (`run_frames` + `source` + `assign` + `bb_read`) is the largest remaining measurable bottleneck.
+  - Startup is a dead end: dominated by the dynamic linker (`ld-linux`, ~30%+) and libc `memset` (~30.8%); only ~5% is BlueBird code. Not worth targeting.
+- Inlining status (`gcc -fopt-info-inline`): `location` IS inlined into `run_frames`; `source` and `assign` are separate non-inlined functions (cross-TU calls); `bb_read` is a cross-TU call.
+- Dispatch structure (`objdump -d run_frames`): the `switch (op)` compiles to a single indirect jump (jump table, O(1) dispatch), so dispatch itself is not the bottleneck. Each iteration zeroes ~96-128 bytes (`movaps`) for `Scalar x/y/link/target = {0}`. Arithmetic opcodes (ADD/SUB/MUL/DIV/MOD, layout "DSS") carry no `has_link`, so the link/target resolution work is conditional; only 13 opcodes carry an `L` operand.
+- Rejected: LTO (`-flto`). Built an `-flto` variant to quantify cross-TU call overhead. Interleaved A/B (15 rounds, `taskset -c 4`) showed LTO is a clear regression — geomean speedup 0.8180x (rec_fib -22.73%, int_arith -26.38%, object_alloc -12.91%, float_arith -25.35%, array_ops -22.63%, insertion_sort -23.98%). Cross-TU call overhead is NOT the bottleneck; LTO is not acceptable and was dropped.
+- Rejected: frame pooling / free-list (carried over from Optimization 4; microbenchmark showed only ~6 ns/call saving over glibc tcache calloc/free, not worth the complexity and MAX_MEMORY-accounting risk).
+- Candidate 1 (implemented, validated, measured, REJECTED): hoist the invariant `b->sections[6].pos` load out of the dispatch loop.
+  - Confirmed `b->sections[6].pos` (the code-section base) is written only once at image-load time — `src/bytecode/image.c:185` (`b->sections[id] = (Reader){pos, pos + size}` in the directory-parsing loop) — and never during execution, so it is genuinely loop-invariant.
+  - Inlined the per-instruction `location()` update in `run_frames` using a hoisted `const size_t code_base = b->sections[6].pos;` (left `location()` in place for the `pop`/`propagate` callers). Semantics unchanged: `b->offset = code_base + f->start + frame->site` is identical to `location(b, frame->fn, frame->site)` (same left-associative order; `f == &b->fn[frame->fn]`).
+  - Disassembly confirmed the hot loop head now reads the hoisted value from a stack slot (`add 0x30(%rsp),%rax`) instead of reloading `0x68(%r15)` every instruction.
+  - Validation: `make test` passed (129 output checks, 150 expected errors, 0 known failures); byte-identical output + exit code vs `ba54347` on all 269 programs (245 test + 24 benchmark), 0 diffs; ASan+UBSan build with `BBVM_GC_STRESS=1` on rec_fib/int_arith/object_alloc/sieve/insertion_sort/gc_pressure, all clean (no sanitizer reports).
+  - Measured (interleaved A/B, 25 rounds, 31 cells, `taskset -c 4`, vs `ba54347`): geomean speedup 0.9995x, median reduction -0.20%, mean -0.05%, 20/31 cells regressed (range -1.47% to +2.20%). The instruction-dense workloads the dispatch loop affects are consistently neutral-to-negative: int_arith -0.20%, float_arith -0.63%/-0.23%, object_alloc -0.63%/-0.76%, gc_pressure -0.23%/-0.94%, rec_fib -0.28%/+0.33%. The only positive is `startup` (+2.20%), which measures process launch, not VM compute — noise.
+  - Interpretation: the `sections[6].pos` load was already cheap (the `BBImage` struct is hot in L1), so moving it to a stack slot buys nothing and may cost a hair. This is a useful negative result: it rules out the per-instruction location-update load as a bottleneck.
+  - Action: reverted; not committed (per "commit only if validated and beneficial"). Working tree clean at `ba54347`; `build/bluebird` rebuilt from the clean tree is the `ba54347` release build. Raw per-round samples and the saved baseline binary were transient (kept under `/tmp`) and were not preserved; the aggregate results above are the record.
+- Candidate 2 (not yet attempted): narrow the redundant per-instruction `Scalar x/y/link/target = {0}` zeroing (~96-128 bytes `movaps`/instruction) only where initialization is guaranteed. Pending decision.
+- Conclusion: Optimization 5 has no committed change. The dispatch-loop micro-optimizations tried so far (LTO, the `sections[6].pos` hoist) yield no win. The remaining cost is concentrated in the cross-TU calls (`source`/`assign`/`bb_read`) and the actual dispatch/operand/store work; reducing that further would require a larger restructuring that is out of scope (no stack-VM rewrite, no JIT).

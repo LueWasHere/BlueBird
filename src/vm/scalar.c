@@ -9,7 +9,7 @@
 
 _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "BBVM needs IEEE binary32/64");
 
-Scalar bb_constant(BBImage *b, Id id) {
+static Scalar decode_constant(BBImage *b, Id id) {
     Constant c = b->pool[id];
     const unsigned char *p = b->bytes + c.start;
     if (c.tag >= 14)
@@ -35,9 +35,21 @@ Scalar bb_constant(BBImage *b, Id id) {
     return v;
 }
 
+Scalar bb_constant(BBImage *b, Id id) {
+    if (b->constant_values) return b->constant_values[id];
+    return decode_constant(b, id);
+}
+
+void bb_cache_constants(BBImage *b) {
+    Scalar *values = bb_cache_alloc(b, b->constants, sizeof *values);
+    if (!values) return;
+    for (Id i = 0; i < b->constants; i++) values[i] = decode_constant(b, i);
+    b->constant_values = values;
+}
+
 Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
-    if (bb_subclass(b, v.type, t)) return v;
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
+    if (v.type >= 256 && t >= 256 && bb_subclass(b, v.type, t)) return v;
     if (t == 14 && v.type == STRING && v.length == 1) return v;
     if (t >= 2 && t <= 5 && v.type == SIGNED) {
         int64_t max = INT64_MAX >> (64 - (8 << (t-2)));

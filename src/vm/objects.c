@@ -23,7 +23,10 @@ HeapObject *bb_object(BBImage *b, Id count, size_t bytes) {
 
 static void mark(HeapObject **gray, Scalar v) {
     HeapObject *o = v.object;
-    if (!o || o->marked) return;
+    if (!o) return;
+    if (!o->marked) o->refs = 0;
+    bb_retain(v);
+    if (o->marked) return;
     o->marked = true;
     o->gray = *gray;
     *gray = o;
@@ -94,7 +97,7 @@ Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot) {
     Scalar ref = bb_target(binding);
     if (ref.type != ALIAS) return snapshot;
     HeapObject *pair = bb_object(b, 2, 0);
-    pair->items[0] = bb_copy(b, snapshot);
+    bb_slot_set(pair->items, bb_copy(b, snapshot));
     pair->items[1] = ref;
     return (Scalar){.type=PREPARED, .object=pair};
 }
@@ -122,7 +125,9 @@ void bb_store(BBImage *b, Scalar *slot, Binding binding, Scalar value) {
         slot = slot->object->items;
     }
     if (value.type == ALIAS && binding.type) reject(b, "typed reference");
-    *slot = bb_copy(b, bb_constrain(b, binding.type, value));
+    Scalar v = bb_constrain(b, binding.type, value);
+    if (v.type >= 256) v = bb_copy(b, v);
+    bb_slot_set(slot, v);
 }
 
 static bool equal(Scalar a, Scalar d) {
@@ -143,14 +148,21 @@ static Id position(BBImage *b, Scalar v, Scalar key) {
     return (Id)key.i;
 }
 
-Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z) {
+static void retain_items(HeapObject *o, Id count) {
+    for (Id i = 0; i < count; i++) bb_retain(o->items[i]);
+}
+
+static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
+                         Scalar x, Scalar y, Scalar z, bool unique_slot) {
     if (op == 0x70 || op == 0x71) {
         Scalar v = {.type=op == 0x70 ? LIST : DICT, .object=bb_object(b, count, 0)};
         for (Id i = 0; i < count; i++) {
             Scalar item = bb_read(args[i]);
             if (v.type == DICT && !(i % 2) && position(b, v, item) != i)
                 reject(b, "duplicate key");
-            v.object->items[i] = bb_copy(b, item);
+            if (item.type >= 256) item = bb_copy(b, item);
+            bb_retain(item);
+            v.object->items[i] = item;
             v.length++;
         }
         return v;
@@ -164,7 +176,11 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
         if (op == 0x77 && x.type != DICT) reject(b, "expected collection");
         if (x.type != DICT) reject(b, "expected dictionary");
         Scalar keys = {.type=LIST, .length=x.length/2, .object=bb_object(b, x.length/2, 0)};
-        for (Id i = 0; i < keys.length; i++) keys.object->items[i] = x.object->items[i*2];
+        for (Id i = 0; i < keys.length; i++) {
+            Scalar key = x.object->items[i*2];
+            bb_retain(key);
+            keys.object->items[i] = key;
+        }
         return keys;
     }
     Id at = op == 0x74 ? x.length : position(b, x, y);
@@ -178,11 +194,40 @@ Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar
         return x.object->items[at];
     }
     if (x.type == STRING || (op == 0x74 && x.type != LIST)) reject(b, "invalid collection write");
+    Scalar item = op == 0x74 ? y : z;
+    if (unique_slot && x.object->refs == 1 && item.type < LIST) {
+        if (x.type == LIST) {
+            if (op == 0x74) {
+                if (x.length < x.object->count) {
+                    x.object->items[x.length++] = item;
+                    return x;
+                }
+                size_t room = MAX_MEMORY - b->live;
+                size_t cap = x.length < 4 ? 4 : (size_t)x.length * 2;
+                if (room < sizeof(HeapObject) || cap > (room - sizeof(HeapObject)) / sizeof(Scalar))
+                    cap = x.length + 1;
+                HeapObject *grown = bb_object(b, cap, 0);
+                memcpy(grown->items, x.object->items, x.length * sizeof(Scalar));
+                retain_items(grown, x.length);
+                grown->items[x.length] = item;
+                return (Scalar){.type=LIST, .length=x.length+1, .object=grown};
+            }
+            x.object->items[at] = item;
+            return x;
+        }
+        if (op == 0x73 && at < x.length) {
+            x.object->items[at] = item;
+            return x;
+        }
+    }
     Id size = x.length + (at < x.length ? 0 : x.type == LIST ? 1 : 2);
     HeapObject *o = bb_object(b, size, 0);
     memcpy(o->items, x.object->items, x.length * sizeof(Scalar));
+    retain_items(o, x.length);
     if (at == x.length && x.type == DICT) o->items[at++] = y;
-    o->items[at] = bb_copy(b, op == 0x74 ? y : z);
+    if (item.type >= 256) item = bb_copy(b, item);
+    bb_retain(item);
+    o->items[at] = item;
     return (Scalar){.type=x.type, .length=size, .object=o};
 }
 
@@ -194,4 +239,13 @@ Scalar bb_concat(BBImage *b, Scalar x, Scalar y) {
     memcpy(p, x.text, x.length);
     memcpy(p + x.length, y.text, y.length);
     return (Scalar){.type=STRING, .length=size, .text=p, .object=o};
+}
+
+Scalar bb_collection(BBImage *b, Id op, Scalar *args, Id count, Scalar x, Scalar y, Scalar z) {
+    return collection(b, op, args, count, x, y, z, false);
+}
+
+Scalar bb_update_collection(BBImage *b, Id op, Scalar current, Scalar key, Scalar value,
+                            bool unique_slot) {
+    return collection(b, op, NULL, 0, current, key, value, unique_slot);
 }

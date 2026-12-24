@@ -107,6 +107,21 @@ static BBStatus exercise(BBContext *c) {
         assert(length == 1);
         TRY(api->length(c, temp, &length));
         assert(length == 0);
+        BBHandle key, one, two;
+        int64_t result;
+        TRY(api->dictionary(c, &temp));
+        TRY(api->string(c, "key", 3, &key));
+        TRY(api->integer(c, 1, &one));
+        TRY(api->integer(c, 2, &two));
+        TRY(api->put(c, temp, key, one, &other));
+        TRY(api->collect(c));
+        TRY(api->put(c, other, key, two, &temp));
+        TRY(api->get(c, other, key, &one));
+        TRY(api->as_i64(c, one, &result));
+        assert(result == 1);
+        TRY(api->get(c, temp, key, &two));
+        TRY(api->as_i64(c, two, &result));
+        assert(result == 2);
         break;
     }
     case 22:

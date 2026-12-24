@@ -59,6 +59,7 @@ static uint64_t root_value(BBContext *c, Root **head, size_t *count, Scalar valu
     Root *r = malloc(sizeof *r);
     if (!r) fault(c, "native handle allocation failed");
     *r = (Root){*head, id, value};
+    bb_retain(value);
     *head = r;
     (*count)++;
     return id;

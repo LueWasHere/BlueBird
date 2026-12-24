@@ -127,11 +127,23 @@ void release_until(BBImage *b, Block *mark) {
     }
 }
 
+// Decoded data is optional. Keep its budget independent of verifier
+// scratch space and frame allocations so caching cannot reject an image.
+void *bb_cache_alloc(BBImage *b, size_t count, size_t size) {
+    if (!count || count > (MAX_FILE - b->cached_bytes) / size) return NULL;
+    void *data = malloc(count * size);
+    if (data) b->cached_bytes += count * size;
+    return data;
+}
+
 void bb_free(BBImage *b) {
     if (!b) return;
     bb_native_shutdown(b);
     for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
     free(b->runtime_errors);
+    if (b->fn)
+        for (Id i = 0; i < b->functions; i++) free(b->fn[i].ins);
+    free(b->constant_values);
     release_until(b, NULL);
     free(b->bytes);
     free(b);
@@ -454,6 +466,10 @@ static bool parse_image(BBImage *b, size_t length) {
     classes(b);
     read_linkage(b);
     verify_code(b);
+    bb_cache_constants(b);
+    size_t offset = b->offset;
+    bb_cache_code(b);
+    b->offset = offset;
     return true;
 }
 
