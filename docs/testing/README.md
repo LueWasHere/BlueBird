@@ -63,7 +63,9 @@ results into a process exit status.
   This is separate from filtering cases inside a file.
 - `--timeout-ms N` sets the deadline per file. The default is 5,000 ms.
   The allowed range is 1 to 3,600,000 ms. On timeout, the runner stops the
-  worker process group and continues with the next file.
+  worker process group and continues with the next file. If SIGINT or SIGTERM
+  interrupts the runner, it stops and reaps the active worker before exiting
+  with status 128 plus the signal number.
 - `--no-native` forwards the interpreter's native-loading opt-out to every
   worker.
 

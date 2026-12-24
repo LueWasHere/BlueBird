@@ -15,7 +15,20 @@
 #include <unistd.h>
 
 enum { DEFAULT_TIMEOUT_MS = 5000, MAX_TIMEOUT_MS = 3600000 };
-typedef enum { PASSED, FAILED, TIMED_OUT, RUNNER_ERROR } Outcome;
+typedef enum { PASSED, FAILED, TIMED_OUT, INTERRUPTED, RUNNER_ERROR } Outcome;
+static volatile sig_atomic_t interrupted;
+
+static void note_interrupt(int signal_number) {
+    interrupted = signal_number;
+}
+
+static bool initialize_signals(void) {
+    struct sigaction action = {.sa_handler=SIG_DFL};
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGCHLD, &action, NULL) < 0) return false;
+    action.sa_handler = note_interrupt;
+    return sigaction(SIGINT, &action, NULL) == 0 && sigaction(SIGTERM, &action, NULL) == 0;
+}
 
 static int is_test_file(const struct dirent *entry) {
     const char *name = entry->d_name;
@@ -61,6 +74,10 @@ static Outcome run_file(const char *path, long timeout_ms, bool no_native) {
     /* Either process can establish the group before the child execs. */
     (void)setpgid(pid, pid);
     for (;;) {
+        if (interrupted) {
+            stop_child(pid);
+            return INTERRUPTED;
+        }
         int status;
         pid_t done = waitpid(pid, &status, WNOHANG);
         if (done == pid) {
@@ -103,6 +120,10 @@ int test_command(int argc, char **argv) {
         } else return usage(2);
     }
 
+    if (!initialize_signals()) {
+        perror("test signal setup");
+        return 2;
+    }
     struct dirent **entries;
     int count = scandir(directory, &entries, is_test_file, compare_names);
     if (count < 0) {
@@ -111,7 +132,7 @@ int test_command(int argc, char **argv) {
     }
     int passed = 0, failed = 0, timed_out = 0;
     bool runner_error = false;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count && !interrupted; i++) {
         const char *name = entries[i]->d_name;
         if (!strstr(name, filter)) continue;
         size_t size = strlen(directory) + strlen(name) + 4;
@@ -134,6 +155,7 @@ int test_command(int argc, char **argv) {
         case PASSED: passed++; printf("PASS %s\n", name); break;
         case FAILED: failed++; printf("FAIL %s\n", name); break;
         case TIMED_OUT: timed_out++; printf("TIMEOUT %s\n", name); break;
+        case INTERRUPTED: break;
         case RUNNER_ERROR:
             runner_error = true;
             fprintf(stderr, "cannot run test file: %s\n", name);
@@ -143,6 +165,7 @@ int test_command(int argc, char **argv) {
     for (int i = 0; i < count; i++) free(entries[i]);
     free(entries);
     printf("Files: %d passed, %d failed, %d timed out\n", passed, failed, timed_out);
+    if (interrupted) return 128 + interrupted;
     if (runner_error) return 2;
     if (!passed && !failed && !timed_out) fputs("no test files matched\n", stderr);
     return failed || timed_out || !passed ? 1 : 0;
