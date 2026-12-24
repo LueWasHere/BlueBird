@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -23,6 +24,9 @@ static void note_interrupt(int signal_number) {
 }
 
 static bool initialize_signals(void) {
+    /* A test may start subprocesses in separate process groups. Keep their
+       orphans attached to this dedicated runner when its worker exits. */
+    if (prctl(PR_SET_CHILD_SUBREAPER, 1L, 0L, 0L, 0L) < 0) return false;
     struct sigaction action = {.sa_handler=SIG_DFL};
     sigemptyset(&action.sa_mask);
     if (sigaction(SIGCHLD, &action, NULL) < 0) return false;
@@ -54,6 +58,36 @@ static void stop_child(pid_t pid) {
     /* Kill the worker group so a timed-out test cannot leave children behind. */
     if (kill(-pid, SIGKILL) < 0) (void)kill(pid, SIGKILL);
     while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+}
+
+static bool stop_adopted_children(void) {
+    for (;;) {
+        pid_t done = waitpid(-1, NULL, WNOHANG);
+        if (done > 0 || (done < 0 && errno == EINTR)) continue;
+        if (done < 0) return errno == ECHILD;
+
+        FILE *children = fopen("/proc/thread-self/children", "r");
+        if (!children) return false;
+        long child;
+        pid_t last = 0;
+        bool ok = true;
+        while (fscanf(children, "%ld", &child) == 1) {
+            /* The child remains ours until waitpid, even if it exits here. */
+            if (child <= 0 || (kill((pid_t)child, SIGKILL) < 0 && errno != ESRCH)) {
+                ok = false;
+                break;
+            }
+            last = (pid_t)child;
+        }
+        if (ferror(children) || !feof(children)) ok = false;
+        fclose(children);
+        if (!ok) return false;
+        if (last) {
+            do { done = waitpid(last, NULL, 0); } while (done < 0 && errno == EINTR);
+            if (done < 0) return false;
+        }
+        /* Killing an adopted parent can expose another generation of children. */
+    }
 }
 
 static Outcome run_file(const char *path, long timeout_ms, bool no_native) {
@@ -121,7 +155,7 @@ int test_command(int argc, char **argv) {
     }
 
     if (!initialize_signals()) {
-        perror("test signal setup");
+        perror("test runner setup");
         return 2;
     }
     struct dirent **entries;
@@ -151,6 +185,11 @@ int test_command(int argc, char **argv) {
         printf("RUN %s\n", name);
         Outcome result = run_file(path, timeout, no_native);
         free(path);
+        if (!stop_adopted_children()) {
+            fprintf(stderr, "cannot clean up test subprocesses: %s\n", name);
+            runner_error = true;
+            break;
+        }
         switch (result) {
         case PASSED: passed++; printf("PASS %s\n", name); break;
         case FAILED: failed++; printf("FAIL %s\n", name); break;

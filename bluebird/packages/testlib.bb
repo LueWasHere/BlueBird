@@ -108,3 +108,30 @@ pub fn run_or_fail(cases: list, filter: string) -> none
 
 pub fn run_fixtures_or_fail(cases: list, filter: string, setup: callable, teardown: callable) -> none
     require_success(run_fixture_tests(cases, filter, setup, teardown))
+
+pub fn write_binary_fixture(path: string, data: bytes) -> none
+    f = open(path, "wb")
+    try
+        assert_equal(f.write(data), len(data), "short binary fixture write")
+    catch error: Error
+        f.close()
+        throw error
+    f.close()
+
+pub fn read_binary_fixture(path: string, limit: int32) -> bytes
+    if limit < 0 or limit > 1048576 { throw TestError("invalid binary fixture limit") }
+    f = open(path, "rb")
+    data: bytes = bytes([])
+    try
+        if f.seek(0, 2) > limit { throw TestError("binary fixture exceeds its limit") }
+        f.seek(0)
+        data = f.read_bytes(limit)
+        if len(f.read_bytes(1)) > 0 { throw TestError("binary fixture exceeds its limit") }
+    catch error: Error
+        f.close()
+        throw error
+    f.close()
+    return data
+
+pub fn assert_binary_fixture(path: string, expected: bytes, limit: int32) -> none
+    assert_bytes_equal(read_binary_fixture(path, limit), expected, "binary fixture differs: " + path)

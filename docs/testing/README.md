@@ -29,7 +29,7 @@ The example prints one passing case and a totals line.
 A catchable assertion failure or other thrown error is recorded on its
 case. Control characters and backslashes in failure messages are escaped
 to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
-Python harness migration is a later milestone.
+Run `make test` to check the BlueBird runner alongside the Python suite.
 
 ## Fixtures
 
@@ -63,7 +63,8 @@ results into a process exit status.
   This is separate from filtering cases inside a file.
 - `--timeout-ms N` sets the deadline per file. The default is 5,000 ms.
   The allowed range is 1 to 3,600,000 ms. On timeout, the runner stops the
-  worker process group and continues with the next file. If SIGINT or SIGTERM
+  worker and reaps its subprocesses, including those in separate process
+  groups, before continuing with the next file. If SIGINT or SIGTERM
   interrupts the runner, it stops and reaps the active worker before exiting
   with status 128 plus the signal number.
 - `--no-native` forwards the interpreter's native-loading opt-out to every
@@ -73,3 +74,72 @@ Discovery is nonrecursive and skips symbolic links. Workers inherit the
 caller's working directory and standard streams. The command returns zero
 only when at least one file runs and all selected files pass. Failed files,
 timeouts, and empty selections return one. CLI and runner errors return two.
+
+## Subprocesses and temporary directories
+
+Run `make testenv` and copy `build/packages/testenv` beside your test file.
+These helpers use a Linux native provider. Compiled images use the standard
+`--module-root` lookup and native-loading policy.
+
+| Function | Behavior |
+|---|---|
+| `temp_dir()` | Create a private directory under `/tmp` and return a resource that owns it. |
+| `temp_path(directory)` | Return the path while the resource is open. |
+| `close_temp(directory)` | Remove the owned tree without following symlinks and close the resource. Repeated closes succeed. Unreachable directories receive best-effort cleanup. |
+| `run_process(args, cwd, timeout_ms, output_limit)` | Execute an argument list directly with inherited environment and closed input via `/dev/null`. Use an empty cwd to inherit the current directory. |
+
+The process result contains packed `stdout` and `stderr`, integer
+`exit_code`, and boolean `timed_out`. A nonzero child exit is a result.
+Signal exits use 128 plus the signal number. A timeout stops and reaps the
+child process group and returns exit code -1 with output captured so far.
+A launch failure or exceeding the per-stream output limit throws
+`TestEnvError`. Choose a deadline from 1 through 3,600,000 ms and an
+output limit from 1 byte through 1 MiB. The helper does not interpret
+shell syntax in arguments.
+
+Put `temp_dir` in fixture setup and `close_temp` in teardown for repeatable
+cleanup. The [conformance case](../../tests/testlib/environment.bb) shows
+the API in use.
+
+
+## Python suite migration
+
+Run `make test-selfhosted` to execute the BlueBird suite on its own. The full
+`make test` target runs the Python and BlueBird suites side by side pending
+the migration audit and CI cutover.
+
+| Area | BlueBird coverage |
+|---|---|
+| Language, examples, and diagnostics | Positive and reject corpora, original source checksums, current examples, integration and regression cases, diagnostic positions, and README Fibonacci bounds |
+| Modules and standard library | Module imports and diagnostics, source-free loading, stdlib resolution, built-ins, binary data, and file I/O |
+| Runtime | Frame and source size, allocation limits, large branches, and live-heap behavior after unwinding |
+| Documentation | Runnable examples, SDK snippets, public stdlib signatures, and local links |
+| Bytecode and CLI | Frozen compatibility, generated verifier and execution vectors, opcode and branch-label coverage, image metadata, source roundtrips, atomic output, and mapped and stripped diagnostics |
+| Extended file I/O | Text and binary modes, sparse and virtual files, descriptor pressure, file size limits, garbage collection, and independent file opcode verification |
+| Test infrastructure | Discovery, filtering, timeouts, signal handling, assertion output, fixtures, process capture, and temporary directory ownership |
+| Native extensions | Relocated SDK, packed bytes ABI, resources and finalizers, linkage, dynamic loading, callbacks, and argument and error contracts |
+| Networking | TCP and UDP loopback, descriptor pressure, hostname lookup, IPv6 scope, HTTP/1.1 parser and raw-wire client and server checks, and TLS trust and shutdown behavior |
+| Seeded checks | Arithmetic oracle, direct and compiled execution, malformed source and truncated image headers |
+
+To compare GCC and Clang, pass the absolute paths to their separate build
+directories. The comparison covers diagnostics, serialized images, and both
+runners across debug, release, and stripped variants.
+
+```sh
+BB_GCC_BUILD=/path/to/gcc/build BB_CLANG_BUILD=/path/to/clang/build make test-cross-compiler
+```
+
+The final regression ports live in `tests/selftest/test_cli.bb`,
+`test_file_io.bb`, and `test_bootstrap.bb`. `test_vector_integrity.bb`
+checks that malformed images are rejected before producing output.
+`test_generated_images.bb` verifies the disassembler and both execution runners.
+
+The seeded suite uses a separate deterministic sequence from Python. Use
+`BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence. For
+longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make. Use
+`SELFTEST_FILTER=seeded` to run the seeded test file on its own.
+
+`write_binary_fixture(path, data)`, `read_binary_fixture(path, limit)`,
+and `assert_binary_fixture(path, expected, limit)` use packed bytes and cap
+fixture reads at 1 MiB. `list_files(directory, suffix)` in `testenv` returns
+sorted regular filenames without following symlinks.
