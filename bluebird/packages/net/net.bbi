@@ -5,3 +5,8 @@ pub fn accept(listener: resource, timeout_ms: int32) -> resource | !NetworkError
 pub fn send(stream: resource, data: bytes, timeout_ms: int32) -> int32 | !NetworkError
 pub fn receive(stream: resource, limit: int32, timeout_ms: int32) -> bytes | !NetworkError
 pub fn close(socket: resource) -> none
+pub fn resolve(host: string) -> list | !NetworkError
+pub fn connect_host(host: string, port: int32, timeout_ms: int32) -> resource | !NetworkError
+pub fn send_all(stream: resource, data: bytes, timeout_ms: int32) -> int32 | !NetworkError
+pub fn receive_exact(stream: resource, size: int32, timeout_ms: int32) -> bytes | !NetworkError
+pub fn shutdown_write(stream: resource) -> none | !NetworkError

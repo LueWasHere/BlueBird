@@ -5,7 +5,7 @@ version = "0.1.0"
 interface = "net.bbi"
 [native]
 abi = "0.3"
-functions = ["listen", "local_port", "connect", "accept", "send", "receive", "close"]
+functions = ["listen", "local_port", "connect", "accept", "send", "receive", "close", "resolve", "connect_host", "send_all", "receive_exact", "shutdown_write"]
 [native.targets]
 linux-x86_64 = "net.so"
 linux-arm64 = "net.so"
