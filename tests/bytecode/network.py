@@ -48,6 +48,33 @@ class Network(unittest.TestCase):
                 self.assertEqual(run(exe, "--module-root", root, binary), expected)
                 run(exe, "--no-native", "--module-root", root, binary, status=1)
 
+    def test_udp_datagrams(self):
+        self.check('''from net import udp_bind
+from net import send_to
+from net import receive_from
+a = udp_bind("127.0.0.1", 0)
+b = udp_bind("127.0.0.1", 0)
+print(send_to(a, "127.0.0.1", local_port(b), bytes([0, 255, 65]), 1000))
+print(send_to(a, "127.0.0.1", local_port(b), bytes([]), 1000))
+packet = receive_from(b, 2, 1000)
+print(list(packet["data"]), packet["truncated"], packet["address"], packet["port"] == local_port(a))
+packet = receive_from(b, 2, 1000)
+print(len(packet["data"]), packet["truncated"])
+send_to(b, packet["address"], packet["port"], bytes([99]), 1000)
+packet = receive_from(a, 2, 1000)
+print(list(packet["data"]))
+try { receive_from(a, 2, 0) }
+catch e: NetworkError { print(e.message) }
+try { receive(a, 2, 0) }
+catch e: NetworkError { print(e.type) }
+alias = a
+close(a)
+try { receive_from(alias, 2, 0) }
+catch e: NetworkError { print(e.type) }
+close(alias)
+close(b)
+''', "3\n0\n[0, 255] true 127.0.0.1 true\n0 false\n[99]\nreceive_from timed out\nNetworkError\nNetworkError\n")
+
     def test_round_trip(self):
         self.check('''listener = listen("127.0.0.1", 0, 4)
 client = connect("127.0.0.1", local_port(listener), 1000)

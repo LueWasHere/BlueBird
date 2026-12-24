@@ -145,5 +145,43 @@ caller after the accepted socket closes. The timeout applies separately
 to accept, each receive, and the final send. The wire buffer cap is 2 MiB,
 and request and response bodies are capped at 1 MiB.
 
-This adapter serves one request per connection. Persistent connections,
-custom response headers, streaming, upgrades, and sending `100 Continue` are outside its initial scope.
+For bounded HTTP/1.1 connection reuse, call
+`serve_session(listener, handler, timeout_ms, max_requests)`. It accepts
+one connection and handles up to 1,024 requests in arrival order. It uses
+the requested limit, preserves pipelined bytes between requests, and closes
+after the final response, a request with `Connection: close`, EOF, or an
+error. Each response is framed independently. Socket timeouts still apply
+per operation.
+
+Custom response headers, streaming, upgrades, and sending `100 Continue`
+remain outside this adapter's scope.
+
+## UDP datagrams
+
+The optional `net` package also provides numeric IPv4 and IPv6 UDP sockets.
+
+| Function | Behavior |
+|---|---|
+| `udp_bind(address, port)` | Bind a datagram socket. Port zero requests an OS-assigned port. Use `local_port` to look it up. |
+| `send_to(socket, address, port, data, timeout_ms)` | Send a single packed bytes datagram to the given peer. Empty bytes send a real empty datagram. |
+| `receive_from(socket, limit, timeout_ms)` | Receive one datagram, with a buffer limit from 1 through 65,535 bytes. Return `data`, numeric `address`, integer `port`, and boolean `truncated`. |
+| `close(socket)` | Close the datagram socket for all aliases. |
+
+If a datagram is larger than the receive buffer, the result contains its
+prefix and sets `truncated` to true. The rest of that packet is discarded.
+An empty datagram is a successful receive. A timeout raises `NetworkError`.
+
+```text
+from net import udp_bind
+from net import local_port
+from net import send_to
+from net import receive_from
+from net import close
+
+receiver = udp_bind("127.0.0.1", 0)
+sender = udp_bind("127.0.0.1", 0)
+send_to(sender, "127.0.0.1", local_port(receiver), bytes("hello"), 1000)
+print(string(receive_from(receiver, 64, 1000)["data"]))
+close(sender)
+close(receiver)
+```

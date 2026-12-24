@@ -27,7 +27,7 @@ close(listener)
 
 
 class Server(unittest.TestCase):
-    def exchange(self, fragments, expected, output="", keep_write_open=False):
+    def exchange(self, fragments, expected, output="", keep_write_open=False, program=PROGRAM):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ("http.bb", "http_server.bb"):
@@ -36,7 +36,7 @@ class Server(unittest.TestCase):
                     shutil.copyfile(src, root / name)
             shutil.copytree(ROOT / "bluebird/packages/net", root / "net")
             shutil.copyfile(BUILD / "net.so", root / "net/net.so")
-            (root / "main.bb").write_text(PROGRAM)
+            (root / "main.bb").write_text(program)
             for mode in ("source", "embedded", "standalone"):
                 with self.subTest(mode=mode):
                     portfile = root / "port"
@@ -83,6 +83,16 @@ class Server(unittest.TestCase):
     def test_binary_response(self):
         self.exchange([b"POST /echo HTTP/1.1\r", b"\nHost: local\r\nContent-Length: 2\r\n\r\n\0", b"A"],
                       b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 3\r\n\r\n\0A\xff")
+
+    def test_keepalive_pipeline(self):
+        program = PROGRAM.replace("import serve_once", "import serve_session")
+        program = program.replace("serve_once(listener, handler, 2000)",
+                                  "serve_session(listener, handler, 2000, 4)")
+        self.exchange([b"POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 1\r\n\r\nA"
+                       b"GET /next HTTP/1.1\r\nHost: local\r\nConnection: keep-alive, ClOsE\r\n\r\n"],
+                      b"HTTP/1.1 200 \r\nContent-Length: 2\r\n\r\nA\xff"
+                      b"HTTP/1.1 200 \r\nConnection: close\r\nContent-Length: 1\r\n\r\n\xff",
+                      keep_write_open=True, program=program)
 
     def test_head(self):
         self.exchange([b"HEAD / HTTP/1.1\r\nHost: local\r\n\r\n"],
