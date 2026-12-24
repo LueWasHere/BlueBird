@@ -2,6 +2,8 @@ from std.string import split
 from std.string import trim
 from http import parse_response
 from http import parse_response_head
+from http import parse_chunk_head
+from http import parse_trailer_section
 from net import connect_host
 from net import send_all
 from net import receive
@@ -143,6 +145,52 @@ fn stream_upload(stream, length, produce, timeout_ms)
         send_all(stream, chunk, timeout_ms)
         sent = sent + len(chunk)
 
+fn stream_more(stream, timeout_ms)
+    data = receive(stream, 16384, timeout_ms)
+    if len(data) == 0 { throw HTTPError("truncated chunked response") }
+    return data
+
+fn stream_chunked(stream, data, consume, timeout_ms, head)
+    received = 0
+    chunks = 0
+    while true
+        header = parse_chunk_head(data, false)
+        while not header["complete"]
+            data = data + stream_more(stream, timeout_ms)
+            header = parse_chunk_head(data, false)
+        left = header["size"]
+        data = tail(data, header["consumed"])
+        if left == 0 { break }
+        chunks = chunks + 1
+        if chunks > 4096 { throw HTTPError("too many chunks") }
+        if received + left > 1048576 { throw HTTPError("body too large") }
+        received = received + left
+        while left > 0
+            if len(data) == 0 { data = stream_more(stream, timeout_ms) }
+            if len(data) <= left
+                consume(data)
+                left = left - len(data)
+                data = bytes([])
+            else
+                octets = []
+                for i in 0..left
+                    append(octets, data[i])
+                consume(bytes(octets))
+                data = tail(data, left)
+                left = 0
+        while len(data) < 2
+            data = data + stream_more(stream, timeout_ms)
+        if data[0] != 13 or data[1] != 10 { throw HTTPError("invalid chunk terminator") }
+        data = tail(data, 2)
+    trailer = parse_trailer_section(data, false)
+    while not trailer["complete"]
+        data = data + stream_more(stream, timeout_ms)
+        trailer = parse_trailer_section(data, false)
+    if trailer["consumed"] != len(data) { throw HTTPError("unexpected bytes after HTTP response") }
+    head["trailers"] = trailer["trailers"]
+    head["received"] = received
+    return head
+
 fn stream_download(stream, method, consume, timeout_ms)
     data = bytes([])
     head = {}
@@ -161,7 +209,7 @@ fn stream_download(stream, method, consume, timeout_ms)
             eof = len(chunk) == 0
             data = data + chunk
     if head["chunked"]
-        throw HTTPError("chunked response streaming is unsupported")
+        return stream_chunked(stream, data, consume, timeout_ms, head)
     length = head["length"]
     received = 0
     while true

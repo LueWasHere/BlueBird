@@ -130,8 +130,9 @@ the requested limit. It runs only when there are upload bytes remaining.
 The consumer receives nonempty packed chunks up to 16 KiB. The result
 contains response metadata and `received`, the number of body bytes
 delivered to the consumer. Uploads and downloads retain the 1 MiB message
-limit. The streaming path accepts fixed-length and close-delimited responses.
-Use the buffered client for chunked responses.
+limit. The streaming path accepts fixed-length, close-delimited, and chunked
+responses. For chunked responses it delivers decoded bytes to the consumer
+and returns validated trailers in the response metadata.
 
 Callbacks run synchronously. A callback or transfer error closes the socket
 and propagates. A consumer can receive partial data before a subsequent

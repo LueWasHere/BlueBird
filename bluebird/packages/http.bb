@@ -133,6 +133,17 @@ fn framing(headers, request, metadata)
     if chunked and length >= 0 { throw HTTPError("ambiguous message framing") }
     return [length, chunked]
 
+pub fn parse_chunk_head(data: bytes, eof: bool) -> dict
+    stop = line_end(data, 0, 128)
+    if stop < 0 { return incomplete(eof) }
+    size = body_size(string(span(data, 0, stop)), 16, false)
+    return {"complete": true, "consumed": stop + 2, "size": size}
+
+pub fn parse_trailer_section(data: bytes, eof: bool) -> dict
+    result = fields(data, 0, true)
+    if not result[0] { return incomplete(eof) }
+    return {"complete": true, "consumed": result[1], "trailers": result[2]}
+
 fn chunks(data, pos, eof)
     octets = []
     count = 0
