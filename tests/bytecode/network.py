@@ -125,6 +125,22 @@ close(server)
 close(listener)
 ''', "1 [255]\n")
 
+    def test_scoped_address_round_trip(self):
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
+                probe.bind(("::1", 0))
+        except OSError as error:
+            self.skipTest(f"IPv6 loopback unavailable: {error}")
+        self.check('''address = resolve("::1%1")[0]
+listener = listen(address, 0, 4)
+client = connect(address, local_port(listener), 1000)
+server = accept(listener, 1000)
+print(send_all(client, bytes([42]), 1000), list(receive_exact(server, 1, 1000)))
+close(server)
+close(client)
+close(listener)
+''', "1 [42]\n")
+
     def test_failed_connect_and_bind_cleanup(self):
         # A bound, non-listening socket reserves the port while Linux refuses
         # connection attempts. Keep it open across all three runner invocations.
