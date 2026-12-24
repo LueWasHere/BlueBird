@@ -45,5 +45,17 @@ class Environment(unittest.TestCase):
                     self.assertEqual(sentinel.read_text(), "untouched")
 
 
+    def test_binary_fixture_helpers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(BUILD / "packages/testenv", root / "testenv")
+            shutil.copyfile(BUILD / "packages/testlib.bb", root / "testlib.bb")
+            shutil.copyfile(ROOT / "tests/testlib/binary.bb", root / "main.bb")
+            result = subprocess.run([BUILD / "bluebird", "main.bb"], cwd=root, text=True,
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "binary fixtures passed\n")
+
+
 if __name__ == "__main__":
     unittest.main()
