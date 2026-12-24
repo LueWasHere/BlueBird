@@ -74,7 +74,8 @@ boundary and ignore framing headers.
 This first parser supports CRLF, fixed-length and chunked bodies, and
 close-delimited responses. It rejects duplicate Content-Length, combined
 Transfer-Encoding and Content-Length, and transfer codings other than
-chunked. Chunk extensions are currently rejected. Limits are 8 KiB per start
+chunked. Well-formed chunk extensions are ignored within the 128-byte
+chunk-line limit. Other limits are 8 KiB per start
 or header line, 32 KiB and 100 fields per header or trailer section, 4,096
 chunks, and 1 MiB of decoded body data. Targets and authority are returned
 for caller validation. Socket adapters and HTTP client/server APIs are
