@@ -1,0 +1,11 @@
+format = 1
+[module]
+name = "packet"
+version = "1.0.0"
+interface = "packet.bbi"
+[native]
+abi = "0.3"
+functions = ["make_packet", "inspect_packet", "empty_packet"]
+[native.targets]
+linux-x86_64 = "packet.so"
+linux-arm64 = "packet.so"

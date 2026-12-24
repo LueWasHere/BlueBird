@@ -33,7 +33,7 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
@@ -51,6 +51,7 @@ test: docs-test bytecode-conformance all build/value-test build/file_limits-test
 	python3 tests/bytecode/callbacks.py
 	python3 tests/bytecode/contracts.py
 	python3 tests/bytecode/resources.py
+	python3 tests/bytecode/native_bytes.py
 	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
@@ -93,3 +94,8 @@ build/box_exports.h: build/bluebird tests/extensions/box/box.bbi tests/extension
 	build/bluebird sdk generate tests/extensions/box > $@.tmp && mv $@.tmp $@
 build/box.so: tests/extensions/box/provider.c build/box_exports.h include/bluebird.h include/bluebird_abi.h
 	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+
+build/packet_exports.h: build/bluebird tests/extensions/packet/packet.bbi tests/extensions/packet/bluebird.toml
+	build/bluebird sdk generate tests/extensions/packet > $@.tmp && mv $@.tmp $@
+build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h include/bluebird.h include/bluebird_abi.h
+	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared $(LDFLAGS) $< -o $@
