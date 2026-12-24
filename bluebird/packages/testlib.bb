@@ -45,7 +45,33 @@ fn report_message(message)
                 append(result, octet)
     return string(bytes(result))
 
-pub fn run_tests(cases: list, filter: string) -> dict
+fn case_failures(name, body, hooks)
+    failures = []
+    if len(hooks) == 0
+        try
+            body()
+        catch error: Error
+            append(failures, ["", error])
+        return failures
+    setup: callable = hooks[0]
+    teardown: callable = hooks[1]
+    fixture = []
+    try
+        fixture = setup(name)
+    catch error: Error
+        append(failures, ["setup ", error])
+        return failures
+    try
+        body(fixture)
+    catch error: Error
+        append(failures, ["test ", error])
+    try
+        teardown(fixture)
+    catch error: Error
+        append(failures, ["teardown ", error])
+    return failures
+
+fn run(cases, filter, hooks)
     passed = 0
     failed = 0
     skipped = 0
@@ -55,17 +81,30 @@ pub fn run_tests(cases: list, filter: string) -> dict
         if len(filter) > 0 and find(name, filter) < 0
             skipped = skipped + 1
             continue
-        try
-            body()
+        failures = case_failures(name, body, hooks)
+        if len(failures) == 0
             passed = passed + 1
             print("PASS", name)
-        catch error: Error
+        else
             failed = failed + 1
-            print("FAIL", name, "[" + error.type + "]", report_message(error.message))
+            for failure in failures
+                error = failure[1]
+                print("FAIL", name, "[" + failure[0] + error.type + "]", report_message(error.message))
     print(f"Tests: {passed} passed, {failed} failed, {skipped} skipped")
     return {"passed": passed, "failed": failed, "skipped": skipped}
 
-pub fn run_or_fail(cases: list, filter: string) -> none
-    result = run_tests(cases, filter)
+pub fn run_tests(cases: list, filter: string) -> dict
+    return run(cases, filter, [])
+
+pub fn run_fixture_tests(cases: list, filter: string, setup: callable, teardown: callable) -> dict
+    return run(cases, filter, [setup, teardown])
+
+fn require_success(result)
     if result["failed"] > 0 or result["passed"] == 0
         panic TestError("test suite failed")
+
+pub fn run_or_fail(cases: list, filter: string) -> none
+    require_success(run_tests(cases, filter))
+
+pub fn run_fixtures_or_fail(cases: list, filter: string, setup: callable, teardown: callable) -> none
+    require_success(run_fixture_tests(cases, filter, setup, teardown))

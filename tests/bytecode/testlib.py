@@ -1,5 +1,6 @@
 """Test the BlueBird-authored test runner in all three execution modes."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -20,7 +21,8 @@ class TestLibrary(unittest.TestCase):
 
             def run(exe, *args):
                 return subprocess.run([BUILD / exe, *args], cwd=work, text=True,
-                                      capture_output=True, timeout=10)
+                                      capture_output=True, timeout=10,
+                                      env={**os.environ, "BBVM_GC_STRESS": "1"})
 
             built = run("bluebird", "build", "main.bb", "--release", "--strip")
             self.assertEqual(built.returncode, 0, built.stderr)
@@ -56,6 +58,36 @@ Tests: 1 passed, 0 failed, 0 skipped
 PASS good
 Tests: 1 passed, 1 failed, 0 skipped
 """, "test suite failed")
+    def test_fixture_hooks(self):
+        self.check("fixtures", """setup unit first
+body unit first true
+teardown unit first true
+PASS unit first
+setup unit setup
+FAIL unit setup [setup IOError] setup failed
+setup unit both
+body unit both true
+teardown unit both true
+FAIL unit both [test TestError] body failed
+FAIL unit both [teardown IOError] cleanup failed
+setup unit teardown
+body unit teardown true
+teardown unit teardown true
+FAIL unit teardown [teardown IOError] cleanup failed
+setup unit later
+body unit later true
+teardown unit later true
+PASS unit later
+Tests: 2 passed, 3 failed, 1 skipped
+2 3 1
+""")
+
+    def test_reference_fixture_and_failure_status(self):
+        self.check("ref_fixture", """teardown 10
+FAIL ref [test ValueError] body interrupted
+Tests: 0 passed, 1 failed, 0 skipped
+""", "test suite failed")
+
     def test_empty_selection_status(self):
         self.check("empty", "Tests: 0 passed, 0 failed, 1 skipped\n", "test suite failed")
 

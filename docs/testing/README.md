@@ -29,8 +29,25 @@ The example prints one passing case and a totals line.
 A catchable assertion failure or other thrown error is recorded on its
 case. Control characters and backslashes in failure messages are escaped
 to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
-Case discovery, setup and teardown, fixtures, timeouts, and Python harness
-migration are later milestones.
+Case discovery, timeouts, and Python harness migration are later milestones.
+
+## Fixtures
+
+Call `run_fixture_tests(cases, filter, setup, teardown)` to create a fresh
+fixture for each selected case. `setup(name)` returns the fixture value.
+The test body and `teardown(fixture)` each receive that value under the
+normal BlueBird argument rules. Use a resource or return a reference from setup when the body and teardown
+need to share mutable state. For a reference fixture, both callbacks must
+declare a matching `ref` parameter to receive the cell. Ordinary parameters
+read the value.
+
+If setup throws, the body and teardown are skipped for that case. If the
+test body throws after successful setup, teardown still runs. If both
+throw, the report shows both failures and counts the case once. Cases
+excluded by the filter run neither hook. Panics still stop execution.
+
+Use `run_fixtures_or_fail(cases, filter, setup, teardown)` to turn the
+report into the same CI exit behavior as `run_or_fail`.
 
 The [conformance programs](../../tests/testlib/) exercise this library in
 source mode, compiled mode, and standalone `bbvm`.
