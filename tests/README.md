@@ -271,3 +271,45 @@ make CC=clang
 python3 tests/bytecode/conformance.py --vm --compare "$snapshot/corpus"
 make CC=clang test
 ```
+
+### Extended checks
+
+The GCC job runs on x86-64 and native ARM64. Both matrix entries must pass
+for the required `test` check to succeed. After `make`, run the extra
+checks locally with
+
+```sh
+python3 tests/compat/check.py
+python3 tests/randomized.py --seed 42
+```
+
+The randomized test generates integer expressions in several block styles.
+It compares Python arithmetic with source execution and both bytecode
+runners, verifies each image, and checks that incomplete expressions and
+truncated headers are rejected. PRs use 12 repeatable cases. Nightly runs
+use 1,000 cases under ASan and UBSan on `dev` at 06:23 UTC. GitHub starts
+the schedule once the workflow reaches the default branch. Replay a
+failure on the same commit with `python3 tests/randomized.py --seed RUN_ID
+--cases 1000`, replacing RUN_ID with the numeric Actions run ID.
+
+### Bytecode compatibility
+
+The three stripped BBVM 0.1 images under `tests/compat` come from master
+commit `3bde81142c2e3666ef9c7a3b6b484cd14dc8f58d`, before any tagged
+release. They exercise class methods, exception handling and list search.
+To reproduce one in a checkout of that commit, run `make` and then
+`build/bluebird build tests/programs/account.bb --release --strip -o /tmp/account.bbc`.
+Keep the original files when adding future release samples. An intentional
+format break needs an explicit decision on support for the old images.
+
+### PR benchmark results
+
+The advisory job compares the proposed merge against the PR base on the
+same runner. It checks output for gcd, primes and squares in source and
+standalone VM modes. Each side builds its own release image before timing.
+The job summary reports median wall time including process startup after
+one warmup and eight alternating samples per side. Slowdowns over 25%
+produce warnings. Recheck on a quiet machine before drawing conclusions.
+
+Build both checkouts with the same compiler, then run
+`python3 tests/performance.py /path/to/base-checkout` from the candidate.
