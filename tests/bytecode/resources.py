@@ -39,6 +39,33 @@ class Resources(unittest.TestCase):
                 self.assertEqual(self.command(*self.args, vm=vm, events=events), output)
                 self.command("--no-native", *self.args, vm=vm, error="disabled")
 
+    def test_bytes_during_reentrant_close(self):
+        self.run_all('''fn shutdown(item: resource)
+    data: bytes = bytes([0, read_box(item), 255])
+    f = open("data", "w+b")
+    f.write(data)
+    close_box(item)
+    f.seek(0)
+    print(data == f.read_bytes())
+    f.close()
+r: resource = create(42)
+items = [r, bytes([255, 0])]
+print(visit(items[0], shutdown))
+print(list(items[1]))
+''', "true\n42\n[255, 0]\n")
+
+    def test_bytes_and_resource_references(self):
+        self.run_all('''fn swap(x: ref bytes, r: ref resource)
+    @x = bytes([read_box(r)])
+    @r = create(99)
+r: resource = create(41)
+b: bytes = bytes([])
+alias_b = ref b
+alias_r = ref r
+swap(alias_b, alias_r)
+print(list(b), read_box(r))
+''', "[41] 99\n", "IDDSU")
+
     def test_alias_and_reentrant_close(self):
         self.run_all("""fn shutdown(item: resource) { close_box(item) }
 fn identity(x: resource) -> resource { return x }

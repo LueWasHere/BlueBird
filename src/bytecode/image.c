@@ -312,7 +312,10 @@ static void declarations(BBImage *b) {
         t->name = name_id(b, word(b, &r));
         t->kind = read_le(b, &r, 1);
         t->owner = word(b, &r);
-        if (b->minor == 2 && literal(b, t->name, "callable")) reject(b, "reserved type name");
+        if (b->minor == 2 && (literal(b, t->name, "callable") ||
+                              literal(b, t->name, "resource") ||
+                              literal(b, t->name, "bytes")))
+            reject(b, "reserved type name");
         static const char *reserved[] = {"bool","int8","int16","int32","int64",
             "Uint8","Uint16","Uint32","Uint64","float32","float64","Ufloat32",
             "Ufloat64","char","string","list","dict","dictionary","Error","class","none"};
