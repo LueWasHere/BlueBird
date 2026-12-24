@@ -1,0 +1,22 @@
+from testenv import temp_dir
+from testenv import temp_path
+from testenv import close_temp
+from testenv import run_process
+
+fixture = temp_dir()
+path = temp_path(fixture)
+print(path)
+result = run_process(["python3", "-c", "import sys; sys.stdout.buffer.write(bytes([0,255])); sys.stderr.write(sys.argv[1]); sys.exit(7)", "a b;*"], path, 1000, 1024)
+print(result["exit_code"], result["timed_out"], list(result["stdout"]), string(result["stderr"]))
+result = run_process(["python3", "-c", "from pathlib import Path; Path('nested').mkdir(); Path('nested/file').write_text('test'); Path('link').symlink_to('../outside')"], path, 1000, 1024)
+print(result["exit_code"])
+timed = run_process(["python3", "-c", "import time; time.sleep(10)"], path, 50, 1024)
+print(timed["timed_out"])
+try { run_process(["python3", "-c", "print('oversized')"], path, 1000, 2) }
+catch e: TestEnvError { print(e.type) }
+close_temp(fixture)
+close_temp(fixture)
+try { temp_path(fixture) }
+catch e: TestEnvError { print(e.type) }
+orphan = temp_dir()
+print(temp_path(orphan))
