@@ -82,7 +82,7 @@ or filesystem paths.
 ## Provider-owned resources
 
 `bluebird sdk --abi` reports the newest supported provider ABI, currently
-0.2. Select the ABI for each package using `abi = "0.2"` under `[native]`.
+0.3. Select the ABI for each package using `abi = "0.2"` under `[native]`.
 Keep `format = 1`. Regenerate the registration header. A 0.1 provider can
 keep using its original binary, manifest and initializer.
 
@@ -134,11 +134,11 @@ from the checkout to exercise both provider versions together.
 |---|---|---|
 | Manifest target | linux-x86_64 | linux-arm64 |
 | Provider | ELF64 x86-64 .so | ELF64 AArch64 .so |
-| Native ABI | 0.1 and 0.2, LP64 | 0.1 and 0.2, LP64 |
+| Native ABI | 0.1 through 0.3, LP64 | 0.1 through 0.3, LP64 |
 | Manifest format | 1 | 1 |
 | Bytecode with native dependencies | BBVM 0.2 | BBVM 0.2 |
 | Entry point | bb_module_init_v1 or bb_module_init_v2 | bb_module_init_v1 or bb_module_init_v2 |
-| BBApi / BBApiV2 size | 256 / 280 bytes | 256 / 280 bytes |
+| BBApi / BBApiV2 / BBApiV3 size | 256 / 280 / 296 bytes | 256 / 280 / 296 bytes |
 
 The installed bluebird_abi.h lists the exact field offsets and validates
 them at compile time. Both targets use 64-bit handles, 32-bit status values
@@ -158,3 +158,19 @@ compile providers outside the checkout, compare the two image launchers,
 and check errors, native traces and the pure BlueBird equivalent. On the
 second architecture, compare generated headers and images, run the same
 callers with a target-specific library, and compare output and error traces.
+
+
+## Packed bytes
+
+Set `abi = "0.3"` under `[native]`, export `bb_module_init_v3`, and declare
+`bytes` parameters and results in the `.bbi` interface. The generated
+registration helper accepts a `const BBApiV3 *`.
+
+- `api->bytes(ctx, data, size, &handle)` copies octets into an immutable
+  BlueBird value. Pass `NULL` with size zero for an empty value. The provider
+  can reuse or free its input buffer after the call returns.
+- `api->bytes_view(ctx, handle, &data, &size)` borrows a contiguous read-only
+  view of a bytes value for the current native invocation. Its local handle
+  keeps the view valid across callbacks and garbage collection. Copy the
+  data for use beyond the invocation. Use the explicit size, including for
+  buffers that contain zeros or invalid UTF-8.

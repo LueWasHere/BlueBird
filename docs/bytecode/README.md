@@ -23,7 +23,7 @@ Descriptor 20 denotes a callable. Descriptor 25 denotes an opaque
 using it require ABI 0.2. No new constant tags are valid.
 
 In 0.2 descriptor 26 denotes immutable bytes in BlueBird bindings and
-results, including reference parameters. Native signatures exclude it.
+results, including reference parameters. Native signatures require ABI 0.3 for this descriptor.
 CAST to 26 accepts a string, bytes or a list of integers in 0..255.
 CAST to 16 accepts only bytes and copies the integers into a new list.
 CAST to string preserves raw bytes. Version 0.1 rejects both new CAST

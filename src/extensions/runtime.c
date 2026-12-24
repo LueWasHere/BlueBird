@@ -407,6 +407,27 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
     return out ? local(c, result, out) : BB_OK;
 }
 
+static BBStatus packed_bytes(BBContext *c, const uint8_t *data, size_t n, BBHandle *out) {
+    ENTER(c);
+    require(c, out);
+    if (!data && n) return fail(c, "missing packed bytes");
+    HeapObject *owner = bb_object(c->image, 0, n);
+    if (n) memcpy(owner->items, data, n);
+    Scalar v = {.type=BYTES, .length=(Id)n, .text=(const unsigned char *)owner->items, .object=owner};
+    return local(c, v, out);
+}
+
+static BBStatus packed_view(BBContext *c, BBHandle handle, const uint8_t **data, size_t *size) {
+    ENTER(c);
+    require(c, data);
+    require(c, size);
+    Scalar v = bb_constrain(c->image, BYTES, lookup(c, handle));
+    *data = v.text;
+    *size = v.length;
+    return BB_OK;
+}
+
+_Static_assert(BB_BYTES == BYTES, "bytes descriptor mismatch");
 _Static_assert(BB_RESOURCE == RESOURCE, "resource descriptor mismatch");
 #define API_FIELDS \
         native_define, state, arg, integer, unsigned_integer, floating, boolean, \
@@ -423,6 +444,14 @@ const BBApiV2 *bb_native_api_v2(void) {
     static const BBApiV2 api = {
         {BB_ABI_MAJOR, BB_ABI_V2_MINOR, sizeof(BBApiV2), 0, API_FIELDS},
         native_resource_adopt, native_resource_borrow, native_resource_close
+    };
+    return &api;
+}
+const BBApiV3 *bb_native_api_v3(void) {
+    static const BBApiV3 api = {
+        {{BB_ABI_MAJOR, BB_ABI_V3_MINOR, sizeof(BBApiV3), 0, API_FIELDS},
+         native_resource_adopt, native_resource_borrow, native_resource_close},
+        packed_bytes, packed_view
     };
     return &api;
 }

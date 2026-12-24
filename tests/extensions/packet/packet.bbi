@@ -1,0 +1,3 @@
+pub fn make_packet() -> bytes
+pub fn inspect_packet(data: bytes, hook: callable) -> int32
+pub fn empty_packet() -> bytes

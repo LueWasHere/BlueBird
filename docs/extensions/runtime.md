@@ -2,7 +2,7 @@
 
 ## Testing a static C extension
 
-The [public header](../../include/bluebird.h) defines experimental ABIs 0.1 and 0.2.
+The [public header](../../include/bluebird.h) defines experimental ABIs 0.1 through 0.3.
 The [test provider](../../tests/extensions/provider.c) builds with only that
 header and system headers. The [host test](../../tests/unit/extensions.c)
 links it directly and supplies the expected module contract.
@@ -154,10 +154,10 @@ argument ownership, return values and nesting limits.
 
 ## Native resource lifetime
 
-A provider using [ABI 0.2](sdk.md#provider-owned-resources) can return a
+A provider using [ABI 0.2 or later](sdk.md#provider-owned-resources) can return a
 `resource` through a declared interface. The loader compares each module's
-ABI in the image and manifest before opening libraries. It looks up only
-`bb_module_init_v2` for 0.2 and only `bb_module_init_v1` for 0.1.
+ABI in the image and manifest before opening libraries. It selects the matching
+entry point `bb_module_init_v1`, `bb_module_init_v2`, or `bb_module_init_v3`.
 
 - Adoption transfers ownership only after a local root exists. On failure
   the caller still owns the payload.

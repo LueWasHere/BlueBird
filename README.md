@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="BlueBird.png" width="156" alt="BlueBird logo">
+  <img src="assets/bluebird.svg" width="156" alt="BlueBird mascot">
 </p>
 
 <h1 align="center">BlueBird</h1>
@@ -524,3 +524,6 @@ so we can discuss the design. Include tests for the behavior you change.
 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
 
 <p align="center"><em>“Let your programs fly free as a bluebird”</em></p>
+
+The [BlueBird mascot](assets/bluebird.svg) is credited in the
+[third-party notices](THIRD_PARTY_NOTICES.md).

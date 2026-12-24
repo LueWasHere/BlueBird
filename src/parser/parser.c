@@ -476,7 +476,7 @@ Node *parse_interface(Token *tokens) {
                 expect(':');
                 if (word("ref")) { at++; a->through_ref = 1; }
                 a->type = expect(NAME);
-                if (!type_name(a->type->text) || type_name(a->type->text) == BYTES_TYPE) fail(a->type->offset, "invalid interface parameter");
+                if (!type_name(a->type->text)) fail(a->type->offset, "invalid interface parameter");
                 *param = a;
                 param = &a->next;
             } while (take(','));
@@ -484,8 +484,7 @@ Node *parse_interface(Token *tokens) {
         }
         expect(ARROW);
         f->type = expect(NAME);
-        if (type_name(f->type->text) == BYTES_TYPE ||
-            (!type_name(f->type->text) && strcmp(f->type->text, "none")))
+        if (!type_name(f->type->text) && strcmp(f->type->text, "none"))
             fail(f->type->offset, "invalid interface result");
         if (take('|')) {
             expect('!');

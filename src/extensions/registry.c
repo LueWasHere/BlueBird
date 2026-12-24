@@ -81,7 +81,8 @@ static void dispose(BBModule *m) {
 
 static bool supported_type(const BBModule *m, uint32_t type) {
     return (type && type <= BB_DICT) || type == BB_CALLABLE ||
-           (type == BB_RESOURCE && m->abi_minor == BB_ABI_V2_MINOR);
+           (type == BB_RESOURCE && m->abi_minor >= BB_ABI_V2_MINOR) ||
+           (type == BB_BYTES && m->abi_minor == BB_ABI_V3_MINOR);
 }
 
 static bool bind_export(BBModule *m, const BBExport *entry) {
@@ -139,9 +140,9 @@ BBStatus native_define(BBModule *m, const char *name, const char *version,
 
 static BBStatus register_provider(BBImage *b, const char *name, const char *version,
                                   const BBSignature *expected, size_t count,
-                                  BBInit init, BBInitV2 init_v2) {
+                                  BBInit init, BBInitV2 init_v2, BBInitV3 init_v3) {
     uint64_t owner = native_thread();
-    if (!owner || builder || !b || b->native_disabled || (!init && !init_v2) || !name || !version || !*version ||
+    if (!owner || builder || !b || b->native_disabled || (!init && !init_v2 && !init_v3) || !name || !version || !*version ||
         !expected || !count || count > MAX_SLOTS) return BB_PANIC;
     if (!b->native) {
         b->native = calloc(1, sizeof *b->native);
@@ -161,7 +162,7 @@ static BBStatus register_provider(BBImage *b, const char *name, const char *vers
     BBModule *m = calloc(1, sizeof *m);
     if (!m) return native_fail(r, "allocation failed");
     m->image = b;
-    m->abi_minor = init_v2 ? BB_ABI_V2_MINOR : BB_ABI_MINOR;
+    m->abi_minor = init_v3 ? BB_ABI_V3_MINOR : init_v2 ? BB_ABI_V2_MINOR : BB_ABI_MINOR;
     m->name = copy_name(name);
     m->version = copy_name(version);
     m->expected = expected;
@@ -170,7 +171,8 @@ static BBStatus register_provider(BBImage *b, const char *name, const char *vers
     r->initializing = true;
     builder = m;
     bool ok = m->name && m->version && m->functions &&
-              (init_v2 ? init_v2(bb_native_api_v2(), m) : init(bb_native_api(), m)) == BB_OK &&
+              (init_v3 ? init_v3(bb_native_api_v3(), m) :
+               init_v2 ? init_v2(bb_native_api_v2(), m) : init(bb_native_api(), m)) == BB_OK &&
               m->defined && !m->failed;
     builder = NULL;
     if (ok) {
@@ -184,12 +186,17 @@ static BBStatus register_provider(BBImage *b, const char *name, const char *vers
 
 BBStatus bb_native_register(BBImage *b, const char *name, const char *version,
                             const BBSignature *expected, size_t count, BBInit init) {
-    return register_provider(b, name, version, expected, count, init, NULL);
+    return register_provider(b, name, version, expected, count, init, NULL, NULL);
 }
 
 BBStatus bb_native_register_v2(BBImage *b, const char *name, const char *version,
                                const BBSignature *expected, size_t count, BBInitV2 init) {
-    return register_provider(b, name, version, expected, count, NULL, init);
+    return register_provider(b, name, version, expected, count, NULL, init, NULL);
+}
+
+BBStatus bb_native_register_v3(BBImage *b, const char *name, const char *version,
+                               const BBSignature *expected, size_t count, BBInitV3 init) {
+    return register_provider(b, name, version, expected, count, NULL, NULL, init);
 }
 
 size_t bb_native_retained(BBImage *b) {

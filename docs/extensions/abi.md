@@ -1,4 +1,4 @@
-# Extension ABIs 0.1 and 0.2
+# Extension ABIs 0.1 through 0.3
 
 [Module contract](README.md) · [Image format](bytecode.md)
 
@@ -23,6 +23,7 @@ typedef BBStatus (*BBInit)(const BBApi *, BBModule *);
 /* Export the initializer selected by the manifest. */
 BBStatus bb_module_init_v1(const BBApi *api, BBModule *module);
 BBStatus bb_module_init_v2(const BBApiV2 *api, BBModule *module);
+BBStatus bb_module_init_v3(const BBApiV3 *api, BBModule *module);
 ```
 
 The symbol suffix identifies the registration protocol. Language, BBVM,
@@ -45,6 +46,11 @@ then appends `resource_adopt`, `resource_borrow` and `resource_close` at offsets
 outer table, then use `api->base` for common calls. The legacy compatibility
 check deliberately rejects this prefix. The [resource contract](runtime.md#native-resource-lifetime)
 applies equally to static and dynamic providers.
+
+ABI 0.3 embeds the resource API at offset zero in the 296-byte `BBApiV3`.
+Check `bb_compatible_v3` on the outer table. Use `api->base` for resource
+operations and `api->base.base` for common calls. The packed bytes functions
+are at offsets 280 and 288 on both Linux targets.
 
 The module builder is opaque and valid only during initialization. The
 provider declares its name, version, functions with canonical signatures,
