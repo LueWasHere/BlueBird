@@ -257,9 +257,23 @@ Only run code you trust.
 
 ## Performance
 
-### Across 11 execution modes
+### VM optimization results
 
-BlueBird launched quickly, then lost ground as the work grew. CPython finished
+Median runtime fell **58.8% for source execution** and **58.7% for standalone
+`bbvm`** across 30 compute cases after the VM optimizations. A separate
+51-sample startup recheck measured a 0.3% increase for source execution and
+effectively unchanged startup for standalone `bbvm`.
+
+The before-and-after comparison ran on one pinned Linux x86-64 core with
+GCC 15.2.0 and `-O3 -DNDEBUG`. Each build ran nine alternating samples per
+compute case and execution mode, with output verified.
+
+[Integration results and methodology](https://github.com/LueWasHere/BlueBird/pull/15) ·
+[Optimization measurements](benchmarks/optimization/)
+
+### Historical comparison across 11 execution modes
+
+In this pre-optimization run, BlueBird launched quickly, then lost ground as the work grew. CPython finished
 all 30 compute cases faster. Precompiled BBVM stayed within 2% of BlueBird
 source in every compute case, so the VM is the first place to investigate.
 
