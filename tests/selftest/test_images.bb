@@ -1,0 +1,63 @@
+from harness import expect_output
+from harness import invoke
+from testenv import temp_dir
+from testenv import temp_path
+from testenv import close_temp
+from testlib import assert_equal
+from testlib import assert_true
+from testlib import read_binary_fixture
+from testlib import write_binary_fixture
+from testlib import test_case
+from testlib import run_fixtures_or_fail
+
+fn setup(name) { return temp_dir() }
+fn teardown(fixture) { close_temp(fixture) }
+
+fn rejects_image(path)
+    for args in [["build/bluebird", "verify", path], ["build/bluebird", "disasm", path],
+                 ["build/bluebird", path], ["build/bbvm", path]]
+        result = invoke(args, 1)
+        assert_equal(len(result["stdout"]), 0, "invalid image produced output: " + path)
+        assert_true(len(result["stderr"]) > 0, "invalid image had no diagnostic: " + path)
+
+fn frozen_malformed(fixture)
+    for name in ["global-dest", "handler-pc", "join", "late-opcode", "none-result"]
+        rejects_image("tests/bytecode/" + name + ".bbc")
+
+fn golden(fixture)
+    path = "tests/bytecode/print.bbc"
+    expect_output(["build/bluebird", "verify", path], "")
+    expect_output(["build/bluebird", "disasm", path], string(read_binary_fixture("tests/bytecode/print.bba", 65536)))
+    expect_output(["build/bluebird", path], "42\n")
+    expect_output(["build/bbvm", path], "42\n")
+
+fn prefix(data, end)
+    octets = []
+    for i in 0..end
+        append(octets, data[i])
+    return bytes(octets)
+
+fn truncated(fixture)
+    data = read_binary_fixture("tests/bytecode/print.bbc", 65536)
+    path = temp_path(fixture) + "/sample.bbc"
+    for cut in [0, 1, 4, 7, 15, 31, 32, 63, len(data) - 1]
+        write_binary_fixture(path, prefix(data, cut))
+        rejects_image(path)
+
+fn profiles(fixture)
+    root = temp_path(fixture)
+    image = root + "/image.bbc"
+    for source in ["tests/bytecode/print.bb", "tests/bytecode/conversions.bb", "tests/bytecode/entry.bb",
+                   "tests/bytecode/dynamic_add.bb", "tests/bytecode/dynamic_each.bb"]
+        direct = invoke(["build/bluebird", source], 0)
+        for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
+            args = ["build/bluebird", "build", source, "-o", image]
+            for flag in flags { append(args, flag) }
+            invoke(args, 0)
+            expect_output(["build/bluebird", "verify", image], "")
+            for exe in ["build/bluebird", "build/bbvm"]
+                expect_output([exe, image], string(direct["stdout"]))
+
+run_fixtures_or_fail([test_case("frozen malformed images", frozen_malformed), test_case("golden disassembly", golden),
+    test_case("truncated images", truncated), test_case("source and three runner parity", profiles)],
+    "", setup, teardown)

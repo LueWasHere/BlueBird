@@ -60,6 +60,7 @@ test: docs-test bytecode-conformance all build/value-test build/file_limits-test
 	python3 tests/bytecode/testlib.py
 	python3 tests/bytecode/test_discovery.py
 	python3 tests/bytecode/test_environment.py
+	$(MAKE) test-selfhosted
 	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
@@ -136,3 +137,11 @@ testenv: build/testenv.so
 	install -d build/packages/testenv
 	install -m 644 bluebird/packages/testenv/bluebird.toml bluebird/packages/testenv/testenv.bbi build/packages/testenv/
 	install -m 755 build/testenv.so build/packages/testenv/
+
+.PHONY: test-selfhosted
+test-selfhosted: all testlib testenv
+	install -d build/selftest
+	install -m 644 tests/selftest/*.bb build/selftest/
+	install -m 644 build/packages/testlib.bb build/selftest/
+	cp -R build/packages/testenv build/selftest/
+	build/bluebird test build/selftest --timeout-ms 30000
