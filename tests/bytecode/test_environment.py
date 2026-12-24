@@ -16,7 +16,12 @@ class Environment(unittest.TestCase):
             package = BUILD / "packages/testenv"
             if package.is_dir():
                 shutil.copytree(package, root / "testenv")
-            shutil.copyfile(ROOT / "tests/testlib/environment.bb", root / "main.bb")
+            outside = root / "outside"
+            outside.mkdir()
+            sentinel = outside / "keep"
+            sentinel.write_text("untouched")
+            source = (ROOT / "tests/testlib/environment.bb").read_text()
+            (root / "main.bb").write_text(source.replace("OUTSIDE_PATH", str(outside)))
 
             def run(exe, *args):
                 result = subprocess.run([BUILD / exe, *args], cwd=root, text=True,
@@ -29,13 +34,14 @@ class Environment(unittest.TestCase):
             for exe, path in (("bluebird", "main.bb"), ("bluebird", "main.bbc"),
                               ("bbvm", "main.bbc")):
                 with self.subTest(exe=exe, path=path):
-                    lines = run(exe, "--module-root", root, path)
+                    lines = run(exe, path) if path == "main.bb" else run(exe, "--module-root", root, path)
                     self.assertEqual(lines[1:-1], [
-                        "7 false [0, 255] a b;*", "0", "true", "TestEnvError", "TestEnvError",
+                        "7 false [0, 255] a b;*", "0", "90000 90000", "true", "TestEnvError", "TestEnvError",
                     ])
                     for temporary in (lines[0], lines[-1]):
                         self.assertTrue(Path(temporary).is_absolute())
                         self.assertFalse(Path(temporary).exists(), temporary)
+                    self.assertEqual(sentinel.read_text(), "untouched")
 
 
 if __name__ == "__main__":

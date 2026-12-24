@@ -33,7 +33,7 @@ bytecode-conformance: bytecode-fixtures
 docs-test: all
 	python3 tests/docs.py
 
-test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net testlib
+test: docs-test bytecode-conformance all build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/linkage-test build/sample.so build/missing.so build/callbacks.so build/contracts.so build/box.so build/packet.so net testlib testenv
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
@@ -126,3 +126,13 @@ net: build/net.so
 testlib:
 	install -d build/packages
 	install -m 644 bluebird/packages/testlib.bb build/packages/
+
+build/testenv_exports.h: build/bluebird bluebird/packages/testenv/testenv.bbi bluebird/packages/testenv/bluebird.toml
+	build/bluebird sdk generate bluebird/packages/testenv > $@.tmp && mv $@.tmp $@
+build/testenv.so: bluebird/packages/testenv/provider.c build/testenv_exports.h include/bluebird.h
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+.PHONY: testenv
+testenv: build/testenv.so
+	install -d build/packages/testenv
+	install -m 644 bluebird/packages/testenv/bluebird.toml bluebird/packages/testenv/testenv.bbi build/packages/testenv/
+	install -m 755 build/testenv.so build/packages/testenv/

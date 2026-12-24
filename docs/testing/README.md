@@ -73,3 +73,29 @@ Discovery is nonrecursive and skips symbolic links. Workers inherit the
 caller's working directory and standard streams. The command returns zero
 only when at least one file runs and all selected files pass. Failed files,
 timeouts, and empty selections return one. CLI and runner errors return two.
+
+## Subprocesses and temporary directories
+
+Run `make testenv` and copy `build/packages/testenv` beside your test file.
+These helpers use a Linux native provider. Compiled images use the standard
+`--module-root` lookup and native-loading policy.
+
+| Function | Behavior |
+|---|---|
+| `temp_dir()` | Create a private directory under `/tmp` and return a resource that owns it. |
+| `temp_path(directory)` | Return the path while the resource is open. |
+| `close_temp(directory)` | Remove the owned tree without following symlinks and close the resource. Repeated closes succeed. Unreachable directories receive best-effort cleanup. |
+| `run_process(args, cwd, timeout_ms, output_limit)` | Execute an argument list directly with inherited environment and closed input via `/dev/null`. Use an empty cwd to inherit the current directory. |
+
+The process result contains packed `stdout` and `stderr`, integer
+`exit_code`, and boolean `timed_out`. A nonzero child exit is a result.
+Signal exits use 128 plus the signal number. A timeout stops and reaps the
+child process group and returns exit code -1 with output captured so far.
+A launch failure or exceeding the per-stream output limit throws
+`TestEnvError`. Choose a deadline from 1 through 3,600,000 ms and an
+output limit from 1 byte through 1 MiB. The helper does not interpret
+shell syntax in arguments.
+
+Put `temp_dir` in fixture setup and `close_temp` in teardown for repeatable
+cleanup. The [conformance case](../../tests/testlib/environment.bb) shows
+the API in use.
