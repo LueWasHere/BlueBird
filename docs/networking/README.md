@@ -40,4 +40,41 @@ Use `127.0.0.1` or `::1` for a loopback listener. Use normal OS permissions
 and network policy when choosing an address to bind or connect to.
 
 The [integration tests](../../tests/bytecode/network.py) include a loopback
-example with an ephemeral port and binary data. HTTP, TLS, and asynchronous I/O are later milestones.
+example with an ephemeral port and binary data. HTTP client and server adapters, TLS, and asynchronous I/O are later milestones.
+
+## HTTP/1.1 parser
+
+Copy `bluebird/packages/http.bb` next to your source and import
+`parse_request` or `parse_response` from `http`. The parser is written in
+BlueBird and can run with `--no-native`.
+
+- `parse_request(data: bytes, eof: bool)` parses a request.
+- `parse_response(data: bytes, request_method: string, eof: bool)` parses
+  a response. Pass the original request method so HEAD and successful
+  CONNECT responses leave subsequent bytes untouched.
+
+Pass the accumulated receive buffer. Set `eof` only after the input ends.
+Incomplete input returns `{"complete": false, "consumed": 0}`. Retry with
+the same prefix and more data. Invalid framing or EOF before a required
+delimiter or body byte throws `HTTPError`.
+
+A complete result contains `complete`, `consumed`, `headers`, `trailers`,
+and a packed `body`. Requests also include `method` and `target`. Responses
+include integer `status` and `reason`. Header names are lowercase and the
+list of name/value pairs preserves order and repeated fields. Use
+`consumed` to find the next message or the start of tunnel data.
+
+HEAD and 304 response lengths are validated as metadata and do not count
+toward the body limit. Successful CONNECT responses end at the header
+boundary and ignore framing headers.
+
+This first parser supports CRLF, fixed-length and chunked bodies, and
+close-delimited responses. It rejects duplicate Content-Length, combined
+Transfer-Encoding and Content-Length, and transfer codings other than
+chunked. Chunk extensions are currently rejected. Limits are 8 KiB per start
+or header line, 32 KiB and 100 fields per header or trailer section, 4,096
+chunks, and 1 MiB of decoded body data. Targets and authority are returned
+for caller validation. Socket adapters and HTTP client/server APIs are
+separate stages.
+
+[Parser examples and conformance cases](../../tests/http/cases.bb)

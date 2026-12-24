@@ -1,0 +1,210 @@
+# Parse one message from a caller-owned buffer. Incomplete input is retryable.
+fn incomplete(eof)
+    if eof { throw HTTPError("truncated message") }
+    return {"complete": false, "consumed": 0}
+
+fn span(data, first, last)
+    octets = []
+    for i in first..last
+        append(octets, data[i])
+    return bytes(octets)
+
+fn line_end(data, first, max_size)
+    i = first
+    while i < len(data)
+        if i - first > max_size { throw HTTPError("line too long") }
+        if data[i] == 10 { throw HTTPError("expected CRLF") }
+        if data[i] == 13
+            if i + 1 == len(data) { return -1 }
+            if data[i + 1] != 10 { throw HTTPError("expected CRLF") }
+            return i
+        i = i + 1
+    if i - first > max_size { throw HTTPError("line too long") }
+    return -1
+
+fn token(c)
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 33 or (c >= 35 and c <= 39) or c == 42 or c == 43 or c == 45 or c == 46 or c == 94 or c == 95 or c == 96 or c == 124 or c == 126
+
+fn lower(data, first, last)
+    result = []
+    for i in first..last
+        c = data[i]
+        if c >= 65 and c <= 90 { c = c + 32 }
+        append(result, c)
+    return string(bytes(result))
+
+fn field(data, first, last)
+    colon = first
+    while colon < last and token(data[colon])
+        colon = colon + 1
+    if colon == first or colon == last or data[colon] != 58
+        throw HTTPError("invalid header name")
+    a = colon + 1
+    b = last
+    while a < b and (data[a] == 32 or data[a] == 9)
+        a = a + 1
+    while b > a and (data[b - 1] == 32 or data[b - 1] == 9)
+        b = b - 1
+    for i in a..b
+        c = data[i]
+        if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid header value") }
+    return [lower(data, first, colon), string(span(data, a, b))]
+
+fn fields(data, first, trailers)
+    headers = []
+    pos = first
+    while true
+        stop = line_end(data, pos, 8192)
+        if stop < 0
+            if len(data) - first > 32768 { throw HTTPError("header section too large") }
+            return [false, 0, []]
+        if stop + 2 - first > 32768 { throw HTTPError("header section too large") }
+        if stop == pos { return [true, pos + 2, headers] }
+        if len(headers) >= 100 { throw HTTPError("too many headers") }
+        pair = field(data, pos, stop)
+        name = pair[0]
+        if trailers and (name == "content-length" or name == "transfer-encoding" or name == "host" or name == "connection" or name == "trailer")
+            throw HTTPError("forbidden trailer field")
+        append(headers, pair)
+        pos = stop + 2
+
+fn request_line(data, stop)
+    a = 0
+    while a < stop and token(data[a])
+        a = a + 1
+    if a == 0 or a == stop or data[a] != 32 { throw HTTPError("invalid method") }
+    b = a + 1
+    while b < stop and data[b] != 32
+        if data[b] < 33 or data[b] > 126 { throw HTTPError("invalid target") }
+        b = b + 1
+    if b == a + 1 or b == stop or span(data, b + 1, stop) != bytes("HTTP/1.1")
+        throw HTTPError("invalid request line")
+    return {"method": string(span(data, 0, a)), "target": string(span(data, a + 1, b))}
+
+fn response_line(data, stop)
+    if stop < 13 or span(data, 0, 9) != bytes("HTTP/1.1 ") or data[12] != 32
+        throw HTTPError("invalid status line")
+    status = 0
+    for i in 9..12
+        if data[i] < 48 or data[i] > 57 { throw HTTPError("invalid status code") }
+        status = status * 10 + data[i] - 48
+    if status < 100 or status > 599 { throw HTTPError("invalid status code") }
+    for i in 13..stop
+        c = data[i]
+        if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid reason phrase") }
+    return {"status": status, "reason": string(span(data, 13, stop))}
+
+fn body_size(text, radix, metadata)
+    data = bytes(text)
+    if len(data) == 0 { throw HTTPError("missing body length") }
+    result = 0
+    for c in data
+        n = -1
+        if c >= 48 and c <= 57 { n = c - 48 }
+        if radix == 16 and c >= 65 and c <= 70 { n = c - 55 }
+        if radix == 16 and c >= 97 and c <= 102 { n = c - 87 }
+        if n < 0 { throw HTTPError("invalid body length") }
+        if not metadata
+            result = result * radix + n
+            if result > 1048576 { throw HTTPError("body too large") }
+    return result
+
+fn framing(headers, request, metadata)
+    length = -1
+    chunked = false
+    host = false
+    for pair in headers
+        name = pair[0]
+        value = pair[1]
+        if name == "host" and request
+            if host or len(value) == 0 { throw HTTPError("invalid Host") }
+            for octet in bytes(value)
+                if octet <= 32 or octet == 44 or octet >= 127
+                    throw HTTPError("invalid Host")
+            host = true
+        if name == "content-length"
+            if length >= 0 { throw HTTPError("duplicate Content-Length") }
+            length = body_size(value, 10, metadata)
+        if name == "transfer-encoding"
+            if chunked or lower(bytes(value), 0, len(value)) != "chunked"
+                throw HTTPError("unsupported Transfer-Encoding")
+            chunked = true
+    if request and not host { throw HTTPError("missing Host") }
+    if chunked and length >= 0 { throw HTTPError("ambiguous message framing") }
+    return [length, chunked]
+
+fn chunks(data, pos, eof)
+    octets = []
+    count = 0
+    while true
+        stop = line_end(data, pos, 128)
+        if stop < 0 { return incomplete(eof) }
+        size = body_size(string(span(data, pos, stop)), 16, false)
+        pos = stop + 2
+        if size == 0
+            tail = fields(data, pos, true)
+            if not tail[0] { return incomplete(eof) }
+            return {"complete": true, "consumed": tail[1], "body": bytes(octets), "trailers": tail[2]}
+        count = count + 1
+        if count > 4096 { throw HTTPError("too many chunks") }
+        if len(octets) + size > 1048576 { throw HTTPError("body too large") }
+        end = pos + size
+        if end + 2 > len(data) { return incomplete(eof) }
+        if data[end] != 13 or data[end + 1] != 10 { throw HTTPError("invalid chunk terminator") }
+        for i in pos..end
+            append(octets, data[i])
+        pos = end + 2
+
+fn parse(data, method, request, eof)
+    stop = line_end(data, 0, 8192)
+    if stop < 0 { return incomplete(eof) }
+    result = {}
+    if request { result = request_line(data, stop) }
+    else { result = response_line(data, stop) }
+    section = fields(data, stop + 2, false)
+    if not section[0] { return incomplete(eof) }
+    start = section[1]
+    result["headers"] = section[2]
+    bodyless = false
+    tunnel = false
+    forbidden = false
+    if not request
+        status = result["status"]
+        tunnel = method == "CONNECT" and status >= 200 and status < 300
+        forbidden = status < 200 or status == 204
+        bodyless = method == "HEAD" or forbidden or status == 304 or tunnel
+    length = 0
+    chunked = false
+    # Successful CONNECT switches to a tunnel at the end of the headers.
+    if not tunnel
+        frame = framing(section[2], request, bodyless)
+        if forbidden and (frame[0] >= 0 or frame[1])
+            throw HTTPError("framing header on bodyless response")
+        if not bodyless
+            length = frame[0]
+            chunked = frame[1]
+    if chunked
+        decoded = chunks(data, start, eof)
+        if not decoded["complete"] { return decoded }
+        result["body"] = decoded["body"]
+        result["trailers"] = decoded["trailers"]
+        result["consumed"] = decoded["consumed"]
+    else
+        if length < 0
+            if request { length = 0 }
+            else
+                length = len(data) - start
+                if length > 1048576 { throw HTTPError("body too large") }
+                if not eof { return incomplete(false) }
+        if start + length > len(data) { return incomplete(eof) }
+        result["body"] = span(data, start, start + length)
+        result["trailers"] = []
+        result["consumed"] = start + length
+    result["complete"] = true
+    return result
+
+pub fn parse_request(data: bytes, eof: bool) -> dict
+    return parse(data, "", true, eof)
+
+pub fn parse_response(data: bytes, request_method: string, eof: bool) -> dict
+    return parse(data, request_method, false, eof)
