@@ -56,6 +56,7 @@ test: docs-test bytecode-conformance all build/value-test build/file_limits-test
 	python3 tests/bytecode/http.py
 	python3 tests/bytecode/http_client.py
 	python3 tests/bytecode/http_server.py
+	python3 tests/bytecode/tls.py
 	python3 tests/sdk.py
 sanitize:
 	$(MAKE) clean
