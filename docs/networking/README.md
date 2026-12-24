@@ -78,3 +78,33 @@ for caller validation. Socket adapters and HTTP client/server APIs are
 separate stages.
 
 [Parser examples and conformance cases](../../tests/http/cases.bb)
+
+## HTTP/1.1 client
+
+Copy `bluebird/packages/http_client.bb` and `bluebird/packages/http.bb` beside
+your source, then stage the `net` package there with the procedure above.
+
+```text
+from http_client import request
+
+reply = request("GET", "127.0.0.1", 8080, "/", bytes([]), 1000)
+print(reply["status"], string(reply["body"]))
+```
+
+`request(method, host, port, target, body, timeout_ms)` supports GET, HEAD,
+and POST with an origin-form target such as `/items?q=blue`. The target must
+already be URL-encoded as needed. The client rejects malformed percent
+escapes and characters outside the origin-form path and query grammar. Supply an unbracketed hostname or IP
+literal and a packed bytes body. The result has the same fields as
+`parse_response`.
+
+Each call opens one plain HTTP connection, sends `Host`, `Connection: close`,
+and `Content-Length`, and closes the socket on completion or a catchable
+error. It skips up to 16 informational responses and rejects upgrades.
+The timeout applies separately to connecting, sending, and each individual
+receive. DNS resolution and the total duration of the request are outside
+that budget. Request and decoded response bodies have a 1 MiB limit, and
+the response wire buffer is limited to 2 MiB.
+
+This API uses explicit plain-HTTP endpoints. TLS, redirects, custom headers,
+streaming bodies, and connection reuse are future work.
