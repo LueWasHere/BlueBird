@@ -142,18 +142,19 @@ testenv: build/testenv.so
 	install -m 755 build/testenv.so build/packages/testenv/
 
 SELFTEST_TIMEOUT_MS ?= 30000
+export SELFTEST_FILTER ?=
 .PHONY: test-selfhosted
 test-selfhosted: all testlib testenv net build/packet.so build/box.so build/sample.so build/missing.so build/callbacks.so build/loopback-test-peer build/linkage-test build/contracts.so
 	@set -e; work=$$(mktemp -d build/selftest.XXXXXXXX); \
 	trap 'rm -rf -- "$$work"' EXIT; \
 	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \
 	cp -R build/packages/testenv "$$work/"; \
-	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS)
+	build/bluebird test "$$work" --timeout-ms $(SELFTEST_TIMEOUT_MS) --filter "$$SELFTEST_FILTER"
 
 .PHONY: test-cross-compiler
 test-cross-compiler: all testlib testenv
 	@set -e; work=$$(mktemp -d build/cross-compiler.XXXXXXXX); \
 	trap 'rm -rf -- "$$work"' EXIT; \
-	install -m 644 tests/cross_compiler/compare.bb build/packages/testlib.bb "$$work/"; \
+	install -m 644 tests/cross_compiler/compare.bb tests/selftest/runtime_trace.bb build/packages/testlib.bb "$$work/"; \
 	cp -R build/packages/testenv "$$work/"; \
 	build/bluebird "$$work/compare.bb"

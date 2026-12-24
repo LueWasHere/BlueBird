@@ -22,8 +22,9 @@ pub fn native_command(repo, root, exe, args, mode, error, events)
     assert_equal(result["exit_code"], code, stderr)
     assert_true(find(stderr, "Sanitizer") < 0 and find(stderr, "runtime error:") < 0, stderr)
     if len(error) > 0
-        assert_true(error == "*" or find(stderr, error) >= 0, stderr)
+        assert_true(len(stderr) > 0 and (error == "*" or find(stderr, error) >= 0), "missing native diagnostic: " + stderr)
         assert_equal(len(result["stdout"]), 0, "unexpected native output")
+    else { assert_equal(stderr, "", "unexpected native diagnostic") }
     exists = run_process(["test", "-f", marker], root, 1000, 1024)
     actual = ""
     if exists["exit_code"] == 0 { actual = read_text(marker) }

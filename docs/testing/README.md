@@ -63,7 +63,8 @@ results into a process exit status.
   This is separate from filtering cases inside a file.
 - `--timeout-ms N` sets the deadline per file. The default is 5,000 ms.
   The allowed range is 1 to 3,600,000 ms. On timeout, the runner stops the
-  worker process group and continues with the next file. If SIGINT or SIGTERM
+  worker and reaps its subprocesses, including those in separate process
+  groups, before continuing with the next file. If SIGINT or SIGTERM
   interrupts the runner, it stops and reaps the active worker before exiting
   with status 128 plus the signal number.
 - `--no-native` forwards the interpreter's native-loading opt-out to every
@@ -135,7 +136,8 @@ and verifies the disassembler and both execution runners.
 
 The seeded suite uses a separate deterministic sequence from Python. Use
 `BB_TEST_SEED` and `BB_TEST_CASES` to replay or extend that sequence. For
-longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make.
+longer runs, set `SELFTEST_TIMEOUT_MS` when invoking make. Use
+`SELFTEST_FILTER=seeded` to run the seeded test file on its own.
 
 `write_binary_fixture(path, data)`, `read_binary_fixture(path, limit)`,
 and `assert_binary_fixture(path, expected, limit)` use packed bytes and cap

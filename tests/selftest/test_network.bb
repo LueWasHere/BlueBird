@@ -11,7 +11,6 @@ from testlib import assert_true
 from testlib import test_case
 from testlib import run_fixtures_or_fail
 from std.string import trim
-from std.string import find
 
 repo = trim(string(invoke(["pwd"], 0)["stdout"]))
 imports = "from net import listen\n" +
@@ -45,18 +44,17 @@ fn check(fixture, program, expected)
     for exe in ["bluebird", "bbvm"]
         actual = native_command(repo, root, exe, ["--module-root", root, "main.bbc"], "", "", "")
         assert_equal(actual, expected, "network image output")
-        native_command(repo, root, exe, ["--no-native", "--module-root", root, "main.bbc"], "", "disabled", "")
+        native_command(repo, root, exe, ["--no-native", "--module-root", root, "main.bbc"], "", "native dependencies disabled", "")
 
 fn ipv6_available(fixture)
-    root = temp_path(fixture)
-    write_text(root + "/probe.bb", "from net import listen\nfrom net import close\nclose(listen(\"::1\", 0, 4))\n")
-    probe = run_process([repo + "/build/bluebird", "probe.bb"], root, 5000, 65536)
-    if probe["exit_code"] == 0 { return true }
-    if find(string(probe["stderr"]), "cannot bind or listen") >= 0 or find(string(probe["stderr"]), "cannot create listener") >= 0
+    probe = run_process([repo + "/build/loopback-test-peer", "ipv6-probe"], temp_path(fixture), 5000, 65536)
+    assert_true(not probe["timed_out"], "IPv6 capability probe timed out")
+    if probe["exit_code"] == 77
         print("SKIP unavailable IPv6 loopback")
         return false
     assert_equal(probe["exit_code"], 0, string(probe["stderr"]))
-    return false
+    assert_equal(len(probe["stderr"]), 0, string(probe["stderr"]))
+    return true
 
 fn udp_datagrams(fixture)
     check(fixture, "from net import udp_bind\n" +

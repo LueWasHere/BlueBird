@@ -93,15 +93,40 @@ fn discovery(fixture)
     result = run(root, "bluebird", ["test", root, "--timeout-ms", "0"])
     assert_equal(result["exit_code"], 2, string(result["stderr"]))
 
+fn prepare_nested(root, filename)
+    invoke(["cp", "-R", "--", repo + "/build/packages/testenv", root + "/testenv"], 0)
+    source = "from testenv import run_process\n" +
+        "script = \"sleep 4 & printf '%s %s' \\\"$$\\\" \\\"$!\\\" > nested.pids; wait\"\n" +
+        "run_process([\"sh\", \"-c\", script], \"\", 6000, 1024)\n"
+    write_text(root + "/" + filename, source)
+
+fn assert_nested_reaped(root)
+    pids = split(read_text(root + "/nested.pids"), " ")
+    assert_equal(len(pids), 2, "shell and nested worker both started")
+    for pid in pids
+        assert_true(int64(pid) > 0, "expected child PID")
+        result = run_process(["test", "!", "-e", "/proc/" + pid], root, 1000, 1024)
+        assert_equal(result["exit_code"], 0, "runner left nested subprocess " + pid)
+
+fn nested_timeout(fixture)
+    root = temp_path(fixture)
+    prepare_nested(root, "test_nested.bb")
+    write_text(root + "/test_z.bb", "write_text(\"later\", \"ran\")\n")
+    result = run(root, "bluebird", ["test", ".", "--timeout-ms", "1000"])
+    output = checked(result, 1, "")
+    assert_true(find(output, "TIMEOUT test_nested.bb") >= 0, output)
+    assert_equal(read_text(root + "/later"), "ran", "runner continued after timeout")
+    assert_nested_reaped(root)
+
 fn sigterm(fixture)
     root = temp_path(fixture)
-    write_text(root + "/test_wait.bb", "write_text(\"started\", \"ready\")\nwhile true {}\n")
+    prepare_nested(root, "test_wait.bb")
     write_text(root + "/test_z.bb", "write_text(\"later\", \"ran\")\n")
     # Wait for the worker's own marker before reading the runner's child list.
     script = "set -eu; \"$1\" test . --timeout-ms 6000 & runner=$!; child=; " +
         "cleanup() { kill -KILL \"$runner\" 2>/dev/null || :; " +
         "if test -n \"$child\"; then kill -KILL \"$child\" 2>/dev/null || :; fi; wait \"$runner\" 2>/dev/null || :; }; " +
-        "trap cleanup EXIT; i=0; while ! test -e started; do kill -0 \"$runner\"; " +
+        "trap cleanup EXIT; i=0; while ! test -s nested.pids; do kill -0 \"$runner\"; " +
         "i=$((i + 1)); test \"$i\" -lt 300; sleep 0.01; done; " +
         "set -- $(cat \"/proc/$runner/task/$runner/children\"); test \"$#\" -eq 1; child=$1; " +
         "kill -TERM \"$runner\"; status=0; wait \"$runner\" || status=$?; " +
@@ -109,6 +134,7 @@ fn sigterm(fixture)
     result = run_process(["sh", "-c", script, "signal-regression", repo + "/build/bluebird"], root, 8000, 1048576)
     assert_true(not result["timed_out"], "signal regression timed out")
     assert_equal(result["exit_code"], 0, string(result["stderr"]))
+    assert_nested_reaped(root)
 
 fn sigchld(fixture)
     root = temp_path(fixture)
@@ -174,6 +200,7 @@ run_fixtures_or_fail([test_case("environment", environment),
     test_case("discovery", discovery),
     test_case("sigterm", sigterm),
     test_case("sigchld", sigchld),
+    test_case("file timeout reaps nested subprocesses", nested_timeout),
     test_case("library empty selection status", library_empty_selection_status),
     test_case("library failure status", library_failure_status),
     test_case("library fixture hooks", library_fixture_hooks),

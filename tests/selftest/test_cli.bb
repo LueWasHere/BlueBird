@@ -1,4 +1,5 @@
 from harness import invoke
+from runtime_trace import compare_runtime_error
 from testenv import run_process
 from testenv import temp_dir
 from testenv import temp_path
@@ -200,15 +201,15 @@ fn numeric(fixture, expression, output, diagnostic)
     if len(diagnostic) > 0 { status = 1 }
     for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
         write_text(path, "print(" + expression + ")\n")
-        result = dispatch(root, "bluebird", ["numeric.bb"], status)
-        assert_equal(string(result["stdout"]), output, expression)
-        if status == 1 { contains(string(result["stderr"]), diagnostic, true) }
+        direct = dispatch(root, "bluebird", ["numeric.bb"], status)
+        assert_equal(string(direct["stdout"]), output, expression)
+        if status == 1 { contains(string(direct["stderr"]), diagnostic, true) }
         image(root, "numeric.bb", flags)
         invoke(["rm", "--", path], 0)
         for exe in ["bluebird", "bbvm"]
             result = dispatch(root, exe, ["numeric.bbc"], status)
             assert_equal(string(result["stdout"]), output, expression)
-            if status == 1 { contains(string(result["stderr"]), diagnostic, true) }
+            if status == 1 { compare_runtime_error(direct, result, expression, "numeric.bb") }
 
 fn numeric_grammar(fixture)
     for item in [["Uint64(\" -1\")", "out of range"], ["Uint64(\"\\t-1\")", "out of range"],

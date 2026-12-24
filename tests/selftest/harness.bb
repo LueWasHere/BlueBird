@@ -8,7 +8,9 @@ from std.string import starts_with
 pub fn invoke(args: list, code: int32) -> dict
     result = run_process(args, "", 10000, 1048576)
     assert_true(not result["timed_out"], "process timed out: " + string(args))
-    assert_equal(result["exit_code"], code, "unexpected status for " + string(args) + ": " + string(result["stderr"]))
+    stderr = string(result["stderr"])
+    assert_true(find(stderr, "Sanitizer") < 0 and find(stderr, "runtime error:") < 0, stderr)
+    assert_equal(result["exit_code"], code, "unexpected status for " + string(args) + ": " + stderr)
     return result
 
 pub fn expect_output(args: list, output: string) -> none

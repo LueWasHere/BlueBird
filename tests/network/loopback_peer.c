@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
+#include <errno.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <signal.h>
@@ -63,8 +64,27 @@ done:
     return status;
 }
 
+static int probe_ipv6(void) {
+    int fd = socket(AF_INET6, SOCK_STREAM, 0);
+    if (fd < 0) {
+        if (errno == EAFNOSUPPORT || errno == EPROTONOSUPPORT) return 77;
+        perror("IPv6 probe socket");
+        return 1;
+    }
+    struct sockaddr_in6 address = {.sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT};
+    int result = bind(fd, (struct sockaddr *)&address, sizeof address);
+    int error = errno;
+    close(fd);
+    if (result == 0) return 0;
+    if (error == EADDRNOTAVAIL || error == EAFNOSUPPORT) return 77;
+    errno = error;
+    perror("IPv6 probe bind");
+    return 1;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
+    if (strcmp(argv[1], "ipv6-probe") == 0) return probe_ipv6();
     signal(SIGPIPE, SIG_IGN);
     alarm(8);
     int reserve = strcmp(argv[1], "reserve") == 0;
