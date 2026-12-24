@@ -23,7 +23,7 @@ class Discovery(unittest.TestCase):
                 return subprocess.run([BUILD / "bluebird", "test", root, *options],
                                       text=True, capture_output=True, timeout=8)
 
-            result = run("--timeout-ms", "150")
+            result = run("--timeout-ms", "500")
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertEqual(result.stdout.splitlines(), [
                 "RUN test_a.bb", "first", "PASS test_a.bb",

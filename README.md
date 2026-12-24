@@ -516,7 +516,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
 - [ ] **BlueBird test library.** Start after the networking library.
   - [x] Add [named cases, assertions, filtering, and pass/fail reporting](docs/testing/README.md), including a nonzero exit for failed suites.
   - [x] Add per-case fixtures with setup, teardown, and independent error reporting.
-  - [ ] Build a runner with case discovery and timeouts.
+  - [x] Add [test-file discovery and per-file timeouts](docs/testing/README.md#discover-test-files-from-the-cli).
   - [ ] Add the helpers needed to replace Python harnesses, including temporary directories, subprocess execution, output capture, and binary fixtures.
   - [ ] Port language and diagnostics tests, executable documentation, and standard library tests.
   - [ ] Port bytecode conformance, malformed and frozen images, native SDK and extension tests, networking loopback tests, and seeded checks.

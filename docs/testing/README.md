@@ -29,7 +29,7 @@ The example prints one passing case and a totals line.
 A catchable assertion failure or other thrown error is recorded on its
 case. Control characters and backslashes in failure messages are escaped
 to keep each failure on one line. The runner then continues. Panics terminate the process immediately.
-Case discovery, timeouts, and Python harness migration are later milestones.
+Python harness migration is a later milestone.
 
 ## Fixtures
 
@@ -51,3 +51,23 @@ report into the same CI exit behavior as `run_or_fail`.
 
 The [conformance programs](../../tests/testlib/) exercise this library in
 source mode, compiled mode, and standalone `bbvm`.
+
+## Discover test files from the CLI
+
+Run `bluebird test DIR` to discover regular `test_*.bb` files directly inside
+a directory. Files run in filename order, each in a fresh BlueBird process.
+A test file can call `run_or_fail` or `run_fixtures_or_fail` to turn its case
+results into a process exit status.
+
+- `--filter TEXT` selects filenames containing a case-sensitive substring.
+  This is separate from filtering cases inside a file.
+- `--timeout-ms N` sets the deadline per file. The default is 5,000 ms.
+  The allowed range is 1 to 3,600,000 ms. On timeout, the runner stops the
+  worker process group and continues with the next file.
+- `--no-native` forwards the interpreter's native-loading opt-out to every
+  worker.
+
+Discovery is nonrecursive and skips symbolic links. Workers inherit the
+caller's working directory and standard streams. The command returns zero
+only when at least one file runs and all selected files pass. Failed files,
+timeouts, and empty selections return one. CLI and runner errors return two.
