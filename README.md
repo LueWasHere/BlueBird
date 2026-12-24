@@ -2,7 +2,7 @@
   <img src="assets/bluebird.svg" width="156" alt="BlueBird mascot">
 </p>
 
-<h1 align="center">BlueBird</h1>
+<h1 align="center">BlueBird Programming Language</h1>
 
 <p align="center">
   <strong>No macros. No magic. Just flight.</strong>
@@ -498,7 +498,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Support reading, writing, appending, exclusive creation and read/write access. Read lines or bounded chunks and write raw byte buffers without converting them to text.
   - [x] Support `seek`, `tell`, `truncate`, `flush` and `close`. Define cleanup on errors, end-of-file behavior, partial reads and writes, and `IOError` handling for invalid operations.
   - [x] Test binary round trips with embedded zeros and invalid UTF-8, in-place edits, closed handles and streaming files larger than the whole-file read limit. Include runnable examples in the library reference.
-- [ ] Build BlueBird’s first library outside the standard library. Start with a sockets API, then add TCP clients and servers and HTTP support.
+- [ ] Build BlueBird’s first library outside the standard library. The optional [TCP sockets foundation](docs/networking/README.md) provides listeners and connected streams. Add hostname resolution, higher-level TCP helpers, and HTTP support.
 - [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
 
 #### Long-term compiler diagnostics
