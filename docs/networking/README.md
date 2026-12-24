@@ -179,8 +179,22 @@ after the final response, a request with `Connection: close`, EOF, or an
 error. Each response is framed independently. Socket timeouts still apply
 per operation.
 
-Custom response headers, streaming, upgrades, and sending `100 Continue`
-remain outside this adapter's scope.
+Custom response headers, upgrades, and sending `100 Continue` remain
+outside the adapter's scope.
+
+### Streaming server bodies
+
+`serve_stream(listener, consume, handler, produce, timeout_ms)` accepts
+one request. It calls `consume(head, chunk)` for each nonempty piece of the
+fixed-length upload, then calls `handler(head)` to get a dictionary with
+integer `status` and response `length`. To send the response it calls
+`produce(head, offset, limit)` until that length has been sent. Each
+callback chunk is bounded by 16 KiB, and each body is limited to 1 MiB.
+HEAD replies do not call the producer.
+
+The streaming adapter closes the accepted socket on completion or a
+catchable error. It rejects chunked uploads with 501 before reading a body.
+The buffered server adapter still accepts chunked uploads.
 
 ## UDP datagrams
 

@@ -230,7 +230,10 @@ fn parse(data, method, request, eof)
 
 pub fn parse_request_head(data: bytes, eof: bool) -> dict
     result = parse_head(data, true, eof)
-    if result["complete"] { framing(result["headers"], true, false) }
+    if result["complete"]
+        frame = framing(result["headers"], true, false)
+        result["length"] = frame[0]
+        result["chunked"] = frame[1]
     return result
 
 pub fn parse_request(data: bytes, eof: bool) -> dict

@@ -28,20 +28,23 @@ fn read_request(stream, data, timeout_ms)
             throw HTTPError("HTTP request wire buffer too large")
         data = data + chunk
 
-fn send_response(stream, method, response, close_after, timeout_ms)
-    status: int32 = response["status"]
-    body: bytes = response["body"]
+fn response_head(status, length, close_after)
     if status < 200 or status > 599
         throw HTTPError("expected a final HTTP status")
-    if len(body) > 1048576
-        throw HTTPError("HTTP response body too large")
-    if (status == 204 or status == 205 or status == 304) and len(body) != 0
+    if length < 0 or length > 1048576
+        throw HTTPError("HTTP response body length out of range")
+    if (status == 204 or status == 205 or status == 304) and length != 0
         throw HTTPError("body supplied for a bodyless HTTP status")
     head = "HTTP/1.1 " + string(status) + " \r\n"
     if close_after { head = head + "Connection: close\r\n" }
     if status != 204 and status != 304
-        head = head + "Content-Length: " + string(len(body)) + "\r\n"
-    wire = bytes(head + "\r\n")
+        head = head + "Content-Length: " + string(length) + "\r\n"
+    return bytes(head + "\r\n")
+
+fn send_response(stream, method, response, close_after, timeout_ms)
+    status: int32 = response["status"]
+    body: bytes = response["body"]
+    wire = response_head(status, len(body), close_after)
     if method != "HEAD" { wire = wire + body }
     send_all(stream, wire, timeout_ms)
 
@@ -98,3 +101,78 @@ pub fn serve_session(listener: resource, handler: callable, timeout_ms: int32, m
 
 pub fn serve_once(listener: resource, handler: callable, timeout_ms: int32) -> none
     serve_session(listener, handler, timeout_ms, 1)
+
+
+fn stream_head(stream, timeout_ms)
+    data = bytes([])
+    eof = false
+    while true
+        head = parse_request_head(data, eof)
+        if head["complete"] { return [head, unconsumed(data, head["consumed"])] }
+        chunk = receive(stream, 16384, timeout_ms)
+        eof = len(chunk) == 0
+        if eof and len(data) == 0 { return [] }
+        data = data + chunk
+
+fn consume_request(stream, head, buffered, consume, timeout_ms)
+    left = head["length"]
+    if left <= 0 { return }
+    if len(buffered) > left
+        octets = []
+        for i in 0..left
+            append(octets, buffered[i])
+        buffered = bytes(octets)
+    if len(buffered) > 0
+        consume(head, buffered)
+        left = left - len(buffered)
+    while left > 0
+        limit = left
+        if limit > 16384 { limit = 16384 }
+        chunk = receive(stream, limit, timeout_ms)
+        if len(chunk) == 0 { throw HTTPError("truncated request body") }
+        consume(head, chunk)
+        left = left - len(chunk)
+
+fn stream_response(stream, head, response, produce, timeout_ms)
+    status: int32 = response["status"]
+    length: int32 = response["length"]
+    send_all(stream, response_head(status, length, true), timeout_ms)
+    if head["method"] == "HEAD" { return }
+    offset = 0
+    while offset < length
+        limit = length - offset
+        if limit > 16384 { limit = 16384 }
+        chunk: bytes = produce(head, offset, limit)
+        if len(chunk) == 0 or len(chunk) > limit
+            throw HTTPError("response producer returned an invalid chunk length")
+        send_all(stream, chunk, timeout_ms)
+        offset = offset + len(chunk)
+
+fn respond_stream(stream, consume, handler, produce, timeout_ms)
+    result = []
+    try
+        result = stream_head(stream, timeout_ms)
+    catch e: HTTPError
+        send_response(stream, "", {"status": 400, "body": bytes([])}, true, timeout_ms)
+        return
+    if len(result) == 0 { return }
+    head = result[0]
+    for field in head["headers"]
+        if field[0] == "expect"
+            send_response(stream, "", {"status": 417, "body": bytes([])}, true, timeout_ms)
+            return
+    if head["chunked"] or head["method"] == "CONNECT"
+        send_response(stream, "", {"status": 501, "body": bytes([])}, true, timeout_ms)
+        return
+    consume_request(stream, head, result[1], consume, timeout_ms)
+    response = handler(head)
+    stream_response(stream, head, response, produce, timeout_ms)
+
+pub fn serve_stream(listener: resource, consume: callable, handler: callable, produce: callable, timeout_ms: int32) -> none
+    stream = accept(listener, timeout_ms)
+    try
+        respond_stream(stream, consume, handler, produce, timeout_ms)
+    catch e: Error
+        close(stream)
+        throw e
+    close(stream)

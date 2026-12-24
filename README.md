@@ -509,7 +509,7 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
     - [x] Reuse client connections for sequential requests and retire sockets on close or error.
     - [x] Stream fixed-length client uploads and fixed-length or close-delimited downloads in bounded chunks.
     - [x] Decode chunked client responses incrementally and return trailer fields.
-    - [ ] Stream server-side request and response bodies.
+    - [x] Stream fixed-length server request and response bodies through callbacks.
   - [x] Add [UDP sockets](docs/networking/README.md#udp-datagrams) with explicit peer addresses and tests for packet boundaries, empty datagrams, and truncation.
   - [ ] Add TLS support using an established library and verify certificate and hostname checks.
   - [ ] Document supported protocols and limits, add runnable examples, and verify package builds and loopback suites on Linux x86-64 and ARM64.
