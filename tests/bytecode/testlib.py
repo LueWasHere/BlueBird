@@ -56,6 +56,30 @@ Tests: 1 passed, 0 failed, 0 skipped
 PASS good
 Tests: 1 passed, 1 failed, 0 skipped
 """, "test suite failed")
+    def test_fixture_hooks(self):
+        self.check("fixtures", """setup unit first
+body unit first true
+teardown unit first true
+PASS unit first
+setup unit setup
+FAIL unit setup [setup IOError] setup failed
+setup unit both
+body unit both true
+teardown unit both true
+FAIL unit both [test TestError] body failed
+FAIL unit both [teardown IOError] cleanup failed
+setup unit teardown
+body unit teardown true
+teardown unit teardown true
+FAIL unit teardown [teardown IOError] cleanup failed
+setup unit later
+body unit later true
+teardown unit later true
+PASS unit later
+Tests: 2 passed, 3 failed, 1 skipped
+2 3 1
+""")
+
     def test_empty_selection_status(self):
         self.check("empty", "Tests: 0 passed, 0 failed, 1 skipped\n", "test suite failed")
 
