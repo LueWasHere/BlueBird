@@ -44,7 +44,7 @@ example with an ephemeral port and binary data. HTTP client and server adapters,
 
 ## HTTP/1.1 parser
 
-Copy `bluebird/packages/http.bb` next to your source and import
+Run `make net` and copy `build/packages/http.bb` next to your source and import
 `parse_request` or `parse_response` from `http`. The parser is written in
 BlueBird and can run with `--no-native`.
 
@@ -84,8 +84,8 @@ separate stages.
 
 ## HTTP/1.1 client
 
-Copy `bluebird/packages/http_client.bb` and `bluebird/packages/http.bb` beside
-your source, then stage the `net` package there with the procedure above.
+Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
+directory from `build/packages` beside your source.
 
 ```text
 from http_client import request
@@ -140,8 +140,8 @@ timeout or premature EOF. Socket timeouts still apply per operation.
 
 ## HTTP/1.1 server adapter
 
-Copy `bluebird/packages/http_server.bb` and `bluebird/packages/http.bb` beside
-your source and stage the `net` package there. Pass a listener and a named
+Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
+directory from `build/packages` beside your source. Pass a listener and a named
 function to `serve_once`.
 
 ```text
