@@ -156,6 +156,7 @@ Token *lex(char *text, Buffer *buffer) {
     storage = buffer;
     source = text;
     count = 0;
+    if (!strncmp(text, "\xef\xbb\xbf", 3)) text += 3;
     scan(text, 1, 0, 0);
     return tokens;
 }
