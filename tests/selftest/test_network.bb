@@ -164,7 +164,8 @@ fn ipv6(fixture)
 
 fn scoped_address_round_trip(fixture)
     if not ipv6_available(fixture) { return }
-    check(fixture, "address = resolve(\"::1%1\")[0]\n" +
+    index = trim(string(invoke(["cat", "/sys/class/net/lo/ifindex"], 0)["stdout"]))
+    check(fixture, "address = resolve(\"::1%" + index + "\")[0]\n" +
         "listener = listen(address, 0, 4)\n" +
         "client = connect(address, local_port(listener), 1000)\n" +
         "server = accept(listener, 1000)\n" +
