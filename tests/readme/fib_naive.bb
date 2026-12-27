@@ -1,5 +1,5 @@
 fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
-    guard ( nth > 93 ) { panic ValueError("Fibonacci overflow beyond 93rd term."); }
+    guard ( nth > 93 ) { throw ValueError("Fibonacci overflow beyond 93rd term."); }
 
     if (nth == 0) { return 0; }
 

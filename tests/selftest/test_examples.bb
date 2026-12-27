@@ -148,7 +148,7 @@ fn readme_fibonacci(fixture)
         for item in cases
             path = temp_path(fixture) + "/" + name + "_" + string(item[0]) + ".bb"
             write_binary_fixture(path, bytes(source + "\nprint(" + name + "(" + string(item[0]) + "))\n"))
-            if item[0] == 94 { diagnose(path, "", "panic:", []) }
+            if item[0] == 94 { diagnose(path, "", "ValueError", []) }
             else { expect_output(["build/bluebird", path], item[1] + "\n") }
 
 run_fixtures_or_fail([test_case("original example snapshot", originals), test_case("current examples", examples),

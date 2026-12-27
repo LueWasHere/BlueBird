@@ -82,7 +82,10 @@ static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
     source[n] = 0;
     diagnostic_source(m->path, source);
     Token *tokens = lex(source, storage);
-    for (Token *t = tokens; t->kind; t++) t->module = m - files;
+    for (Token *t = tokens; ; t++) {
+        t->module = m - files;
+        if (!t->kind) break;
+    }
     return tokens;
 }
 

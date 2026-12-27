@@ -50,6 +50,12 @@ static Token *expect(int kind) {
     if (!take(kind)) {
         if (kind == NAME) fail(at->offset, "unexpected token: expected a name");
         if (kind == END) fail(at->offset, "unexpected token after program");
+        static const char *const spelling[] = {
+            [RANGE] = "..", [ARROW] = "->", [EQ] = "==", [NE] = "!=",
+            [LE] = "<=", [GE] = ">="
+        };
+        if (kind >= RANGE && kind <= GE)
+            fail(at->offset, "unexpected token: expected '%s'", spelling[kind]);
         fail(at->offset, "unexpected token: expected '%c'", kind);
     }
     return at - 1;
@@ -118,7 +124,7 @@ static Node *atom(void) {
         return node(LITERAL, t);
     }
     Node *n = node(READ, expect(NAME));
-    if (at->kind == '(') {
+    if (at->kind == '(' && at->line == t->line) {
         n->form = CALL;
         n->args = arguments(0);
     }
@@ -156,7 +162,7 @@ static Node *parse_expr(int minimum) {
         if (take('.')) {
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
-            if (at->kind == '(') {
+            if (at->kind == '(' && at->line == at[-1].line) {
                 member->form = METHOD;
                 member->args = arguments(0);
             }
@@ -265,7 +271,11 @@ static Node *statement_body(void) {
             handler->body = suite(keyword);
             *tail = handler;
             tail = &handler->next;
-            if (!handler->type || !strcmp(handler->type->text, "Error")) break;
+            if (!handler->type || !strcmp(handler->type->text, "Error")) {
+                if (word("catch") && (at->line == at[-1].line || at->indent == start->indent))
+                    fail(at->offset, "unreachable catch after catch-all handler");
+                break;
+            }
         } while (word("catch") && (at->line == at[-1].line || at->indent == start->indent));
         return n;
     }
@@ -317,6 +327,7 @@ static Node *statement_body(void) {
     }
     if (word("print")) {
         at++;
+        if (at->line != start->line) fail(at->offset, "expected '(' on the same line as print");
         Node *n = node(PRINT, start);
         n->args = arguments(0);
         return n;
@@ -401,6 +412,8 @@ static Node *statement_body(void) {
     n->declaration = declaration || n->type;
     if (!write && !n->declaration && take(','))
         n->body = node(ASSIGN, expect(NAME));
+    if (n->body && !strcmp(n->token->text, n->body->token->text))
+        fail(n->body->token->offset, "duplicate assignment target");
     expect('=');
     if (!n->body) grouped_integer();
     if (!write && !n->body && word("ref")) {
@@ -420,6 +433,8 @@ static Node *statement(void) {
     int visible = priv || word("pub");
     if (visible) at++;
     Node *n = statement_body();
+    if (visible && depth == 1 && n->form == ASSIGN)
+        fail(n->token->offset, "visibility requires a function or class member");
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");
     n->private_member = priv;

@@ -1,7 +1,7 @@
 # TCP sockets
 
 The optional `net` package supports synchronous TCP streams and listeners on
-Linux x86-64 and ARM64. Run `make net`, then copy `build/packages/net` beside
+Linux x86-64 and ARM64. Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `build/packages/net` beside
 your BlueBird source file. Import the functions you need from `net`. For a
 compiled `.bbc` file, pass the directory containing the `net` package as
 `--module-root` to either `bluebird` or `bbvm`. Native loading follows the
@@ -44,7 +44,7 @@ example with an ephemeral port and binary data. See the HTTP and TLS sections be
 
 ## HTTP/1.1 parser
 
-Run `make net` and copy `build/packages/http.bb` next to your source and import
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net` and copy `build/packages/http.bb` next to your source and import
 `parse_request` or `parse_response` from `http`. The parser is written in
 BlueBird and can run with `--no-native`.
 
@@ -85,7 +85,7 @@ separate stages.
 
 ## HTTP/1.1 client
 
-Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
 directory from `build/packages` beside your source.
 
 ```text
@@ -141,7 +141,7 @@ timeout or premature EOF. Socket timeouts still apply per operation.
 
 ## HTTP/1.1 server adapter
 
-Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
 directory from `build/packages` beside your source. Pass a listener and a named
 function to `serve_once`.
 
