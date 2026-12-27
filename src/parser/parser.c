@@ -169,7 +169,7 @@ static Node *parse_expr(int minimum) {
         expect(']');
         value = index;
     }
-    while (precedence() >= minimum) {
+    while (at->line == at[-1].line && precedence() >= minimum) {
         int level = precedence();
         Form form = level == 1 ? OR : level == 2 ? AND : BINARY;
         Node *binary = node(form, at++);
@@ -181,7 +181,9 @@ static Node *parse_expr(int minimum) {
         Node *choice = node(CONDITIONAL, at++);
         choice->right = value;
         choice->left = parse_expr(1);
-        if (!word("else")) fail(at->offset, "expected else in conditional expression");
+        if (!word("else") || at->line != at[-1].line) {
+            fail(at->offset, "expected else in conditional expression");
+        }
         at++;
         choice->otherwise = parse_expr(1);
         value = choice;

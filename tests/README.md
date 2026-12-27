@@ -190,6 +190,8 @@ the two expected panics. Strict mode also rejects any known failure.
 - [negate_minimum.bb](rejects/negate_minimum.bb)
 - [negative_index.bb](rejects/negative_index.bb)
 - [negative_product_overflow.bb](rejects/negative_product_overflow.bb)
+- [newline_else.bb](rejects/newline_else.bb)
+- [newline_operator.bb](rejects/newline_operator.bb)
 - [nonboolean_and.bb](rejects/nonboolean_and.bb)
 - [nonboolean_if.bb](rejects/nonboolean_if.bb)
 - [none_return.bb](rejects/none_return.bb)
