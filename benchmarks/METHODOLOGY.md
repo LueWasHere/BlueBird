@@ -385,7 +385,7 @@ every summary.
 
 The reusable visualizer and dashboard generator
 ([`../tools/visualize_benchmarks.py`](../tools/visualize_benchmarks.py),
-run with matplotlib, numpy and plotly) reads actual
+run with dependencies installed via `python3 -m pip install -r tools/requirements.txt`) reads actual
 recorded JSON or summary CSV, validates schema 2, recomputes raw-vs-statistics
 consistency and cross-checks the adjacent summary CSV, and never hardcodes
 measured values. It generates 22 deterministic PNG + SVG static figures under
