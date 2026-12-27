@@ -4,7 +4,8 @@
 #include "diagnostics/error.h"
 #include <stdio.h>
 #include <string.h>
-#include <wchar.h>
+#include <iconv.h>
+#include <errno.h>
 
 static char *trim(char *p) {
     p += strspn(p, " \t");
@@ -64,10 +65,20 @@ void read_manifest(Manifest *m, const char *path, Token *via) {
     if (bad || n > 65536 || memchr(buf, 0, n)) fail(via->offset, "invalid manifest");
     buf[n] = 0;
     diagnostic_source(path, buf);
-    mbstate_t state = {0};
-    const char *cursor = buf;
-    if (mbsrtowcs(NULL, &cursor, 0, &state) == (size_t)-1)
-        fail(0, "invalid UTF-8 in manifest");
+    // Validate bytes independently of the locale used for diagnostic widths.
+    iconv_t decoder = iconv_open("UTF-32LE", "UTF-8");
+    if (decoder == (iconv_t)-1) fail(0, "UTF-8 decoder unavailable");
+    char *cursor = buf;
+    size_t remaining = n;
+    while (remaining) {
+        char chunk[4096], *out = chunk;
+        size_t space = sizeof chunk;
+        if (iconv(decoder, &cursor, &remaining, &out, &space) == (size_t)-1 && errno != E2BIG) {
+            iconv_close(decoder);
+            fail(cursor - buf, "invalid UTF-8 in manifest");
+        }
+    }
+    iconv_close(decoder);
     int table = 0, seen = 0, format = 0, abi = 0, targets = 0;
     char *save;
     for (char *p = strtok_r(buf, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
