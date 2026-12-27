@@ -96,7 +96,8 @@ fn discovery(fixture)
 fn prepare_nested(root, filename)
     invoke(["cp", "-R", "--", repo + "/build/packages/testenv", root + "/testenv"], 0)
     source = "from testenv import run_process\n" +
-        "script = \"sleep 4 & worker=$!; awk '{print $1, $22}' /proc/$$/stat /proc/$worker/stat > nested.tmp; mv nested.tmp nested.pids; wait\"\n" +
+        "script = \"sleep 4 & worker=$!; " +
+        "awk '{print $1, $22}' /proc/$$/stat /proc/$worker/stat > nested.tmp; mv nested.tmp nested.pids; wait\"\n" +
         "run_process([\"sh\", \"-c\", script], \"\", 6000, 1024)\n"
     write_text(root + "/" + filename, source)
 
@@ -132,9 +133,11 @@ fn sigterm(fixture)
         "if test -n \"$child\"; then kill -KILL \"$child\" 2>/dev/null || :; fi; wait \"$runner\" 2>/dev/null || :; }; " +
         "trap cleanup EXIT; i=0; while ! test -s nested.pids; do kill -0 \"$runner\"; " +
         "i=$((i + 1)); test \"$i\" -lt 1200; sleep 0.01; done; " +
-        "set -- $(cat \"/proc/$runner/task/$runner/children\"); test \"$#\" -eq 1; child=$1; started=$(awk '{print $22}' /proc/$child/stat); " +
+        "set -- $(cat \"/proc/$runner/task/$runner/children\"); test \"$#\" -eq 1; child=$1; " +
+        "started=$(awk '{print $22}' /proc/$child/stat); " +
         "kill -TERM \"$runner\"; status=0; wait \"$runner\" || status=$?; " +
-        "test \"$status\" -eq 143; if test -e /proc/$child/stat; then test \"$(awk '{print $22}' /proc/$child/stat)\" != \"$started\"; fi; test ! -e later; trap - EXIT"
+        "test \"$status\" -eq 143; if test -e /proc/$child/stat; then " +
+        "test \"$(awk '{print $22}' /proc/$child/stat)\" != \"$started\"; fi; test ! -e later; trap - EXIT"
     result = run_process(["sh", "-c", script, "signal-regression", repo + "/build/bluebird"], root, 8000, 1048576)
     assert_true(not result["timed_out"], "signal regression timed out")
     assert_equal(result["exit_code"], 0, string(result["stderr"]))
