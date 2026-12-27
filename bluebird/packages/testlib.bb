@@ -8,7 +8,17 @@ pub fn assert_equal(actual, expected, message: string) -> none
         throw TestError(message + ": expected " + string(expected) + ", got " + string(actual))
 
 pub fn assert_bytes_equal(actual: bytes, expected: bytes, message: string) -> none
-    if actual != expected { throw TestError(message) }
+    if actual == expected { return }
+    assert_equal(len(actual), len(expected), message + " length")
+    for i in 0..len(actual)
+        if actual[i] != expected[i]
+            assert_equal(actual[i], expected[i], message + " at byte " + string(i))
+
+pub fn assert_close(actual: float64, expected: float64, tolerance: float64, message: string) -> none
+    if tolerance < 0.0 { throw TestError(message + ": negative tolerance") }
+    if actual - expected > tolerance or expected - actual > tolerance
+        throw TestError(message + ": expected " + string(expected) + ", got " + string(actual) +
+            ", tolerance " + string(tolerance))
 
 pub fn expect_error(name: string, body: callable) -> none
     try

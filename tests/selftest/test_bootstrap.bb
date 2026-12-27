@@ -190,7 +190,7 @@ fn library_reference_fixture_and_failure_status(fixture)
 fn library_results(fixture)
     check_library(fixture, "cases", "PASS unit good\n" +
         "FAIL unit bad [TestError] broken assumption\n" +
-        "FAIL unit bytes [TestError] different bytes\n" +
+        "FAIL unit bytes [TestError] different bytes at byte 0: expected 98, got 97\n" +
         "FAIL unit wrong error [TestError] expected IOError, got ValueError\n" +
         "FAIL unit no error [TestError] expected ValueError, got no error\n" +
         "FAIL unit exception [ValueError] bad input\n" +
