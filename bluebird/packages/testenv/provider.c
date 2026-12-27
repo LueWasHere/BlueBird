@@ -175,6 +175,9 @@ static int start_child(pid_t *pid, char **args, const char *cwd, Capture *out, C
         if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
         if (!rc) rc = posix_spawn_file_actions_adddup2(&actions, out->write_fd, STDOUT_FILENO);
         if (!rc) rc = posix_spawn_file_actions_adddup2(&actions, err->write_fd, STDERR_FILENO);
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+        if (!rc) rc = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+#endif
         if (!rc) rc = posix_spawnp(pid, args[0], &actions, &attributes, args, environ);
         posix_spawnattr_destroy(&attributes);
     }
@@ -202,7 +205,10 @@ static const char *collect_child(pid_t child, Capture *captures, size_t limit,
                 *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
                 return NULL;
             }
-            if (done < 0 && errno != EINTR) return "cannot reap subprocess";
+            if (done < 0 && errno != EINTR) {
+                if (errno != ECHILD) stop_child(child);
+                return "cannot reap subprocess";
+            }
         }
         int64_t tick = now_ns();
         if (tick < 0) { stop_child(child); return "cannot read monotonic clock"; }

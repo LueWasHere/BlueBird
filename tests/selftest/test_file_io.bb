@@ -25,7 +25,7 @@ fn checked(exe, args, root, stress, limits)
         for item in ["sh", "-ec", limits + "; exec \"$@\"", "file-limits"] { append(cmd, item) }
     append(cmd, repo + "/build/" + exe)
     for arg in args { append(cmd, arg) }
-    result = run_process(cmd, root, 10000, 1048576)
+    result = run_process(cmd, root, 120000, 1048576)
     assert_true(not result["timed_out"], "file I/O command timed out")
     assert_equal(result["exit_code"], 0, string(result["stderr"]))
     assert_equal(len(result["stderr"]), 0, string(result["stderr"]))

@@ -145,9 +145,9 @@ without dereferencing freed storage.
 | Operation family | Contract |
 |---|---|
 | Argument and result | Zero-based indexed access, rooted temporaries and explicit value or no-value completion |
-| Scalars | Checked fixed-width signed and unsigned access, finite floats, booleans and one-byte chars. Preserve declared width constraints. |
-| Strings | Borrow a const pointer plus byte length, or copy into caller storage. Embedded zero bytes are valid. String construction copies bytes. |
-| Collections | Checked list and dictionary access through handles. Respect BlueBird copy and rebinding rules. |
+| Scalars | Checked fixed-width signed and unsigned access, finite floats, and booleans. Read chars through `view` as one byte. Preserve declared width constraints. |
+| Strings | `view` borrows a const pointer plus byte length. Copy those bytes before the borrow expires if needed. Embedded zero bytes are valid. String construction copies bytes. |
+| Collections | Use `length`, `get`, `put` and list `append` through handles. Dictionaries have no key iterator or membership query. Respect BlueBird copy and rebinding rules. |
 | References | Read and write only through checked target bindings. Retain the binding itself for a persistent reference. |
 | Lifetime | Retain a local into a runtime-owned persistent root, borrow into a live context, release exactly once. |
 | Callables | Invoke a named callable with a handle array and count. Check the actual signature before dispatch. |
