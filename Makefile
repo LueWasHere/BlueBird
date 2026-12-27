@@ -82,8 +82,12 @@ PREFIX ?= /usr/local
 sdk_prefix = $(DESTDIR)$(PREFIX)
 sdk_share = $(sdk_prefix)/share/bluebird
 vector = bluebird/examples/vector
-.PHONY: install-sdk
+.PHONY: install-sdk stage-sdk
 install-sdk: all
+	$(MAKE) stage-sdk
+
+# The SDK regression suite stages the active compiler without rebuilding it.
+stage-sdk:
 	install -d "$(sdk_prefix)/bin" "$(sdk_prefix)/include" "$(sdk_share)/std" \
 	    "$(sdk_share)/docs" "$(sdk_share)/examples/vector/vector"
 	install -m 755 build/bluebird build/bbvm "$(sdk_prefix)/bin/"
