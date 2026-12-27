@@ -94,8 +94,8 @@ fn unwind_and_heap(fixture)
     lines = split(string(result["stderr"]), "\n")
     for i in 0..len(lines) - 1
         parts = split(lines[i], " ")
-        assert_true(len(parts) == 3 and parts[0] == "gc" and starts_with(parts[1], "live=")
-                    and starts_with(parts[2], "freed="), "invalid GC trace")
+        assert_true(len(parts) == 3 and parts[0] == "gc" and starts_with(parts[1], "live=") and
+                    starts_with(parts[2], "freed="), "invalid GC trace")
         current = int64(split(parts[1], "=")[1])
         freed = int64(split(parts[2], "=")[1])
         assert_true(current >= 0 and freed > 0, "invalid GC counts")
