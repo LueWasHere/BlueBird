@@ -63,7 +63,8 @@ Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
     if (v.type == FLOATING && t >= 10 && t <= 13) {
         if (t >= 12 && v.real < 0) reject(b, "negative unsigned float");
         if (!(t & 1)) {
-            if (fabs(v.real) > FLT_MAX) reject(b, "float overflow");
+            // The midpoint above FLT_MAX rounds to infinity under ties-to-even.
+            if (fabs(v.real) >= (double)FLT_MAX + 0x1p103) reject(b, "float overflow");
             v.real = (float)v.real;
         }
         return v;
@@ -167,7 +168,13 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     case SIGNED: n = snprintf(text, sizeof text, "%" PRId64, v.i); break;
     case UNSIGNED: n = snprintf(text, sizeof text, "%" PRIu64, v.u); break;
     case BOOLEAN: n = snprintf(text, sizeof text, "%s", v.i ? "true" : "false"); break;
-    case FLOATING: n = snprintf(text, sizeof text, "%.15g", v.real); break;
+    case FLOATING:
+        // Keep compact output when it already recovers the original double.
+        for (int precision = 15; precision <= DBL_DECIMAL_DIG; precision++) {
+            n = snprintf(text, sizeof text, "%.*g", precision, v.real);
+            if (strtod(text, NULL) == v.real) break;
+        }
+        break;
     case RESOURCE:
         emit(b, out, "<resource>", 10);
         return;
@@ -267,6 +274,7 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     if (end == start || end != text + value.length)
         reject(b, "invalid numeric conversion");
     if (errno == ERANGE && !floating) reject(b, "integer overflow");
+    if (floating && errno == ERANGE && result.real != 0 && fabs(result.real) < DBL_MIN) errno = 0;
     if (errno || (floating && !isfinite(result.real))) reject(b, "invalid float");
     release_until(b, mark);
     return result;
