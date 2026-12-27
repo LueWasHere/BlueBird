@@ -31,7 +31,7 @@ bool launch_options(int *argc, char **argv, LaunchOptions *options) {
 // One launch per CLI process. Buffer addresses must remain stable until exit.
 typedef struct {
     Manifest manifest;
-    Buffer text, tokens, signatures, params, library;
+    Buffer text, tokens, strings, signatures, params, library;
 } Plan;
 
 static bool inside(const char *root, const char *path) {
@@ -72,7 +72,7 @@ static Node *interface_file(Plan *p, const char *path) {
     if (memchr(data, 0, size)) fail(-1, "invalid interface %s", path);
     data[size] = 0;
     diagnostic_source(path, data);
-    return parse_interface(lex(data, &p->tokens));
+    return parse_interface(lex(data, &p->tokens, &p->strings));
 }
 
 static bool contract(BBImage *image, Plan *p, External *first, Node *decls,

@@ -55,7 +55,7 @@ static void resolve_expression(Node *n);
 static void expression(Node *n) {
     // Long left-associative chains bypass the parser's parentheses depth limit.
     static int nesting;
-    if (++nesting > 256) fail(n->token->offset, "expression too deep");
+    if (++nesting > 256) fail(n->token->offset, "expression too deep (resolver tree limit: 256)");
     resolve_expression(n);
     nesting--;
 }
@@ -69,7 +69,11 @@ static void resolve_expression(Node *n) {
         n->form = THIS;
         return;
     }
-    if (n->form == INDIRECT) has_values = 1;
+    if (n->form == INDIRECT) {
+        if (n->left && n->left->form == LITERAL)
+            fail(offset, "a literal is not callable");
+        has_values = 1;
+    }
     if (n->form == METHOD || n->form == MEMBER || n->form == INDIRECT) {
         expression(n->left);
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
@@ -103,6 +107,14 @@ static void resolve_expression(Node *n) {
         return;
     }
     if (n->form == CALL) {
+        if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
+            if (!n->args || n->args->next || n->discard)
+                fail(n->token->offset, "builtin requires one argument and a result");
+            n->form = type_name(n->token->text) ? CAST : LENGTH;
+            n->left = n->args;
+            expression(n->left);
+            return;
+        }
         Node *binding = lookup(n->token);
         if (!binding) binding = global_binding(n);
         if (binding || (!n->token->module && find_class(name))) {
@@ -136,16 +148,8 @@ static void resolve_expression(Node *n) {
             if (n->right) expression(n->right);
             return;
         }
-        if (type_name(n->token->text) || !strcmp(n->token->text, "len")) {
-            if (!n->args || n->args->next || n->discard)
-                fail(n->token->offset, "builtin requires one argument and a result");
-            n->form = type_name(n->token->text) ? CAST : LENGTH;
-            n->left = n->args;
-            expression(n->left);
-            return;
-        }
         n->function = resolve_callable(n->token);
-        if (!n->function) fail(n->token->offset, "undefined function '%s'", n->token->text);
+        if (!n->function) fail(n->token->offset, "undefined function '%s' (declare functions and classes before use)", n->token->text);
         Node *param = n->function->args;
         for (Node *arg = n->args; arg; arg = arg->next) {
             if (!param) fail(n->token->offset, "too many arguments");
@@ -164,7 +168,7 @@ static void resolve_expression(Node *n) {
             n->klass = find_class(name);
             return;
         }
-        if (!binding && n->form == READ && (n->function = resolve_callable(n->token))) {
+        if (!binding && n->form == READ && (n->function = find_function(n->token))) {
             has_values = 1;
             n->form = FUNCTION_VALUE;
             return;
@@ -185,6 +189,8 @@ static void resolve_expression(Node *n) {
 
 static void bind(Node *n, int local) {
     Node *old = n->global ? global_binding(n) : lookup(n->token);
+    if (!current && depth == 1 && !old && find_function(n->token))
+        fail(n->token->offset, "variable conflicts with function '%s'", n->token->text);
     if (n->global && !old) fail(n->token->offset, "expected an existing global in a function");
     n->binding = !local && old ? old : n;
     int offset = n->token->offset;
@@ -302,6 +308,8 @@ int resolve(Node *root) {
                 fail(offset, "invalid function declaration");
             functions = reserve(&declarations, (size_t)function_count + 1, sizeof *functions, offset);
             if (find_function(n->token) || (!n->token->module && find_class(name))) fail(offset, "duplicate function");
+            if (!n->token->module && lookup(n->token))
+                fail(offset, "function conflicts with variable '%s'", name);
             functions[function_count++] = n;
             resolve_function(n);
             select_module(0);
@@ -309,6 +317,9 @@ int resolve(Node *root) {
         }
         if (n->form == RETURN) {
             if (!current) fail(offset, "return outside function");
+            if (current->constructor && n->left) fail(offset, "init cannot return a value");
+            if (current->type && n->left && n->left->form == ADDRESS_OF)
+                fail(offset, "typed function cannot return a reference");
             if (current->type) {
                 int expects_value = strcmp(current->type->text, "none") != 0;
                 if (expects_value != (n->left != NULL))
