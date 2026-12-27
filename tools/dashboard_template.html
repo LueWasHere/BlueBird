@@ -1687,7 +1687,7 @@ const DATA = __DATA_JSON__;
       const reasonText = r.reason || (r.status === "ok" && r.steady_status === "ok" ? "" : "—");
       const reasonShort = reasonText.length > 110 ? reasonText.slice(0, 107) + "…" : reasonText;
       return '<tr data-key="' + esc(r.key) + '" title="' + esc(taskLabel(c.workload, c.size) + " · " + r.implLabel) +
-        (r.reason ? " · " + r.reason : "") + '">' +
+        (r.reason ? " · " + esc(r.reason) : "") + '">' +
         "<td>" + esc(r.workload) + "</td>" +
         "<td>" + (r.size == null ? "—" : esc(String(r.size))) + "</td>" +
         "<td>" + esc(r.implLabel) + "</td>" +
