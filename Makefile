@@ -69,6 +69,7 @@ clean:
 	rm -rf build
 -include $(objects:.o=.d) build/cli/bbvm.d
 
+build/sample.so: private override CFLAGS += -fvisibility=hidden
 build/missing.so: private override CPPFLAGS += -DNO_INIT
 build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h build/.flags
 	@mkdir -p build

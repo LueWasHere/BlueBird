@@ -55,6 +55,8 @@ bad_request("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nx")
 bad_response("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
 bad_request("GET / HTTP/1.1\r\nHost: alpha,beta\r\n\r\n")
 bad_response("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n")
+for field in ["Range", "Content-Type", "Set-Cookie", "Cache-Control", "Expect", "TE", "Content-Encoding"]
+    bad_response("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n" + field + ": value\r\n\r\n")
 bad_response("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nContent-Length: 0\r\n\r\n")
 bad_response("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;=bad\r\nx\r\n0\r\n\r\n")
 bad_response("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;x=\"unterminated\r\nx\r\n0\r\n\r\n")

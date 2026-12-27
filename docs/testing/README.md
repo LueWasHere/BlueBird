@@ -20,7 +20,8 @@ The example prints one passing case and a totals line.
 |---|---|
 | `test_case(name, body)` | Register a named zero-argument function as a case value. Pass the values in the desired execution order. |
 | `assert_true(condition, message)` | Throw `TestError` when a boolean condition is false. |
-| `assert_equal(actual, expected, message)` | Compare values using BlueBird equality. Operands must be comparable. For collections, compare the properties the case cares about. |
+| `assert_equal(actual, expected, message)` | Compare values using BlueBird equality. On failure the diagnostic includes expected and actual values. Operands must be comparable. For collections, compare the properties the case cares about. |
+| `assert_close(actual, expected, tolerance, message)` | Compare floats with a nonnegative absolute tolerance. |
 | `assert_bytes_equal(actual, expected, message)` | Compare two packed bytes values. |
 | `expect_error(name, body)` | Pass only when the function throws the exact named error. A panic remains fatal. |
 | `run_tests(cases, filter)` | Run matching cases in list order, print a status per case, and return passed, failed, and skipped counts. The filter is a case-sensitive substring. An empty filter runs every case. |

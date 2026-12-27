@@ -63,7 +63,16 @@ fn fields(data, first, trailers)
         if len(headers) >= 100 { throw HTTPError("too many headers") }
         pair = field(data, pos, stop)
         name = pair[0]
-        if trailers and (name == "content-length" or name == "transfer-encoding" or name == "host" or name == "connection" or name == "trailer")
+        if trailers and (name == "content-length" or name == "transfer-encoding" or name == "host" or name == "connection" or name == "trailer" or
+            name == "content-type" or name == "content-encoding" or name == "content-range" or
+            name == "authorization" or name == "proxy-authorization" or name == "www-authenticate" or
+            name == "proxy-authenticate" or name == "cookie" or name == "set-cookie" or
+            name == "cache-control" or name == "max-forwards" or name == "expect" or
+            name == "range" or name == "if-match" or name == "if-none-match" or
+            name == "if-range" or name == "if-modified-since" or name == "if-unmodified-since" or
+            name == "vary" or name == "expires" or name == "date" or name == "age" or
+            name == "content-language" or name == "content-location" or name == "content-disposition" or
+            name == "upgrade" or name == "te" or name == "location" or name == "retry-after")
             throw HTTPError("forbidden trailer field")
         append(headers, pair)
         pos = stop + 2

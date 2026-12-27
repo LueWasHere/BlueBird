@@ -10,7 +10,7 @@ from net import send_all
 from net import receive
 from net import close
 
-fn authority(host, port)
+fn authority(host, port, default_port)
     if len(host) == 0 or len(host) > 253 or port < 1 or port > 65535
         throw HTTPError("invalid HTTP authority")
     ipv6 = false
@@ -20,7 +20,7 @@ fn authority(host, port)
             throw HTTPError("invalid HTTP host")
     result = host
     if ipv6 { result = "[" + host + "]" }
-    if port != 80 { result = result + ":" + string(port) }
+    if port != default_port { result = result + ":" + string(port) }
     return result
 
 fn hex_digit(octet)
@@ -43,14 +43,14 @@ fn validate_target(data)
             if not allowed { throw HTTPError("invalid HTTP target") }
             i = i + 1
 
-fn request_head(method, host, port, target, length, close_after)
+fn request_head(method, host, port, target, length, close_after, default_port)
     if method != "GET" and method != "HEAD" and method != "POST"
         throw HTTPError("unsupported HTTP method")
     if len(target) == 0 or len(method) + len(target) + 10 > 8192 or target[0] != "/"
         throw HTTPError("expected an origin-form HTTP target")
     validate_target(bytes(target))
     if length < 0 or length > 1048576 { throw HTTPError("HTTP request body too large") }
-    head = method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port) + "\r\n"
+    head = method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port, default_port) + "\r\n"
     if close_after { head = head + "Connection: close\r\n" }
     return bytes(head + "Content-Length: " + string(length) + "\r\n\r\n")
 
@@ -111,17 +111,17 @@ fn single_request(stream, method, wire, timeout_ms)
     return reply
 
 pub fn request(method: string, host: string, port: int32, target: string, body: bytes, timeout_ms: int32) -> dict
-    wire = request_head(method, host, port, target, len(body), true) + body
+    wire = request_head(method, host, port, target, len(body), true, 80) + body
     stream = connect_host(host, port, timeout_ms)
     return single_request(stream, method, wire, timeout_ms)
 
 pub fn open_session(host: string, port: int32, timeout_ms: int32) -> dict
-    authority(host, port)
+    authority(host, port, 80)
     stream = connect_host(host, port, timeout_ms)
     return {"stream": stream, "host": host, "port": port}
 
 pub fn request_next(session: dict, method: string, target: string, body: bytes, timeout_ms: int32) -> dict
-    head = request_head(method, session["host"], session["port"], target, len(body), false)
+    head = request_head(method, session["host"], session["port"], target, len(body), false, 80)
     stream: resource = session["stream"]
     reply = {}
     try
@@ -231,7 +231,7 @@ fn stream_download(stream, method, consume, timeout_ms)
     return head
 
 pub fn request_stream(method: string, host: string, port: int32, target: string, length: int32, produce: callable, consume: callable, timeout_ms: int32) -> dict
-    head = request_head(method, host, port, target, length, true)
+    head = request_head(method, host, port, target, length, true, 80)
     stream = connect_host(host, port, timeout_ms)
     reply = {}
     try
@@ -246,6 +246,6 @@ pub fn request_stream(method: string, host: string, port: int32, target: string,
 
 
 pub fn request_tls(method: string, host: string, port: int32, target: string, body: bytes, ca_file: string, timeout_ms: int32) -> dict
-    wire = request_head(method, host, port, target, len(body), true) + body
+    wire = request_head(method, host, port, target, len(body), true, 443) + body
     stream = tls_connect(host, port, ca_file, timeout_ms)
     return single_request(stream, method, wire, timeout_ms)
