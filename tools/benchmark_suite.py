@@ -17,6 +17,9 @@ import random
 import re
 import shutil
 import signal
+import math
+import select
+from importlib import metadata as packages
 import statistics
 import subprocess
 import sys
@@ -417,12 +420,14 @@ class RunResult:
     error: str | None = None
 
 
-class _Timeout(Exception):
-    pass
-
-
-def _alarm_handler(_signum, _frame):
-    raise _Timeout()
+def visualization_versions():
+    versions = {}
+    for name in ("matplotlib", "numpy", "plotly"):
+        try:
+            versions[name] = packages.version(name)
+        except packages.PackageNotFoundError:
+            versions[name] = None
+    return versions
 
 
 def run_once(command, timeout, expected=None):
@@ -441,31 +446,32 @@ def run_once(command, timeout, expected=None):
         err_file.close()
         return RunResult(None, perf_counter_ns() - start, None, b"", b"",
                          error=str(exc))
-    old_handler = signal.getsignal(signal.SIGALRM)
+    # Wait for readiness without reaping. Only wait4 consumes the child
+    # status, so a timeout cannot interrupt the handoff of resource usage.
     timed_out = False
     try:
-        signal.signal(signal.SIGALRM, _alarm_handler)
-        signal.setitimer(signal.ITIMER_REAL, timeout)
+        fd = os.pidfd_open(proc.pid)
+        try:
+            poller = select.poll()
+            poller.register(fd, select.POLLIN)
+            remaining = max(0, timeout - (perf_counter_ns() - start) / 1e9)
+            timed_out = not poller.poll(math.ceil(remaining * 1000))
+        finally:
+            os.close(fd)
+        if timed_out:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         _, status, rusage = os.wait4(proc.pid, 0)
         elapsed = perf_counter_ns() - start
         proc.returncode = os.waitstatus_to_exitcode(status)
-        exit_code = proc.returncode
-    except _Timeout:
-        timed_out = True
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            pass
-        try:
-            _, status, rusage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(status)
-        except OSError:
-            rusage = None
-        elapsed = perf_counter_ns() - start
-        exit_code = None
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, old_handler)
+        exit_code = None if timed_out else proc.returncode
+    except BaseException:
+        if proc.returncode is None:
+            proc.kill()
+            proc.wait()
+        raise
     out_file.seek(0)
     err_file.seek(0)
     stdout = out_file.read()
@@ -1688,6 +1694,7 @@ def main():
             steady_counts[steady_status] = steady_counts.get(steady_status, 0) + 1
 
     metadata = {
+        "visualization_packages": visualization_versions(),
         "schema": 2,
         "dataset_id": prefix.name,
         "methodology_version": "phase2-in-process-steady-v1",

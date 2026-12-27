@@ -381,7 +381,8 @@ The advisory job compares the proposed merge against the PR base on the
 same runner. It checks output for gcd, primes and squares in source and
 standalone VM modes. Each side builds its own release image before timing.
 The job summary reports median wall time including process startup after
-one warmup and eight alternating samples per side. Slowdowns over 25%
+three warmups and 24 alternating samples per side. Slowdowns over 25%
+whose paired 95% bootstrap interval excludes zero
 produce warnings. Recheck on a quiet machine before drawing conclusions.
 
 Build both checkouts with the same compiler, then run
