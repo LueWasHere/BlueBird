@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,8 @@ Number numeric_literal(const char *text, int offset) {
     errno = 0;
     if (strpbrk(text, ".eE")) {
         double x = strtod(text, &end);
-        if (errno || *end || end == text || !isfinite(x)) fail(offset, "invalid float");
+        if ((errno && !(errno == ERANGE && x != 0 && fabs(x) < DBL_MIN)) ||
+            *end || end == text || !isfinite(x)) fail(offset, "invalid float");
         return (Number){.type=REAL, .real=x};
     }
     uint64_t x = strtoull(text, &end, 10);

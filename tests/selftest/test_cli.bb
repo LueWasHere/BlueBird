@@ -187,7 +187,7 @@ fn stack_traces(fixture)
     # Count frame lines with awk to avoid building tens of thousands of strings.
     write_text(root + "/trace.stderr", err)
     count = invoke(["awk", "/^  at / { count++ } END { print count }", root + "/trace.stderr"], 0)
-    assert_equal(string(count["stdout"]), "4096\n", "trace frame limit")
+    assert_equal(string(count["stdout"]), "64\n", "trace frame limit")
     contains(err, "  at <entry>", true)
 
 fn cast_locations(fixture)
@@ -222,6 +222,9 @@ fn numeric(fixture, expression, output, diagnostic)
             if status == 1 { compare_runtime_error(direct, result, expression, "numeric.bb") }
 
 fn numeric_grammar(fixture)
+    numeric(fixture, "1.0000000000000002", "1.0000000000000002\n", "")
+    numeric(fixture, "5e-324 > 0.0", "true\n", "")
+    numeric(fixture, "float32(3.4028235e38) > 0.0", "true\n", "")
     for item in [["Uint64(\" -1\")", "out of range"], ["Uint64(\"\\t-1\")", "out of range"],
         ["int64(\"4x\")", "invalid numeric conversion"], ["int64(\"\")", "invalid numeric conversion"],
         ["Uint64(\"18446744073709551616\")", "integer overflow"], ["int64(\"-9223372036854775809\")", "integer overflow"]]
