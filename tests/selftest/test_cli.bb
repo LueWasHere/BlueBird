@@ -49,6 +49,16 @@ fn commands(fixture)
     source = root + "/entry.bb"
     write_text(source, "print(\"ran\")\n")
     assert_equal(cli(root, ["check", "entry.bb"]), "", "check does not execute")
+    assert_equal(cli(root, ["check", "--no-native", "entry.bb"]), "", "check with native loading disabled")
+    for args in [["verify"], ["verify", "a", "b"], ["--unknown"], ["build", "entry.bb", "-o"],
+                 ["build", "entry.bb", "-o", ""], ["build", "entry.bb", "-o", "a", "-o", "b"]]
+        dispatch(root, "bluebird", args, 2)
+    for name in ["run", "build", "check", "verify", "inspect", "disasm"]
+        dispatch(root, "bluebird", [name, "--help"], 0)
+    missing = dispatch(root, "bbvm", ["absent.bbc"], 1)
+    contains(string(missing["stderr"]), "cannot read image:", true)
+    directory = dispatch(root, "bluebird", ["."], 1)
+    contains(string(directory["stderr"]), "regular source file", true)
     invoke(["test", "!", "-e", root + "/entry.bbc"], 0)
     assert_equal(cli(root, ["run", "entry.bb"]), "ran\n", "run source")
     image(root, "entry.bb", [])

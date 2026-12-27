@@ -1,6 +1,7 @@
 #include "bytecode/internal.h"
 #include "extensions/runtime.h"
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -478,20 +479,34 @@ static bool parse_image(BBImage *b, size_t length) {
 }
 
 BBImage *bb_load(const char *path, char *error, size_t capacity) {
-    unsigned char *bytes = malloc(MAX_FILE + 1);
-    if (!bytes) {
-        snprintf(error, capacity, "out of memory");
-        return NULL;
-    }
     FILE *file = fopen(path, "rb");
-    size_t length = file ? fread(bytes, 1, MAX_FILE + 1, file) : 0;
-    bool failed = !file || ferror(file);
-    if (file) fclose(file);
-    if (failed) {
-        snprintf(error, capacity, "cannot read image");
-        free(bytes);
+    if (!file) {
+        snprintf(error, capacity, "cannot read image: %s", strerror(errno));
         return NULL;
     }
+    size_t length = 0, size = 4096;
+    unsigned char *bytes = NULL;
+    while (length <= MAX_FILE) {
+        unsigned char *next = realloc(bytes, size);
+        if (!next) {
+            snprintf(error, capacity, "out of memory");
+            free(bytes);
+            fclose(file);
+            return NULL;
+        }
+        bytes = next;
+        length += fread(bytes + length, 1, size - length, file);
+        if (ferror(file)) {
+            int reason = errno;
+            snprintf(error, capacity, "cannot read image: %s", strerror(reason));
+            free(bytes);
+            fclose(file);
+            return NULL;
+        }
+        if (feof(file)) break;
+        size = size > MAX_FILE / 2 ? MAX_FILE + 1 : size * 2;
+    }
+    fclose(file);
     return bb_load_owned(bytes, length, error, capacity);
 }
 
