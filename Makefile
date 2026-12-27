@@ -1,16 +1,37 @@
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
-CPPFLAGS += -Isrc -Iinclude
+override CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
 engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
 runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
 .PHONY: all test clean sanitize docs-test
 all: build/bluebird build/bbvm
+
+# Keep flag changes visible to make without touching unchanged builds.
+.PHONY: FORCE
+build/.flags: FORCE | build
+	@$(file >$@.tmp,$(CC) | $(CPPFLAGS) | $(CFLAGS) | $(LDFLAGS))true
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+$(objects) build/cli/bbvm.o build/provider.o: build/.flags
+build/.openssl: FORCE | build
+	@$(file >$@.tmp,$(OPENSSL_CFLAGS) | $(OPENSSL_LIBS))true
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+build/net.so build/loopback-test-peer: build/.openssl
+
+ifneq ($(filter clean,$(MAKECMDGOALS)),)
+ifneq ($(filter-out clean,$(MAKECMDGOALS)),)
+$(error Run make clean separately before building)
+endif
+endif
+
+build:
+	mkdir -p $@
 build/bbvm: $(runner)
-	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/bluebird: $(objects)
-	$(CC) $(LDFLAGS) $^ -ldl -pthread -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -43,27 +64,31 @@ test: build/value-test build/file_limits-test build/resources-test build/heap-te
 	build/value-test
 sanitize:
 	$(MAKE) clean
-	$(MAKE) BB_SANITIZED=1 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
+	$(MAKE) BB_SANITIZED=1 SELFTEST_TIMEOUT_MS=300000 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
 clean:
 	rm -rf build
 -include $(objects:.o=.d) build/cli/bbvm.d
 
 build/sample.so: private override CFLAGS += -fvisibility=hidden
-build/missing.so: CPPFLAGS += -DNO_INIT
-build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h
+build/missing.so: private override CPPFLAGS += -DNO_INIT
+build/sample.so build/missing.so: tests/extensions/dynamic.c include/bluebird.h build/.flags
 	@mkdir -p build
-	$(CC) $(filter -D%,$(CPPFLAGS)) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) $(filter -D%,$(CPPFLAGS)) -Iinclude $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 
-build/callbacks.so: tests/extensions/callbacks.c include/bluebird.h
+build/callbacks.so: tests/extensions/callbacks.c include/bluebird.h build/.flags
 	@mkdir -p build
-	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 
 PREFIX ?= /usr/local
 sdk_prefix = $(DESTDIR)$(PREFIX)
 sdk_share = $(sdk_prefix)/share/bluebird
 vector = bluebird/examples/vector
-.PHONY: install-sdk
+.PHONY: install-sdk stage-sdk
 install-sdk: all
+	$(MAKE) stage-sdk
+
+# The SDK regression suite stages the active compiler without rebuilding it.
+stage-sdk:
 	install -d "$(sdk_prefix)/bin" "$(sdk_prefix)/include" "$(sdk_share)/std" \
 	    "$(sdk_share)/docs" "$(sdk_share)/examples/vector/vector"
 	install -m 755 build/bluebird build/bbvm "$(sdk_prefix)/bin/"
@@ -75,26 +100,26 @@ install-sdk: all
 	install -m 644 $(vector)/vector/bluebird.toml $(vector)/vector/provider.c \
 	    $(vector)/vector/vector.bb $(vector)/vector/vector.bbi "$(sdk_share)/examples/vector/vector/"
 
-build/contracts.so: tests/extensions/contracts.c include/bluebird.h
+build/contracts.so: tests/extensions/contracts.c include/bluebird.h build/.flags
 	@mkdir -p build
-	$(CC) -Iinclude $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 
 build/box_exports.h: build/bluebird tests/extensions/box/box.bbi tests/extensions/box/bluebird.toml
 	build/bluebird sdk generate tests/extensions/box > $@.tmp && mv $@.tmp $@
 build/box.so: tests/extensions/box/provider.c build/box_exports.h include/bluebird.h include/bluebird_abi.h
-	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 
 build/packet_exports.h: build/bluebird tests/extensions/packet/packet.bbi tests/extensions/packet/bluebird.toml
 	build/bluebird sdk generate tests/extensions/packet > $@.tmp && mv $@.tmp $@
 build/packet.so: tests/extensions/packet/provider.c build/packet_exports.h include/bluebird.h include/bluebird_abi.h
-	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared $< -o $@
+	$(CC) $(CFLAGS) -Iinclude -Ibuild -fPIC -shared -Wl,-z,defs $< -o $@
 
 build/net_exports.h: build/bluebird bluebird/packages/net/net.bbi bluebird/packages/net/bluebird.toml
 	build/bluebird sdk generate bluebird/packages/net > $@.tmp && mv $@.tmp $@
 OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
 OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
 build/net.so: bluebird/packages/net/provider.c build/net_exports.h include/bluebird.h
-	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared $< -o $@ $(OPENSSL_LIBS)
+	$(CC) -Iinclude -Ibuild $(OPENSSL_CFLAGS) $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@ $(OPENSSL_LIBS)
 
 build/loopback-test-peer: tests/network/loopback_peer.c | build
 	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) $(LDFLAGS) $< -o $@ $(OPENSSL_LIBS)
@@ -114,7 +139,7 @@ testlib:
 build/testenv_exports.h: build/bluebird bluebird/packages/testenv/testenv.bbi bluebird/packages/testenv/bluebird.toml
 	build/bluebird sdk generate bluebird/packages/testenv > $@.tmp && mv $@.tmp $@
 build/testenv.so: bluebird/packages/testenv/provider.c build/testenv_exports.h include/bluebird.h
-	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared $< -o $@
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 .PHONY: testenv
 testenv: build/testenv.so
 	install -d build/packages/testenv
