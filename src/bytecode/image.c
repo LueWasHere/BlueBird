@@ -42,6 +42,10 @@ static void trace_name(const BBImage *b, Constant name) {
 
 void bb_print_trace(const BBImage *b) {
     for (Id i = b->trace_depth; i; i--) {
+        if (b->trace_depth > 64 && i == b->trace_depth - 32) {
+            fprintf(stderr, "  ... %u frames omitted ...\n", (unsigned)(b->trace_depth - 64));
+            i = 32;
+        }
         TraceSite site = b->trace[i-1];
         if (site.external_plus_one) {
             External e = b->external[site.external_plus_one-1];

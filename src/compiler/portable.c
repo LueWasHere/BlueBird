@@ -887,6 +887,10 @@ static int write_image(const char *path, const char *output) {
         bool ok = load_providers(image, options.launch, source_manifest, error, sizeof error);
         select_module(0);
         if (ok) ok = bb_execute_source(image, &context, error, sizeof error);
+        if (fflush(stdout) || ferror(stdout)) {
+            fputs("cannot write standard output\n", stderr);
+            if (ok) { bb_free(image); return 1; }
+        }
         int where = 0;
         if (!ok && context.line) {
             select_module(context.file);
