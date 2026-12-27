@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "bytecode/internal.h"
 #include <string.h>
 
@@ -343,6 +344,15 @@ static bool boundary(BBImage *b, const unsigned char *starts, Id fn, Id pc) {
     return fn < b->functions && pc < b->fn[fn].length && starts[b->fn[fn].start + pc];
 }
 
+typedef struct { Id fn, slot, start, end; } Symbol;
+
+static int compare_symbols(const void *left, const void *right) {
+    const Symbol *a = left, *b = right;
+    if (a->fn != b->fn) return a->fn < b->fn ? -1 : 1;
+    if (a->slot != b->slot) return a->slot < b->slot ? -1 : 1;
+    return (a->start > b->start) - (a->start < b->start);
+}
+
 static void debug_info(BBImage *b, const unsigned char *starts) {
     Reader r = b->sections[8];
     if (!r.pos) return;
@@ -363,7 +373,6 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
         if (i && absolute <= last) reject(b, "unsorted debug locations");
         last = absolute;
     }
-    typedef struct { Id fn, slot, start, end; } Symbol;
     Id n = word(b, &r);
     if (n > (r.end - r.pos) / 20) reject(b, "invalid symbol count");
     Symbol *symbols = allocate(b, n, sizeof(Symbol));
@@ -377,11 +386,14 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
         if (!boundary(b, starts, s->fn, s->start) || s->slot >= b->fn[s->fn].slots ||
             s->start >= s->end || (s->end != b->fn[s->fn].length &&
             !boundary(b, starts, s->fn, s->end))) reject(b, "invalid symbol range");
-        charge(b, i);
-        for (Id j = 0; j < i; j++) {
-            Symbol t = symbols[j];
-            if (s->fn == t.fn && s->slot == t.slot && s->start < t.end && t.start < s->end)
-                reject(b, "overlapping debug symbols");
+    }
+    if (n > 1) {
+        for (Id size = n; size > 1; size >>= 1) charge(b, n);
+        qsort(symbols, n, sizeof(Symbol), compare_symbols);
+        for (Id i = 1; i < n; i++) {
+            Symbol previous = symbols[i - 1], current = symbols[i];
+            if (current.fn == previous.fn && current.slot == previous.slot &&
+                current.start < previous.end) reject(b, "overlapping debug symbols");
         }
     }
     if (r.pos != r.end) reject(b, "trailing debug data");
