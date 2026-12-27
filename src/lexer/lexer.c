@@ -1,8 +1,16 @@
+#include <stdbool.h>
 #include "core/storage.h"
-#include <ctype.h>
 #include <string.h>
 #include "lexer/token.h"
 #include "diagnostics/error.h"
+
+static bool letter(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static bool digit(unsigned char c) {
+    return c >= '0' && c <= '9';
+}
 
 static Buffer *storage;
 static Token *tokens;
@@ -95,7 +103,7 @@ static char *scan(char *p, int line, int indent, int depth) {
             while (*p && *p != '\n') p++;
             continue;
         }
-        if (isspace((unsigned char)*p)) {
+        if ((*p >= '\t' && *p <= '\r') || *p == ' ') {
             if (start) indent += *p == '\t' ? 4 : 1;
             p++;
             continue;
@@ -109,20 +117,20 @@ static char *scan(char *p, int line, int indent, int depth) {
         Token *t = emit(0, line, indent, p);
         char *begin = p;
         unsigned char c = *p++;
-        if (isalpha(c) || c == '_') {
+        if (letter(c) || c == '_') {
             t->kind = NAME;
-            while (isalnum((unsigned char)*p) || *p == '_') p++;
-        } else if (isdigit(c)) {
+            while (letter(*p) || digit(*p) || *p == '_') p++;
+        } else if (digit(c)) {
             t->kind = NUMBER;
-            while (isdigit((unsigned char)*p)) p++;
-            if (*p == '.' && isdigit((unsigned char)p[1])) {
+            while (digit(*p)) p++;
+            if (*p == '.' && digit(p[1])) {
                 p++;
-                while (isdigit((unsigned char)*p)) p++;
+                while (digit(*p)) p++;
             }
             if (*p == 'e' || *p == 'E') {
                 p++;
                 if (*p == '+' || *p == '-') p++;
-                while (isdigit((unsigned char)*p)) p++;
+                while (digit(*p)) p++;
             }
         } else if (c == '-' && *p == '>') {
             t->kind = ARROW;
