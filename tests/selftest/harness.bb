@@ -58,5 +58,6 @@ pub fn diagnostic_position(path, stderr, expected, location)
     assert_equal(lines[2], "      | " + repeated(col - 1) + "^", "wrong caret placement: " + path)
     assert_equal(lines[len(lines) - 1], "", "diagnostic needs a trailing newline: " + path)
     for i in 3..len(lines) - 1
+        if starts_with(lines[i], "  ... ") and find(lines[i], " frames omitted ...") >= 0 { continue }
         assert_true(starts_with(lines[i], "  at ") and find(lines[i], "pc ") >= 0, "invalid stack frame: " + path)
 
