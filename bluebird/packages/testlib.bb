@@ -4,10 +4,11 @@ pub fn assert_true(condition: bool, message: string) -> none
     if not condition { throw TestError(message) }
 
 pub fn assert_equal(actual, expected, message: string) -> none
-    if actual != expected { throw TestError(message) }
+    if actual != expected
+        throw TestError(message + ": expected " + string(expected) + ", got " + string(actual))
 
 pub fn assert_bytes_equal(actual: bytes, expected: bytes, message: string) -> none
-    assert_equal(actual, expected, message)
+    if actual != expected { throw TestError(message) }
 
 pub fn expect_error(name: string, body: callable) -> none
     try

@@ -166,7 +166,9 @@ static BBStatus bb_impl_listen(BBContext *ctx) {
     if (backlog <= 0) return network_error(ctx, "backlog must be positive");
     int fd = socket(address.storage.ss_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) return network_error(ctx, "cannot create listener");
-    if (bind(fd, (struct sockaddr *)&address.storage, address.size) < 0 ||
+    int reuse = 1;
+    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse) < 0 ||
+        bind(fd, (struct sockaddr *)&address.storage, address.size) < 0 ||
         listen(fd, (int)backlog) < 0) {
         close(fd);
         return network_error(ctx, "cannot bind or listen");

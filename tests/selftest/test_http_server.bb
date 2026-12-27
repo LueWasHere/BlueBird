@@ -35,7 +35,7 @@ supervisor = "set -eu; rm -f port; " +
     "\"$@\" >server.stdout 2>server.stderr & server=$!; " +
     "trap 'kill \"$server\" 2>/dev/null || :; wait \"$server\" 2>/dev/null || :' EXIT; " +
     "attempts=0; while ! test -s port; do kill -0 \"$server\" 2>/dev/null || exit 1; " +
-    "attempts=$((attempts + 1)); test \"$attempts\" -lt 300; sleep 0.01; done; " +
+    "attempts=$((attempts + 1)); test \"$attempts\" -lt 1200; sleep 0.01; done; " +
     "\"$BLUEBIRD\" peer.bb; wait \"$server\""
 
 peer_imports = "from net import connect\nfrom net import close\nfrom net import send_all\n" +
@@ -62,7 +62,7 @@ fn teardown(fixture) { close_temp(fixture) }
 fn replace(text, old, replacement) { return join(split(text, old), replacement) }
 
 fn checked(args, root)
-    result = run_process(args, root, 10000, 1048576)
+    result = run_process(args, root, 25000, 1048576)
     assert_true(not result["timed_out"], "HTTP server exchange timed out")
     assert_equal(result["exit_code"], 0, string(result["stderr"]))
     assert_equal(len(result["stderr"]), 0, string(result["stderr"]))

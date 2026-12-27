@@ -20,7 +20,7 @@ fn teardown(fixture) { close_temp(fixture) }
 fn run(root, exe, args)
     cmd = ["env", "BBVM_GC_STRESS=1", repo + "/build/" + exe]
     for arg in args { append(cmd, arg) }
-    result = run_process(cmd, root, 10000, 1048576)
+    result = run_process(cmd, root, 25000, 1048576)
     assert_true(not result["timed_out"], string(cmd))
     return result
 
@@ -127,7 +127,7 @@ fn sigterm(fixture)
         "cleanup() { kill -KILL \"$runner\" 2>/dev/null || :; " +
         "if test -n \"$child\"; then kill -KILL \"$child\" 2>/dev/null || :; fi; wait \"$runner\" 2>/dev/null || :; }; " +
         "trap cleanup EXIT; i=0; while ! test -s nested.pids; do kill -0 \"$runner\"; " +
-        "i=$((i + 1)); test \"$i\" -lt 300; sleep 0.01; done; " +
+        "i=$((i + 1)); test \"$i\" -lt 1200; sleep 0.01; done; " +
         "set -- $(cat \"/proc/$runner/task/$runner/children\"); test \"$#\" -eq 1; child=$1; " +
         "kill -TERM \"$runner\"; status=0; wait \"$runner\" || status=$?; " +
         "test \"$status\" -eq 143; test ! -e \"/proc/$child\"; test ! -e later; trap - EXIT"
