@@ -56,6 +56,9 @@ static int same(const struct stat *a, const struct stat *b) {
 }
 
 static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
+    struct stat info;
+    if (stat(m->path, &info)) { perror(m->path); exit(1); }
+    if (!S_ISREG(info.st_mode)) fail(-1, "%s: expected a regular source file", m->path);
     FILE *file = fopen(m->path, "rb");
     if (!file) { perror(m->path); exit(1); }
     enum { CHUNK = 16 * 1024 };
@@ -64,9 +67,14 @@ static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
     do {
         source = reserve(input, n + CHUNK + 1, 1, -1);
         size_t got = fread(source + n, 1, CHUNK, file);
-        if (ferror(file) || memchr(source + n, 0, got)) {
+        const char *nul = memchr(source + n, 0, got);
+        if (nul) {
             fclose(file);
-            fail(-1, "expected a readable text file");
+            fail(-1, "%s: unexpected NUL at byte %zu", m->path, (size_t)(nul - source));
+        }
+        if (ferror(file)) {
+            fclose(file);
+            fail(-1, "%s: expected a readable text file", m->path);
         }
         n += got;
     } while (!feof(file));

@@ -1030,8 +1030,8 @@ def generate_markdown(prefix, results, summary_rows, metadata, startup_ms):
         if value:
             lines.append(f"- {key}: {value}")
     build = metadata.get("build", {})
-    lines.append(f"- BlueBird self-build: `{build.get('bluebird_cc')} "
-                 f"{build.get('bluebird_cflags')}`")
+    lines.append(f"- BlueBird build (user reported, unverified): `{build.get('bluebird_cc') or 'unknown'} "
+                 f"{build.get('bluebird_cflags') or 'unknown'}`")
     lines.append(f"- Warm-up launches per cell: {metadata['methodology']['warmups']}")
     lines.append(f"- Measured launches per cell: {metadata['methodology']['rounds']}")
     lines.append(f"- Child timeout: {metadata['methodology']['timeout_seconds']} s")
@@ -1281,12 +1281,12 @@ def main():
                         help="maximum workload calls per steady batch (default 100000)")
     parser.add_argument("--skip-steady", action="store_true",
                         help="skip direct steady-state measurements")
-    parser.add_argument("--bluebird-cc", default="cc",
-                        help="C compiler used to build BlueBird itself (metadata only)")
-    parser.add_argument("--bluebird-cflags", default="-O3 -DNDEBUG",
-                        help="CFLAGS used to build BlueBird itself (metadata only)")
+    parser.add_argument("--bluebird-cc", default=None,
+                        help="user-reported BlueBird compiler (unverified)")
+    parser.add_argument("--bluebird-cflags", default=None,
+                        help="user-reported BlueBird flags (unverified)")
     parser.add_argument("--output-prefix", type=Path,
-                        default=ROOT / "benchmarks" / "results" /
+                        default=ROOT / "build" / "benchmarks" /
                         "cross-language-expanded-linux-x86_64",
                         help="output path prefix for JSON/CSV/Markdown")
     parser.add_argument("--list", action="store_true",
@@ -1696,6 +1696,7 @@ def main():
         "versions": versions,
         "toolchains": toolchains,
         "build": {
+            "bluebird_build_verified": False,
             "bluebird_cc": args.bluebird_cc,
             "bluebird_cflags": args.bluebird_cflags,
             "c_flags": FLAGS["c"],

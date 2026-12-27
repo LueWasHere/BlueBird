@@ -49,8 +49,8 @@ except ImportError:  # pragma: no cover
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = ROOT / "benchmarks" / "results" / "cross-language-expanded-linux-x86_64.json"
-DEFAULT_OUTPUT_DIR = ROOT / "benchmarks" / "results" / "graphs"
-DEFAULT_DASHBOARD = ROOT / "benchmarks" / "results" / "dashboard.html"
+DEFAULT_OUTPUT_DIR = ROOT / "build" / "benchmarks" / "graphs"
+DEFAULT_DASHBOARD = ROOT / "build" / "benchmarks" / "dashboard.html"
 
 CANONICAL_LANGUAGES = [
     "bluebird", "bbvm", "c", "cpp", "rust", "go", "java",

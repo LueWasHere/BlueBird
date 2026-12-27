@@ -495,6 +495,7 @@ image runners, inspection and disassembly.
 - `bluebird main.bb` and `bluebird run main.bb` compile and run in memory.
   `bluebird check main.bb` compiles and verifies source in memory without
   running it. `run` and `check` also accept saved `.bbc` images.
+  Use `check --no-native` to disable native loading. For saved images, `check --module-root DIR` accepts a package directory. Structural checks skip provider loading and initialization, so they cannot confirm availability or ABI compatibility.
 - `bluebird build main.bb -o main.bbc` writes a portable image.
   `bluebird main.bbc` and standalone `bbvm main.bbc` use the same C
   loader, verifier and runtime. The standalone runner needs no compiler.

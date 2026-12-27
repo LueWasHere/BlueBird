@@ -52,7 +52,7 @@ travels with it. An out-of-range write still fails.
 ## Quick start
 
 On Linux, install GNU Make and a C17 compiler such as GCC. The clone command
-uses Git and GitHub CLI. The regression suite also uses OpenSSL for loopback TLS tests.
+uses Git and GitHub CLI. Building the network provider and running `make test` or `make docs-test` requires pkg-config and OpenSSL development headers and libraries (on Ubuntu, `pkg-config` and `libssl-dev`).
 
 ```sh
 gh repo clone LueWasHere/BlueBird
@@ -104,7 +104,7 @@ that boundary and checks the panic at 94.
 ```bluebird
 fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
     guard nth <= 93 else
-        panic ValueError("nth > 93 overflows Uint64")
+        throw ValueError("nth > 93 overflows Uint64")
 
     if nth == 0 { return 0 }
 
@@ -130,7 +130,7 @@ print(fib_idiomatic(10))
 
 ```bluebird
 fn fib_naive( nth: Uint8 ) -> Uint64 | !ValueError {
-    guard ( nth > 93 ) { panic ValueError("Fibonacci overflow beyond 93rd term."); }
+    guard ( nth > 93 ) { throw ValueError("Fibonacci overflow beyond 93rd term."); }
 
     if (nth == 0) { return 0; }
 
@@ -546,7 +546,7 @@ so we can discuss the design. Include tests for the behavior you change.
 
 ## License
 
-[MIT](LICENSE) © 2025 [Adam S. Duncan](https://adamduncan.greyarea.icu)
+[MIT](LICENSE) © 2025 Adam S. Duncan
 
 <p align="center"><em>“Let your programs fly free as a bluebird”</em></p>
 
