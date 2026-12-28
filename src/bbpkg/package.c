@@ -948,8 +948,15 @@ bool bb_pkg_inspect(const char *archive_path, FILE *out, char *err, size_t err_c
     return true;
 }
 
+typedef struct {
+    const char *name;
+    const LoadedPkg *pkg;
+    const char *archive_sha;
+    bool has_archive_sha;
+} PreloadedPkg;
+
 static bool install_internal(const char *dir, bool frozen, bool offline, bool force_update,
-                             char *err, size_t err_cap) {
+                             const PreloadedPkg *preloaded, char *err, size_t err_cap) {
     char proj_real[PATH_MAX];
     BbProjectManifest pm = {0};
     BbLockfile existing_lock = {0};
@@ -1010,6 +1017,30 @@ static bool install_internal(const char *dir, bool frozen, bool offline, bool fo
                                strcmp(prev->version, d->version) == 0 &&
                                prev->kind == d->kind &&
                                strcmp(prev->source, d->source) == 0;
+
+        if (preloaded && strcmp(preloaded->name, d->name) == 0) {
+            // Reuse already-fetched and validated package without a second read/fetch.
+            resolved[i].meta = preloaded->pkg->meta;
+            resolved[i].file_count = preloaded->pkg->file_count;
+            strcpy(resolved[i].tree_sha256, preloaded->pkg->tree_sha256);
+            for (size_t f = 0; f < preloaded->pkg->file_count; f++) {
+                resolved[i].files[f] = preloaded->pkg->files[f];
+                resolved[i].files[f].data = malloc(preloaded->pkg->files[f].size + 1);
+                if (!resolved[i].files[f].data) {
+                    resolved[i].file_count = f;
+                    snprintf(err, err_cap, "out of memory");
+                    goto fail;
+                }
+                if (preloaded->pkg->files[f].size > 0)
+                    memcpy(resolved[i].files[f].data, preloaded->pkg->files[f].data,
+                           preloaded->pkg->files[f].size);
+                resolved[i].files[f].data[preloaded->pkg->files[f].size] = 0;
+            }
+            strcpy(le->tree_sha256, preloaded->pkg->tree_sha256);
+            le->has_sha256 = preloaded->has_archive_sha;
+            if (preloaded->has_archive_sha) strcpy(le->sha256, preloaded->archive_sha);
+            continue;
+        }
 
         if (d->kind == BBPKG_SRC_PATH) {
             char src_path[PATH_MAX];
@@ -1193,11 +1224,304 @@ fail:
 }
 
 bool bb_pkg_install(const char *dir, bool frozen, bool offline, char *err, size_t err_cap) {
-    return install_internal(dir, frozen, offline, false, err, err_cap);
+    return install_internal(dir, frozen, offline, false, NULL, err, err_cap);
 }
 
 bool bb_pkg_update(const char *dir, char *err, size_t err_cap) {
-    return install_internal(dir, false, false, true, err, err_cap);
+    return install_internal(dir, false, false, true, NULL, err, err_cap);
+}
+
+bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err_cap) {
+    if (!opts || opts->kind == BBPKG_SRC_NONE || !opts->source || !opts->source[0]) {
+        snprintf(err, err_cap, "missing package source");
+        return false;
+    }
+    if (strlen(opts->source) >= 512) {
+        snprintf(err, err_cap, "dependency source too long");
+        return false;
+    }
+    if (opts->kind == BBPKG_SRC_PATH || opts->kind == BBPKG_SRC_ARCHIVE) {
+        if (!bb_valid_rel_path(opts->source, true)) {
+            snprintf(err, err_cap, "invalid relative path '%s'", opts->source);
+            return false;
+        }
+        if (opts->ca_bundle) {
+            snprintf(err, err_cap, "--ca-bundle is only valid with --url https://...");
+            return false;
+        }
+    } else if (opts->kind == BBPKG_SRC_URL) {
+        bool is_https = strncmp(opts->source, "https://", 8) == 0;
+        bool is_http = strncmp(opts->source, "http://", 7) == 0;
+        if (!is_https && !is_http) {
+            snprintf(err, err_cap, "URL must begin with http:// or https://");
+            return false;
+        }
+        if (opts->ca_bundle) {
+            if (!is_https) {
+                snprintf(err, err_cap, "--ca-bundle requires an https:// URL");
+                return false;
+            }
+            if (strlen(opts->ca_bundle) >= 512 || !bb_valid_rel_path(opts->ca_bundle, true)) {
+                snprintf(err, err_cap, "invalid --ca-bundle path '%s'", opts->ca_bundle);
+                return false;
+            }
+        }
+    }
+
+    char proj_real[PATH_MAX];
+    BbProjectManifest pm = {0};
+    BbLockfile existing_lock = {0};
+    bool has_lock = false;
+    if (!load_project_files(dir, proj_real, &pm, &existing_lock, &has_lock, err, err_cap))
+        return false;
+
+    if (pm.dep_count >= BBPKG_MAX_DEPS) {
+        snprintf(err, err_cap, "too many dependencies (max %d)", BBPKG_MAX_DEPS);
+        bb_project_free(&pm);
+        bb_lock_free(&existing_lock);
+        return false;
+    }
+
+    LoadedPkg loaded = {0};
+    char arc_sha[65] = {0};
+    bool has_arc_sha = false;
+    bool ok = false;
+
+    if (opts->kind == BBPKG_SRC_PATH) {
+        char src_path[PATH_MAX];
+        if (snprintf(src_path, sizeof src_path, "%s/%s", proj_real, opts->source) >= (int)sizeof src_path) {
+            snprintf(err, err_cap, "dependency path too long");
+            goto done;
+        }
+        if (!load_pkg_from_dir(src_path, NULL, &loaded, err, err_cap)) goto done;
+    } else {
+        uint8_t *bytes = NULL;
+        size_t size = 0;
+        if (opts->kind == BBPKG_SRC_ARCHIVE) {
+            char arc_path[PATH_MAX];
+            if (snprintf(arc_path, sizeof arc_path, "%s/%s", proj_real, opts->source) >= (int)sizeof arc_path) {
+                snprintf(err, err_cap, "archive path too long");
+                goto done;
+            }
+            if (!read_regular_file(arc_path, BBPKG_MAX_ARCHIVE_BYTES, &bytes, &size, err, err_cap))
+                goto done;
+        } else {
+            char ca_path[PATH_MAX];
+            const char *ca_arg = NULL;
+            if (opts->ca_bundle) {
+                if (snprintf(ca_path, sizeof ca_path, "%s/%s", proj_real, opts->ca_bundle) >= (int)sizeof ca_path) {
+                    snprintf(err, err_cap, "ca_bundle path too long");
+                    goto done;
+                }
+                ca_arg = ca_path;
+            }
+            if (!bb_http_fetch(opts->source, ca_arg, fetch_timeout_ms(), &bytes, &size, err, err_cap))
+                goto done;
+        }
+        bb_sha256_bytes_hex(bytes, size, arc_sha);
+        has_arc_sha = true;
+        bool parsed = load_pkg_from_archive_bytes(bytes, size, NULL, &loaded, err, err_cap);
+        free(bytes);
+        if (!parsed) goto done;
+    }
+
+    for (size_t i = 0; i < pm.dep_count; i++) {
+        if (strcmp(pm.deps[i].name, loaded.meta.name) == 0) {
+            snprintf(err, err_cap, "dependency '%s' already exists in bbpkg.toml", loaded.meta.name);
+            goto done;
+        }
+    }
+
+    bool prev_locked_and_synced = false;
+    if (has_lock) {
+        char dummy[128];
+        prev_locked_and_synced = lock_matches_manifest(&pm, &existing_lock, dummy, sizeof dummy);
+    } else if (pm.dep_count == 0) {
+        prev_locked_and_synced = true;
+        strcpy(existing_lock.module_root, pm.module_root);
+    }
+
+    BbDepSpec *grown = realloc(pm.deps, (pm.dep_count + 1) * sizeof *grown);
+    if (!grown) {
+        snprintf(err, err_cap, "out of memory");
+        goto done;
+    }
+    pm.deps = grown;
+    BbDepSpec *added = &pm.deps[pm.dep_count++];
+    memset(added, 0, sizeof *added);
+    strcpy(added->name, loaded.meta.name);
+    strcpy(added->version, loaded.meta.version);
+    added->kind = opts->kind;
+    strcpy(added->source, opts->source);
+    if (has_arc_sha) {
+        strcpy(added->sha256, arc_sha);
+        added->has_sha256 = true;
+    } else if (opts->pin) {
+        strcpy(added->sha256, loaded.tree_sha256);
+        added->has_sha256 = true;
+    }
+    if (opts->ca_bundle) {
+        strcpy(added->ca_bundle, opts->ca_bundle);
+        added->has_ca_bundle = true;
+    }
+
+    char *manifest_text = NULL;
+    size_t manifest_len = 0;
+    if (!bb_project_format(&pm, &manifest_text, &manifest_len)) {
+        snprintf(err, err_cap, "failed formatting bbpkg.toml");
+        goto done;
+    }
+    char mpath[PATH_MAX];
+    if (snprintf(mpath, sizeof mpath, "%s/bbpkg.toml", proj_real) >= (int)sizeof mpath) {
+        free(manifest_text);
+        snprintf(err, err_cap, "manifest path too long");
+        goto done;
+    }
+
+    if (opts->no_install) {
+        ok = write_file_atomic(mpath, manifest_text, manifest_len, 0644, err, err_cap);
+        free(manifest_text);
+        goto done;
+    }
+
+    if (prev_locked_and_synced) {
+        // Fast path: materialize only the newly added package and append it to bbpkg.lock.
+        char mod_root_real[PATH_MAX];
+        if (!mkdir_p_confined(proj_real, pm.module_root, mod_root_real, sizeof mod_root_real, err, err_cap) ||
+            !materialize_pkg(mod_root_real, &loaded, err, err_cap)) {
+            free(manifest_text);
+            goto done;
+        }
+        BbLockEntry *lgrown = realloc(existing_lock.entries, (existing_lock.count + 1) * sizeof *lgrown);
+        if (!lgrown) {
+            free(manifest_text);
+            snprintf(err, err_cap, "out of memory");
+            goto done;
+        }
+        existing_lock.entries = lgrown;
+        BbLockEntry *le = &existing_lock.entries[existing_lock.count++];
+        memset(le, 0, sizeof *le);
+        strcpy(le->name, loaded.meta.name);
+        strcpy(le->version, loaded.meta.version);
+        le->kind = opts->kind;
+        strcpy(le->source, opts->source);
+        strcpy(le->tree_sha256, loaded.tree_sha256);
+        le->has_sha256 = has_arc_sha;
+        if (has_arc_sha) strcpy(le->sha256, arc_sha);
+
+        char *lock_text = NULL;
+        size_t lock_len = 0;
+        char lpath[PATH_MAX];
+        if (!bb_lock_format(&existing_lock, &lock_text, &lock_len) ||
+            snprintf(lpath, sizeof lpath, "%s/bbpkg.lock", proj_real) >= (int)sizeof lpath) {
+            free(lock_text);
+            free(manifest_text);
+            snprintf(err, err_cap, "failed formatting bbpkg.lock");
+            goto done;
+        }
+        ok = write_file_atomic(mpath, manifest_text, manifest_len, 0644, err, err_cap) &&
+             write_file_atomic(lpath, lock_text, lock_len, 0644, err, err_cap);
+        free(lock_text);
+        free(manifest_text);
+    } else {
+        // Pre-existing manifest had unlocked edits: write manifest and run full install
+        // reusing the already-fetched package so it is not downloaded twice.
+        if (!write_file_atomic(mpath, manifest_text, manifest_len, 0644, err, err_cap)) {
+            free(manifest_text);
+            goto done;
+        }
+        free(manifest_text);
+        PreloadedPkg pre = {
+            .name = loaded.meta.name,
+            .pkg = &loaded,
+            .archive_sha = arc_sha,
+            .has_archive_sha = has_arc_sha,
+        };
+        ok = install_internal(dir, false, false, false, &pre, err, err_cap);
+    }
+
+done:
+    free_loaded_pkg(&loaded);
+    bb_project_free(&pm);
+    bb_lock_free(&existing_lock);
+    return ok;
+}
+
+bool bb_pkg_remove(const char *dir, const char *name, bool no_install, char *err, size_t err_cap) {
+    if (!bb_valid_ident(name)) {
+        snprintf(err, err_cap, "invalid dependency name '%s'", name ? name : "");
+        return false;
+    }
+    char proj_real[PATH_MAX];
+    BbProjectManifest pm = {0};
+    BbLockfile lock = {0};
+    bool has_lock = false;
+    if (!load_project_files(dir, proj_real, &pm, &lock, &has_lock, err, err_cap))
+        return false;
+
+    size_t idx = pm.dep_count;
+    for (size_t i = 0; i < pm.dep_count; i++) {
+        if (strcmp(pm.deps[i].name, name) == 0) { idx = i; break; }
+    }
+    if (idx == pm.dep_count) {
+        snprintf(err, err_cap, "dependency '%s' not found in bbpkg.toml", name);
+        bb_project_free(&pm);
+        bb_lock_free(&lock);
+        return false;
+    }
+
+    for (size_t i = idx + 1; i < pm.dep_count; i++) pm.deps[i - 1] = pm.deps[i];
+    pm.dep_count--;
+
+    char *manifest_text = NULL;
+    size_t manifest_len = 0;
+    char mpath[PATH_MAX];
+    if (!bb_project_format(&pm, &manifest_text, &manifest_len) ||
+        snprintf(mpath, sizeof mpath, "%s/bbpkg.toml", proj_real) >= (int)sizeof mpath) {
+        free(manifest_text);
+        snprintf(err, err_cap, "failed formatting bbpkg.toml");
+        bb_project_free(&pm);
+        bb_lock_free(&lock);
+        return false;
+    }
+
+    bool ok = write_file_atomic(mpath, manifest_text, manifest_len, 0644, err, err_cap);
+    free(manifest_text);
+
+    if (ok && !no_install) {
+        char mod_root_joined[PATH_MAX], mod_root_real[PATH_MAX];
+        if (snprintf(mod_root_joined, sizeof mod_root_joined, "%s/%s", proj_real, pm.module_root) < (int)sizeof mod_root_joined &&
+            realpath(mod_root_joined, mod_root_real) && path_inside(proj_real, mod_root_real)) {
+            char pkg_dir[PATH_MAX];
+            if (snprintf(pkg_dir, sizeof pkg_dir, "%s/%s", mod_root_real, name) < (int)sizeof pkg_dir)
+                rm_rf(pkg_dir);
+        }
+        if (has_lock) {
+            for (size_t i = 0; i < lock.count; i++) {
+                if (strcmp(lock.entries[i].name, name) == 0) {
+                    for (size_t j = i + 1; j < lock.count; j++) lock.entries[j - 1] = lock.entries[j];
+                    lock.count--;
+                    break;
+                }
+            }
+            char *lock_text = NULL;
+            size_t lock_len = 0;
+            char lpath[PATH_MAX];
+            if (!bb_lock_format(&lock, &lock_text, &lock_len) ||
+                snprintf(lpath, sizeof lpath, "%s/bbpkg.lock", proj_real) >= (int)sizeof lpath) {
+                free(lock_text);
+                snprintf(err, err_cap, "failed formatting bbpkg.lock");
+                ok = false;
+            } else {
+                ok = write_file_atomic(lpath, lock_text, lock_len, 0644, err, err_cap);
+                free(lock_text);
+            }
+        }
+    }
+
+    bb_project_free(&pm);
+    bb_lock_free(&lock);
+    return ok;
 }
 
 bool bb_pkg_verify(const char *dir, char *err, size_t err_cap) {

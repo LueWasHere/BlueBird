@@ -18,6 +18,8 @@ Run `build/bbpkg` from the repository root after building with `make`.
 | `bbpkg --help` | Print command usage and exit `0`. |
 | `bbpkg --version` | Print the build identifier and supported formats. |
 | `bbpkg init [DIR] [--name NAME]` | Create a starter `bbpkg.toml` in `DIR` (default `.`). Rejects an existing manifest. |
+| `bbpkg add [DIR] (--path PATH \| --archive FILE \| --url URL) [--ca-bundle FILE] [--pin] [--no-install]` | Resolve a package source, infer its module name, version, and digest, add `[dependencies.<name>]` to `bbpkg.toml`, and install + lock (unless `--no-install`). |
+| `bbpkg remove [DIR] NAME [--no-install]` | Remove `[dependencies.NAME]` from `bbpkg.toml`, remove it from `bbpkg.lock`, and delete its installed directory from `module_root` (unless `--no-install`). |
 | `bbpkg pack MODULE_DIR [-o FILE.bbpkg]` | Validate a module directory and write a deterministic ZIP-based `.bbpkg` archive. Default output is `<name>-<version>.bbpkg` in the current directory. |
 | `bbpkg inspect FILE.bbpkg` | Validate a `.bbpkg` archive without extracting it and print its module identity, version, archive SHA-256, tree SHA-256, and sorted file entries. |
 | `bbpkg install [DIR] [--frozen] [--offline]` | Resolve dependencies from `bbpkg.toml`, verify digests against `bbpkg.lock` (creating or updating `bbpkg.lock` unless `--frozen`), and atomically materialize each package into `module_root`. |
@@ -78,6 +80,28 @@ ca_bundle = "certs/ca.pem"
     - `url`: an `http://` or `https://` URL pointing to a `.bbpkg` archive.
   - `sha256` (optional): 64 lowercase hexadecimal characters. For `archive` and `url` sources it pins the archive's raw SHA-256 digest (`sha256sum`). For `path` sources it pins the package's canonical `tree_sha256`.
   - `ca_bundle` (optional, valid only with `https://` URLs): path relative to the project directory pointing to a PEM certificate authority file.
+
+### Adding and removing dependencies from the CLI
+
+`bbpkg add` infers `<name>` and `version` directly from the target module's
+`bluebird.toml` (or `.bbpkg` archive) so you do not need to edit `bbpkg.toml`
+by hand:
+
+- `--path PATH` adds a local directory dependency. Pass `--pin` to also record
+  its `tree_sha256` as `sha256` in `bbpkg.toml`.
+- `--archive FILE` inspects a local `.bbpkg` archive and automatically pins its
+  archive `sha256` in `bbpkg.toml`.
+- `--url URL [--ca-bundle FILE]` fetches and validates the `.bbpkg` once,
+  automatically pins its archive `sha256` in `bbpkg.toml`, and materializes it
+  without a second network request.
+- `--no-install` updates `bbpkg.toml` after validating the source without
+  modifying `module_root` or `bbpkg.lock`.
+- Adding a dependency name that already exists in `bbpkg.toml` fails without
+  modifying the manifest.
+
+`bbpkg remove [DIR] NAME` deletes `[dependencies.NAME]` from `bbpkg.toml` and,
+unless `--no-install` is passed, removes `NAME` from `bbpkg.lock` and
+`module_root` offline without re-fetching remaining dependencies.
 
 ## Package bundles (`.bbpkg`)
 

@@ -51,6 +51,7 @@ bool bb_valid_rel_path(const char *s, bool allow_parent);
 const char *bb_source_kind_name(BbSourceKind kind);
 bool bb_project_parse(const char *text, size_t len, BbProjectManifest *out,
                       char *err, size_t err_cap);
+bool bb_project_format(const BbProjectManifest *manifest, char **out_text, size_t *out_len);
 void bb_project_free(BbProjectManifest *manifest);
 bool bb_lock_parse(const char *text, size_t len, BbLockfile *out,
                    char *err, size_t err_cap);

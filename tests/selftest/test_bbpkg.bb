@@ -97,7 +97,9 @@ fn cli_usage_and_init(fixture)
     contains(string(help["stdout"]), "Usage: bbpkg", true)
     ver = run_cmd(root, [bbpkg, "--version"], 0)
     contains(string(ver["stdout"]), "bbpkg", true)
-    for bad in [[bbpkg], [bbpkg, "--unknown"], [bbpkg, "bogus"], [bbpkg, "pack"], [bbpkg, "inspect"]]
+    for bad in [[bbpkg], [bbpkg, "--unknown"], [bbpkg, "bogus"], [bbpkg, "pack"], [bbpkg, "inspect"],
+                [bbpkg, "add"], [bbpkg, "add", "--path", "a", "--archive", "b.bbpkg"],
+                [bbpkg, "remove"]]
         run_cmd(root, bad, 2)
 
     proj = root + "/app"
@@ -331,10 +333,87 @@ fn loopback_http_and_https_fetch(fixture)
              "! \"$BBPKG_BIN\" install"])
         assert_equal(res_f["exit_code"], 0, fail_mode + " must fail")
 
+fn add_and_remove_cli(fixture)
+    root = temp_path(fixture)
+    make_pure_module(root + "/vendor", "mathx", "1.0.0", 4)
+    make_pure_module(root + "/vendor", "geom", "2.1.0", 8)
+    make_pure_module(root + "/vendor", "netmod", "0.5.0", 11)
+    run_cmd(root, [bbpkg, "pack", root + "/vendor/geom", "-o", root + "/vendor/geom-2.1.0.bbpkg"], 0)
+    run_cmd(root, [bbpkg, "pack", root + "/vendor/netmod", "-o", root + "/payload.bbpkg"], 0)
+
+    cert = run_cmd(root, ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+        "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+        "-keyout", "key.pem", "-out", "ca.pem"], 0)
+    assert_equal(cert["exit_code"], 0, "cert generation")
+
+    proj = root + "/app"
+    invoke(["mkdir", "-p", proj], 0)
+    run_cmd(proj, [bbpkg, "init", "--name", "cli_app"], 0)
+
+    # 1. Add local path dependency (pinned with --pin).
+    run_cmd(proj, [bbpkg, "add", "--path", "../vendor/mathx", "--pin"], 0)
+    manifest = read_text(proj + "/bbpkg.toml")
+    contains(manifest, "[dependencies.mathx]", true)
+    contains(manifest, "version = \"1.0.0\"", true)
+    contains(manifest, "path = \"../vendor/mathx\"", true)
+    contains(manifest, "sha256 = \"", true)
+    run_cmd(proj, [bbpkg, "verify"], 0)
+
+    # Duplicate add must fail cleanly without corrupting bbpkg.toml.
+    dup = run_cmd(proj, [bbpkg, "add", "--path", "../vendor/mathx"], 1)
+    contains(string(dup["stderr"]), "already exists", true)
+
+    # 2. Add local archive dependency (automatically infers version + archive sha256).
+    run_cmd(proj, [bbpkg, "add", "--archive", "../vendor/geom-2.1.0.bbpkg"], 0)
+    manifest = read_text(proj + "/bbpkg.toml")
+    contains(manifest, "[dependencies.geom]", true)
+    contains(manifest, "version = \"2.1.0\"", true)
+    contains(manifest, "archive = \"../vendor/geom-2.1.0.bbpkg\"", true)
+    run_cmd(proj, [bbpkg, "verify"], 0)
+
+    # 3. Add HTTPS URL dependency over loopback (single fetch, auto-pinned sha256).
+    res_add = run_client(root, fixture_bin, "https:" + root + "/payload.bbpkg",
+        ["env", "BBPKG_BIN=" + bbpkg, "sh", "-c",
+         "set -eu; port=$(cat port); cd \"" + proj + "\"; " +
+         "exec \"$BBPKG_BIN\" add --url \"https://localhost:$port/netmod-0.5.0.bbpkg\" --ca-bundle ../ca.pem"])
+    assert_equal(res_add["exit_code"], 0, "add --url: " + string(res_add["stderr"]) + read_text(root + "/peer.stderr"))
+    manifest = read_text(proj + "/bbpkg.toml")
+    contains(manifest, "[dependencies.netmod]", true)
+    contains(manifest, "version = \"0.5.0\"", true)
+    contains(manifest, "ca_bundle = \"../ca.pem\"", true)
+    run_cmd(proj, [bbpkg, "verify"], 0)
+
+    # Run programs importing all three CLI-added dependencies.
+    write_text(proj + "/main.bb",
+        "from mathx import scale\nprint(scale(3))\n")
+    out = run_cmd(proj, [bluebird, "--module-root", ".bbpkg/modules", "main.bb"], 0)
+    assert_equal(string(out["stdout"]), "12\n", "run mathx after add")
+    write_text(proj + "/main_geom.bb", "from geom import scale\nprint(scale(3))\n")
+    out_g = run_cmd(proj, [bluebird, "--module-root", ".bbpkg/modules", "main_geom.bb"], 0)
+    assert_equal(string(out_g["stdout"]), "24\n", "run geom after add --archive")
+    write_text(proj + "/main2.bb", "from netmod import scale\nprint(scale(2))\n")
+    out2 = run_cmd(proj, [bluebird, "--module-root", ".bbpkg/modules", "main2.bb"], 0)
+    assert_equal(string(out2["stdout"]), "22\n", "run netmod after add --url")
+
+    # 4. Remove works completely offline without re-fetching remaining URL dep.
+    run_cmd(proj, [bbpkg, "remove", "geom"], 0)
+    manifest = read_text(proj + "/bbpkg.toml")
+    contains(manifest, "[dependencies.geom]", false)
+    contains(manifest, "[dependencies.mathx]", true)
+    contains(manifest, "[dependencies.netmod]", true)
+    invoke(["test", "!", "-e", proj + "/.bbpkg/modules/geom"], 0)
+    run_cmd(proj, [bbpkg, "verify"], 0)
+    run_cmd(proj, [bbpkg, "install", "--offline", "--frozen"], 0)
+
+    # Removing a nonexistent dependency fails cleanly.
+    missing = run_cmd(proj, [bbpkg, "remove", "geom"], 1)
+    contains(string(missing["stderr"]), "not found", true)
+
 run_fixtures_or_fail([
     test_case("CLI usage and init", cli_usage_and_init),
     test_case("pack and inspect determinism", pack_and_inspect_determinism),
     test_case("install verify and runner parity", install_verify_and_run_parity),
     test_case("frozen tamper and update", frozen_tamper_and_update),
-    test_case("loopback HTTP and HTTPS fetch", loopback_http_and_https_fetch)
+    test_case("loopback HTTP and HTTPS fetch", loopback_http_and_https_fetch),
+    test_case("add and remove dependencies from CLI", add_and_remove_cli)
 ], "", setup, teardown)

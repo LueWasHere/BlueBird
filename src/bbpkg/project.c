@@ -346,6 +346,54 @@ void bb_project_free(BbProjectManifest *manifest) {
     memset(manifest, 0, sizeof *manifest);
 }
 
+bool bb_project_format(const BbProjectManifest *manifest, char **out_text, size_t *out_len) {
+    *out_text = NULL;
+    *out_len = 0;
+
+    BbDepSpec *sorted = NULL;
+    if (manifest->dep_count > 0) {
+        sorted = malloc(manifest->dep_count * sizeof *sorted);
+        if (!sorted) return false;
+        memcpy(sorted, manifest->deps, manifest->dep_count * sizeof *sorted);
+        qsort(sorted, manifest->dep_count, sizeof *sorted, compare_dep);
+    }
+
+    size_t cap = 1024 + manifest->dep_count * 1536;
+    char *buf = malloc(cap);
+    if (!buf) { free(sorted); return false; }
+
+    size_t used = 0;
+    int w = snprintf(buf + used, cap - used,
+                     "format = 1\n\n[project]\nname = \"%s\"\nversion = \"%s\"\nmodule_root = \"%s\"\n",
+                     manifest->name, manifest->version, manifest->module_root);
+    if (w < 0 || (size_t)w >= cap - used) { free(buf); free(sorted); return false; }
+    used += (size_t)w;
+
+    for (size_t i = 0; i < manifest->dep_count; i++) {
+        const BbDepSpec *d = &sorted[i];
+        w = snprintf(buf + used, cap - used,
+                     "\n[dependencies.%s]\nversion = \"%s\"\n%s = \"%s\"\n",
+                     d->name, d->version, bb_source_kind_name(d->kind), d->source);
+        if (w < 0 || (size_t)w >= cap - used) { free(buf); free(sorted); return false; }
+        used += (size_t)w;
+        if (d->has_sha256) {
+            w = snprintf(buf + used, cap - used, "sha256 = \"%s\"\n", d->sha256);
+            if (w < 0 || (size_t)w >= cap - used) { free(buf); free(sorted); return false; }
+            used += (size_t)w;
+        }
+        if (d->has_ca_bundle) {
+            w = snprintf(buf + used, cap - used, "ca_bundle = \"%s\"\n", d->ca_bundle);
+            if (w < 0 || (size_t)w >= cap - used) { free(buf); free(sorted); return false; }
+            used += (size_t)w;
+        }
+    }
+
+    free(sorted);
+    *out_text = buf;
+    *out_len = used;
+    return true;
+}
+
 bool bb_lock_parse(const char *text, size_t len, BbLockfile *out,
                    char *err, size_t err_cap) {
     memset(out, 0, sizeof *out);

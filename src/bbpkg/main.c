@@ -11,6 +11,9 @@ static void print_usage(FILE *out) {
     fputs(
         "Usage: bbpkg [--help | --version]\n"
         "       bbpkg init [DIR] [--name NAME]\n"
+        "       bbpkg add [DIR] (--path PATH | --archive FILE | --url URL)\n"
+        "           [--ca-bundle FILE] [--pin] [--no-install]\n"
+        "       bbpkg remove [DIR] NAME [--no-install]\n"
         "       bbpkg pack MODULE_DIR [-o FILE.bbpkg]\n"
         "       bbpkg inspect FILE.bbpkg\n"
         "       bbpkg install [DIR] [--frozen] [--offline]\n"
@@ -54,6 +57,73 @@ int main(int argc, char **argv) {
             }
         }
         if (!bb_pkg_init(dir, name, err, sizeof err)) {
+            fprintf(stderr, "bbpkg: %s\n", err);
+            return 1;
+        }
+        return 0;
+    }
+
+    if (!strcmp(cmd, "add")) {
+        const char *dir = NULL;
+        BbAddOptions opts = {0};
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--path") || !strcmp(argv[i], "--archive") || !strcmp(argv[i], "--url")) {
+                if (opts.kind != BBPKG_SRC_NONE || i + 1 >= argc || !argv[i + 1][0]) {
+                    print_usage(stderr);
+                    return 2;
+                }
+                opts.kind = !strcmp(argv[i], "--path") ? BBPKG_SRC_PATH :
+                            !strcmp(argv[i], "--archive") ? BBPKG_SRC_ARCHIVE : BBPKG_SRC_URL;
+                opts.source = argv[++i];
+            } else if (!strcmp(argv[i], "--ca-bundle")) {
+                if (opts.ca_bundle || i + 1 >= argc || !argv[i + 1][0]) {
+                    print_usage(stderr);
+                    return 2;
+                }
+                opts.ca_bundle = argv[++i];
+            } else if (!strcmp(argv[i], "--pin") && !opts.pin) {
+                opts.pin = true;
+            } else if (!strcmp(argv[i], "--no-install") && !opts.no_install) {
+                opts.no_install = true;
+            } else if (argv[i][0] == '-' || dir) {
+                print_usage(stderr);
+                return 2;
+            } else {
+                dir = argv[i];
+            }
+        }
+        if (opts.kind == BBPKG_SRC_NONE) {
+            print_usage(stderr);
+            return 2;
+        }
+        if (!bb_pkg_add(dir, &opts, err, sizeof err)) {
+            fprintf(stderr, "bbpkg: %s\n", err);
+            return 1;
+        }
+        return 0;
+    }
+
+    if (!strcmp(cmd, "remove")) {
+        const char *pos[2] = {NULL, NULL};
+        int npos = 0;
+        bool no_install = false;
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--no-install") && !no_install) {
+                no_install = true;
+            } else if (argv[i][0] == '-' || npos >= 2) {
+                print_usage(stderr);
+                return 2;
+            } else {
+                pos[npos++] = argv[i];
+            }
+        }
+        if (npos == 0) {
+            print_usage(stderr);
+            return 2;
+        }
+        const char *dir = npos == 2 ? pos[0] : NULL;
+        const char *name = npos == 2 ? pos[1] : pos[0];
+        if (!bb_pkg_remove(dir, name, no_install, err, sizeof err)) {
             fprintf(stderr, "bbpkg: %s\n", err);
             return 1;
         }

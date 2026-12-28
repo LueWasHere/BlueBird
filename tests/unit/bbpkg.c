@@ -197,6 +197,29 @@ static void test_project_and_lock_manifests(void) {
     assert(strcmp(pm.deps[2].name, "remote_mod") == 0);
     assert(pm.deps[2].kind == BBPKG_SRC_URL);
     assert(pm.deps[2].has_ca_bundle);
+
+    // Project manifest formatting round-trip.
+    char *pm_text = NULL;
+    size_t pm_len = 0;
+    assert(bb_project_format(&pm, &pm_text, &pm_len));
+    BbProjectManifest pm2 = {0};
+    assert(bb_project_parse(pm_text, pm_len, &pm2, err, sizeof err));
+    assert(strcmp(pm2.name, pm.name) == 0);
+    assert(strcmp(pm2.version, pm.version) == 0);
+    assert(strcmp(pm2.module_root, pm.module_root) == 0);
+    assert(pm2.dep_count == pm.dep_count);
+    for (size_t i = 0; i < pm.dep_count; i++) {
+        assert(strcmp(pm2.deps[i].name, pm.deps[i].name) == 0);
+        assert(strcmp(pm2.deps[i].version, pm.deps[i].version) == 0);
+        assert(pm2.deps[i].kind == pm.deps[i].kind);
+        assert(strcmp(pm2.deps[i].source, pm.deps[i].source) == 0);
+        assert(pm2.deps[i].has_sha256 == pm.deps[i].has_sha256);
+        assert(strcmp(pm2.deps[i].sha256, pm.deps[i].sha256) == 0);
+        assert(pm2.deps[i].has_ca_bundle == pm.deps[i].has_ca_bundle);
+        assert(strcmp(pm2.deps[i].ca_bundle, pm.deps[i].ca_bundle) == 0);
+    }
+    bb_project_free(&pm2);
+    free(pm_text);
     bb_project_free(&pm);
 
     // Default module_root when omitted.
