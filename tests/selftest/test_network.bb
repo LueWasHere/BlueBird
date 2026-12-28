@@ -209,9 +209,9 @@ fn failed_connect_and_bind_cleanup(fixture)
     install_port_helper(root)
     code = "from port_helper import load_port\n" + imports + "port = load_port()\nn = 0\nfor i in 0..64\n" +
         "    try { connect(\"127.0.0.1\", port, 1000) }\n" +
-        "    catch e: NetworkError { if e.message == \"cannot connect\" { n = n + 1 } }\n" +
+        "    catch e: NetworkError { if find(e.message, \"cannot connect: \") == 0 { n = n + 1 } }\n" +
         "    try { listen(\"127.0.0.1\", port, 4) }\n" +
-        "    catch e: NetworkError { if e.message == \"cannot bind or listen\" { n = n + 1 } }\n" +
+        "    catch e: NetworkError { if find(e.message, \"cannot bind or listen: \") == 0 { n = n + 1 } }\n" +
         "listener = listen(\"127.0.0.1\", 0, 4)\n" +
         "print(n, local_port(listener) > 0)\nclose(listener)\n"
     write_text(root + "/main.bb", code)
