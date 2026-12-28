@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static const BBApiV2 *resources;
-static const BBApi *api;
+static _Atomic(const BBApiV2 *) resources;
+static _Atomic(const BBApi *) api;
 enum { BOX_KIND = 1 };
 
 static void event(char marker) {

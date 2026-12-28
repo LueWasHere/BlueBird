@@ -23,8 +23,8 @@ typedef struct {
 } Socket;
 typedef struct { struct sockaddr_storage storage; socklen_t size; } Address;
 
-static const BBApiV3 *packed;
-static const BBApi *api;
+static _Atomic(const BBApiV3 *) packed;
+static _Atomic(const BBApi *) api;
 
 static BBStatus network_error(BBContext *ctx, const char *message) {
     return api->raise(ctx, "NetworkError", message, strlen(message));

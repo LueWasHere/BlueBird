@@ -27,6 +27,8 @@ Wrong argument types and exhausted VM resources can terminate execution.
 
 [`starts_with`](string.md#starts_with) · [`ends_with`](string.md#ends_with) · [`find`](string.md#find) · [`trim`](string.md#trim) · [`split`](string.md#split) · [`join`](string.md#join)
 
+[`byte_slice`](string.md#byte_slice) · [`slice_text`](string.md#slice_text) · [`lower`](string.md#lower) · [`upper`](string.md#upper) · [`replace`](string.md#replace) · [`repeat`](string.md#repeat)
+
 ## [std.collections](collections.md)
 
 [`contains`](collections.md#contains) · [`count`](collections.md#count) · [`reverse`](collections.md#reverse) · [`sum`](collections.md#sum)

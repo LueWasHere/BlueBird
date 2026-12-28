@@ -1,3 +1,4 @@
+from std.string import slice_text
 from std.string import ends_with
 from std.string import starts_with
 
@@ -7,19 +8,13 @@ fn end_index(path)
         end = end - 1
     return end
 
-fn segment(path, start, end)
-    part = ""
-    for i in start..end
-        part = part + path[i]
-    return part
-
 pub fn basename(path: string) -> string
     end = end_index(path)
     if end == 1 and path[0] == "/" { return "/" }
     start = end
     while start > 0 and path[start - 1] != "/"
         start = start - 1
-    return segment(path, start, end)
+    return slice_text(path, start, end)
 
 pub fn dirname(path: string) -> string
     end = end_index(path)
@@ -28,7 +23,7 @@ pub fn dirname(path: string) -> string
     if end == 0 { return "." }
     while end > 1 and path[end - 1] == "/"
         end = end - 1
-    return segment(path, 0, end)
+    return slice_text(path, 0, end)
 
 pub fn join_path(base: string, child: string) -> string
     if len(base) == 0 or starts_with(child, "/") { return child }

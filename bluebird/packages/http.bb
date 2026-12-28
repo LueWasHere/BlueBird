@@ -1,13 +1,19 @@
+from std.string import byte_slice
+from std.string import lower
+from std.string import split
+from std.string import trim
+
 # Parse one message from a caller-owned buffer. Incomplete input is retryable.
 fn incomplete(eof)
     if eof { throw HTTPError("truncated message") }
     return {"complete": false, "consumed": 0}
 
-fn span(data, first, last)
-    octets = []
-    for i in first..last
-        append(octets, data[i])
-    return bytes(octets)
+pub fn connection_closes(message: dict) -> bool
+    for pair in message["headers"]
+        if pair[0] == "connection"
+            for option in split(pair[1], ",")
+                if lower(trim(option)) == "close" { return true }
+    return false
 
 fn line_end(data, first, max_size)
     i = first
@@ -25,14 +31,6 @@ fn line_end(data, first, max_size)
 fn token(c)
     return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 33 or (c >= 35 and c <= 39) or c == 42 or c == 43 or c == 45 or c == 46 or c == 94 or c == 95 or c == 96 or c == 124 or c == 126
 
-fn lower(data, first, last)
-    result = []
-    for i in first..last
-        c = data[i]
-        if c >= 65 and c <= 90 { c = c + 32 }
-        append(result, c)
-    return string(bytes(result))
-
 fn field(data, first, last)
     colon = first
     while colon < last and token(data[colon])
@@ -48,7 +46,7 @@ fn field(data, first, last)
     for i in a..b
         c = data[i]
         if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid header value") }
-    return [lower(data, first, colon), string(span(data, a, b))]
+    return [lower(string(byte_slice(data, first, colon))), string(byte_slice(data, a, b))]
 
 fn fields(data, first, trailers)
     headers = []
@@ -86,12 +84,12 @@ fn request_line(data, stop)
     while b < stop and data[b] != 32
         if data[b] < 33 or data[b] > 126 { throw HTTPError("invalid target") }
         b = b + 1
-    if b == a + 1 or b == stop or span(data, b + 1, stop) != bytes("HTTP/1.1")
+    if b == a + 1 or b == stop or byte_slice(data, b + 1, stop) != bytes("HTTP/1.1")
         throw HTTPError("invalid request line")
-    return {"method": string(span(data, 0, a)), "target": string(span(data, a + 1, b))}
+    return {"method": string(byte_slice(data, 0, a)), "target": string(byte_slice(data, a + 1, b))}
 
 fn response_line(data, stop)
-    if stop < 13 or span(data, 0, 9) != bytes("HTTP/1.1 ") or data[12] != 32
+    if stop < 13 or byte_slice(data, 0, 9) != bytes("HTTP/1.1 ") or data[12] != 32
         throw HTTPError("invalid status line")
     status = 0
     for i in 9..12
@@ -101,7 +99,7 @@ fn response_line(data, stop)
     for i in 13..stop
         c = data[i]
         if (c < 32 and c != 9) or c == 127 { throw HTTPError("invalid reason phrase") }
-    return {"status": status, "reason": string(span(data, 13, stop))}
+    return {"status": status, "reason": string(byte_slice(data, 13, stop))}
 
 fn content_length(text, metadata)
     data = bytes(text)
@@ -133,7 +131,7 @@ fn framing(headers, request, metadata)
             if length >= 0 { throw HTTPError("duplicate Content-Length") }
             length = content_length(value, metadata)
         if name == "transfer-encoding"
-            if chunked or lower(bytes(value), 0, len(value)) != "chunked"
+            if chunked or lower(value) != "chunked"
                 throw HTTPError("unsupported Transfer-Encoding")
             chunked = true
     if request and not host { throw HTTPError("missing Host") }
@@ -283,7 +281,7 @@ fn parse(data, method, request, eof)
                 if length > 1048576 { throw HTTPError("body too large") }
                 if not eof { return incomplete(false) }
         if start + length > len(data) { return incomplete(eof) }
-        result["body"] = span(data, start, start + length)
+        result["body"] = byte_slice(data, start, start + length)
         result["trailers"] = []
         result["consumed"] = start + length
     result["complete"] = true

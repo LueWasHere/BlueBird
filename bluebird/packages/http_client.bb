@@ -1,5 +1,5 @@
-from std.string import split
-from std.string import trim
+from std.string import byte_slice
+from http import connection_closes
 from http import parse_response
 from http import parse_response_head
 from http import parse_chunk_head
@@ -54,26 +54,6 @@ fn request_head(method, host, port, target, length, close_after, default_port)
     if close_after { head = head + "Connection: close\r\n" }
     return bytes(head + "Content-Length: " + string(length) + "\r\n\r\n")
 
-fn tail(data, start)
-    rest = []
-    for i in start..len(data)
-        append(rest, data[i])
-    return bytes(rest)
-
-fn lower_ascii(text)
-    result = []
-    for octet in bytes(text)
-        if octet >= 65 and octet <= 90 { octet = octet + 32 }
-        append(result, octet)
-    return string(bytes(result))
-
-fn peer_closes(reply)
-    for pair in reply["headers"]
-        if pair[0] == "connection"
-            for option in split(pair[1], ",")
-                if lower_ascii(trim(option)) == "close" { return true }
-    return false
-
 fn read_reply(stream, method, timeout_ms, session)
     data = bytes([])
     eof = false
@@ -87,11 +67,11 @@ fn read_reply(stream, method, timeout_ms, session)
                 if session
                     if reply["consumed"] != len(data)
                         throw HTTPError("unexpected bytes after HTTP response")
-                    reply["reusable"] = not eof and not peer_closes(reply)
+                    reply["reusable"] = not eof and not connection_closes(reply)
                 return reply
             interim = interim + 1
             if interim > 16 { throw HTTPError("too many informational responses") }
-            data = tail(data, reply["consumed"])
+            data = byte_slice(data, reply["consumed"], len(data))
         else
             chunk = receive(stream, 16384, timeout_ms)
             eof = len(chunk) == 0
@@ -128,6 +108,7 @@ pub fn request_next(session: dict, method: string, target: string, body: bytes, 
         send_all(stream, head + body, timeout_ms)
         reply = read_reply(stream, method, timeout_ms, true)
     catch e: Error
+        if e.message == "socket is closed" { throw HTTPError("session closed") }
         close(stream)
         throw e
     if not reply["reusable"] { close(stream) }
@@ -162,7 +143,7 @@ fn stream_chunked(stream, data, consume, timeout_ms, head)
             data = data + stream_more(stream, timeout_ms)
             header = parse_chunk_head(data, false)
         left = header["size"]
-        data = tail(data, header["consumed"])
+        data = byte_slice(data, header["consumed"], len(data))
         if left == 0 { break }
         chunks = chunks + 1
         if chunks > 4096 { throw HTTPError("too many chunks") }
@@ -179,12 +160,12 @@ fn stream_chunked(stream, data, consume, timeout_ms, head)
                 for i in 0..left
                     append(octets, data[i])
                 consume(bytes(octets))
-                data = tail(data, left)
+                data = byte_slice(data, left, len(data))
                 left = 0
         while len(data) < 2
             data = data + stream_more(stream, timeout_ms)
         if data[0] != 13 or data[1] != 10 { throw HTTPError("invalid chunk terminator") }
-        data = tail(data, 2)
+        data = byte_slice(data, 2, len(data))
     trailer = parse_trailer_section(data, false)
     while not trailer["complete"]
         data = data + stream_more(stream, timeout_ms)
@@ -203,7 +184,7 @@ fn stream_download(stream, method, consume, timeout_ms)
         head = parse_response_head(data, method, eof)
         if head["complete"]
             if head["status"] == 101 { throw HTTPError("HTTP upgrade is unsupported") }
-            data = tail(data, head["consumed"])
+            data = byte_slice(data, head["consumed"], len(data))
             if head["status"] >= 200 { break }
             interim = interim + 1
             if interim > 16 { throw HTTPError("too many informational responses") }

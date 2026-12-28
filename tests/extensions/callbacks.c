@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 static BBContext *outer;
 static BBPersistent saved_fn, saved_cell;
 
