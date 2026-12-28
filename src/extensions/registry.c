@@ -205,7 +205,7 @@ size_t bb_native_retained(BBImage *b) {
 
 void bb_native_shutdown(BBImage *b) {
     NativeRuntime *r = b->native;
-    if (!r) return;
+    if (!r || r->owner != native_thread() || r->active || r->initializing) return;
     r->initializing = true;
     if (r->count && b->trace_gc)
         fprintf(stderr, "gc native retained at shutdown=%zu\n", r->count);

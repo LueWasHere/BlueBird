@@ -146,6 +146,8 @@ void *bb_cache_alloc(BBImage *b, size_t count, size_t size) {
 void bb_free(BBImage *b) {
     if (!b) return;
     bb_native_shutdown(b);
+    // A foreign thread or active provider must leave the entire image alive.
+    if (b->native) return;
     for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
     free(b->runtime_errors);
     if (b->fn)
