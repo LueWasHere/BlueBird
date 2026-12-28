@@ -82,6 +82,7 @@ fn discovery(fixture)
     write_text(root + "/helper.bb", "panic TestError(\"not a discovered test\")\n")
     invoke(["ln", "-s", "helper.bb", root + "/test_fake.bb"], 0)
     invoke(["mkdir", root + "/test_directory.bb"], 0)
+    checked(run(root, "bluebird", ["test", root, "--filter", "_fake"]), 1, "SKIP ")
     full = checked(run(root, "bluebird", ["test", root, "--timeout-ms", "500"]), 1, "intentional")
     expected = "RUN test_a.bb\nfirst\nPASS test_a.bb\nRUN test_fail.bb\nFAIL test_fail.bb\n" +
         "RUN test_hang.bb\nTIMEOUT test_hang.bb\nRUN test_z.bb\nlast\nPASS test_z.bb\n" +

@@ -1,4 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
+#include <fcntl.h>
 #include "cli/test_runner.h"
 
 #include <dirent.h>
@@ -95,18 +96,35 @@ static Outcome run_file(const char *path, long timeout_ms, bool no_native) {
     if (start < 0) return RUNNER_ERROR;
     int64_t deadline = start + (int64_t)timeout_ms * 1000000;
     fflush(NULL);
+    int launch[2];
+    if (pipe2(launch, O_CLOEXEC) < 0) return RUNNER_ERROR;
     pid_t pid = fork();
-    if (pid < 0) return RUNNER_ERROR;
+    if (pid < 0) {
+        close(launch[0]);
+        close(launch[1]);
+        return RUNNER_ERROR;
+    }
     if (pid == 0) {
-        if (setpgid(0, 0) < 0) _exit(125);
+        close(launch[0]);
+        if (setpgid(0, 0) < 0) goto failed;
         if (no_native)
             execl("/proc/self/exe", "bluebird", "run", "--no-native", path, (char *)NULL);
         else
             execl("/proc/self/exe", "bluebird", "run", path, (char *)NULL);
+failed:
+        (void)write(launch[1], "!", 1);
         _exit(125);
     }
     /* Either process can establish the group before the child execs. */
     (void)setpgid(pid, pid);
+    close(launch[1]);
+    // Successful exec closes the write end, independent of the test exit code.
+    char marker;
+    ssize_t launch_error;
+    do {
+        launch_error = read(launch[0], &marker, 1);
+    } while (launch_error < 0 && errno == EINTR);
+    close(launch[0]);
     for (;;) {
         if (interrupted) {
             stop_child(pid);
@@ -115,7 +133,9 @@ static Outcome run_file(const char *path, long timeout_ms, bool no_native) {
         int status;
         pid_t done = waitpid(pid, &status, WNOHANG);
         if (done == pid) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) == 125) return RUNNER_ERROR;
+            if (launch_error != 0) return RUNNER_ERROR;
+            if (WIFSIGNALED(status))
+                fprintf(stderr, "%s terminated by signal %d\n", path, WTERMSIG(status));
             return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? PASSED : FAILED;
         }
         if (done < 0 && errno != EINTR) return RUNNER_ERROR;
@@ -181,7 +201,11 @@ int test_command(int argc, char **argv) {
             runner_error = true;
             continue;
         }
-        if (!S_ISREG(info.st_mode)) { free(path); continue; }
+        if (!S_ISREG(info.st_mode)) {
+            fprintf(stderr, "SKIP %s (not a regular file)\n", path);
+            free(path);
+            continue;
+        }
         printf("RUN %s\n", name);
         Outcome result = run_file(path, timeout, no_native);
         free(path);
