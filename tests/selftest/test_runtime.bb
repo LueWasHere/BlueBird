@@ -41,6 +41,23 @@ fn independent_layouts(fixture)
         source = source + f"fn f{index}(n) " + "{\n" + body + "return v99" + tail + "\n}\n"
     execute(fixture, source + "print(f3(1))", "406\n")
 
+fn disjoint_scopes(fixture)
+    statements = repeat_text("if true { local_value = 1; sum = sum + local_value }\n", 4400)
+    execute(fixture, "fn test_slots() {\nsum = 0\n" + statements + "return sum\n}\nprint(test_slots())", "4400\n")
+
+fn large_class_set(fixture)
+    lines = []
+    for i in 0..300
+        append(lines, f"class Shape{i}" + " { value = 7; fn get() { return this.value } }")
+    execute(fixture, join(lines, "\n") + "\nprint(Shape299().get())", "7\n")
+
+fn straight_line_slots(fixture)
+    declarations = []
+    for i in 0..3400 { append(declarations, f"v{i} = {i}") }
+    body = repeat_text("v0 = v0 + 1\n", 55000)
+    execute(fixture, "fn wide_block() {\n" + join(declarations, "\n") + "\n" +
+            body + "return v0 + v3399\n}\nprint(wide_block())", "58399\n")
+
 fn wide_frames(fixture)
     body = ""
     for i in 0..320 { body = body + f"x{i} = {i}\n" }
@@ -106,7 +123,9 @@ fn unwind_and_heap(fixture)
     assert_true(peak(live, count - 30, count) <= peak(live, 10, 40) + 4096, "live heap did not stabilize")
     print(f"GC: {count} collections, peak {peak(live, 0, count)} live bytes after sweep")
 
-cases = [test_case("independent layouts", independent_layouts), test_case("wide frames", wide_frames),
+cases = [test_case("wide straight-line block", straight_line_slots),
+    test_case("disjoint lexical scopes", disjoint_scopes),
+    test_case("many class layouts", large_class_set), test_case("independent layouts", independent_layouts), test_case("wide frames", wide_frames),
     test_case("many functions and parameters", many_functions), test_case("long expression", long_expression),
     test_case("large source", large_source), test_case("large instruction stream", large_instructions),
     test_case("long branch chain", long_branch_chain), test_case("large input diagnostic", large_input_diagnostic),
