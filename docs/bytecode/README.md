@@ -129,7 +129,7 @@ Tags in a range correspond to the listed types in ascending order.
 | 6–9 | Uint8, Uint16, Uint32, Uint64 | unsigned integer of named width |
 | 10–11 | float32, float64 | finite IEEE 754 binary32 or binary64 |
 | 12–13 | Ufloat32, Ufloat64 | same, nonnegative |
-| 14 | char | one byte |
+| 14 | char | one ASCII byte (0–127), materialized as a string |
 | 15 | string | vector(u8), valid UTF-8 |
 
 Strings may contain zero bytes. A name is a string constant ID with nonempty
@@ -523,3 +523,7 @@ Keep the compiler front end shared with the future native backend.
 These extensions have no assigned wire representation in 0.1. The
 [proposed 0.2 profile](../extensions/bytecode.md) specifies callable values
 and native dependencies separately.
+
+### Native module limit
+
+A saved image can declare at most 128 native modules. The image reader and both launchers use this limit. The entry function runs only as the image entry point. It cannot be called as an ordinary function.

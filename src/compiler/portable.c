@@ -897,7 +897,7 @@ static int write_image(const char *path, const char *output) {
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
-    if (!output) {
+    if (!output || !strcmp(output, "-")) {
         // Run the same packed sections used for .bbc, without touching disk.
         unsigned char *bytes = malloc(offset);
         if (!bytes) fail(-1, "out of memory");
@@ -912,6 +912,12 @@ static int write_image(const char *path, const char *output) {
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
         if (!image) fail(0, "%s", error);
         if (options.check) { bb_free(image); return 0; }
+        if (output) {
+            bool written = fwrite(bytes, 1, offset, stdout) == offset && !fflush(stdout);
+            bb_free(image);
+            if (!written) perror("stdout");
+            return !written;
+        }
         BBSource context = {0};
         bool ok = load_providers(image, options.launch, source_manifest, error, sizeof error);
         select_module(0);

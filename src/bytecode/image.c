@@ -251,7 +251,9 @@ static void constants(BBImage *b) {
             c->start = take(b, &r, c->length);
             utf8(b, (Reader){c->start, r.pos});
         } else if (tag == 1 || tag == 14) {
-            if (read_le(b, &r, 1) > 1 && tag == 1) reject(b, "invalid boolean");
+            Id byte = read_le(b, &r, 1);
+            if (tag == 1 && byte > 1) reject(b, "invalid boolean");
+            if (tag == 14 && byte >= 128) reject(b, "char requires one ASCII byte");
         } else if (tag >= 2 && tag <= 9) {
             take(b, &r, 1u << ((tag - 2) % 4));
         } else if (tag >= 10 && tag <= 13) {
@@ -358,6 +360,11 @@ static void functions(BBImage *b) {
     b->functions = count(b, &r, 32);
     if (b->entry >= b->functions) reject(b, "invalid entry ID");
     b->fn = allocate(b, b->functions, sizeof(Function));
+    // Bucket on the owner and the name bytes, since distinct constant
+    // indices may represent the same name. Zero terminates each chain.
+    Id *heads = allocate(b, b->functions, sizeof *heads);
+    Id *links = allocate(b, b->functions, sizeof *links);
+    unsigned char *initializers = allocate(b, b->classes + 1, 1);
     size_t pos = 0, size = b->sections[6].end - b->sections[6].pos;
     for (Id i = 0; i < b->functions; i++) {
         Function *f = &b->fn[i];
@@ -384,12 +391,24 @@ static void functions(BBImage *b) {
             ((flags & 8) && f->arity) ||
             (f->owner != ABSENT && literal(b, f->name, "init") != !!(flags & 4)))
             reject(b, "invalid function flags or owner");
-        charge(b, i);
-        for (Id j = 0; j < i; j++) {
-            Function *g = &b->fn[j];
-            if (g->owner == f->owner && ((g->flags & flags & 12) || same(b, g->name, f->name)))
+        if (f->owner != ABSENT && (flags & 12)) {
+            if (initializers[f->owner] & flags) reject(b, "duplicate function or initializer");
+            initializers[f->owner] |= flags & 12;
+        }
+        Constant key = b->pool[f->name];
+        uint32_t hash = 2166136261u ^ f->owner;
+        charge(b, key.length);
+        for (Id k = 0; k < key.length; k++)
+            hash = (hash ^ b->bytes[key.start + k]) * 16777619u;
+        Id bucket = hash % b->functions;
+        for (Id link = heads[bucket]; link; link = links[link - 1]) {
+            Function *other = &b->fn[link - 1];
+            charge(b, 1);
+            if (other->owner == f->owner && same(b, other->name, f->name))
                 reject(b, "duplicate function or initializer");
         }
+        links[i] = heads[bucket];
+        heads[bucket] = i + 1;
         if (f->slots < f->arity + (flags & 1) || f->slots > MAX_SLOTS)
             reject(b, "invalid frame size");
         f->slot = allocate(b, f->slots, sizeof(Binding));

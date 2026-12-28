@@ -120,6 +120,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                 }
                 Id type = mode == 0 ? f->slot[x].type : mode == 1 ? b->global[x].type :
                           mode == 2 ? b->pool[x].tag : 5;
+                // A char literal becomes a one-byte string in the VM.
+                if (mode == 2 && type == 14) type = 15;
                 if ((op == 0x41 || op == 0x42 || op == 0x36) && type && type != 1)
                     reject(b, "expected boolean");
                 if ((op == 0x91 || op == 0x92) && type && type != 15 && !is_error(b, type))
@@ -165,8 +167,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                 break;
             }
             if (x >= b->functions || b->fn[x].owner != ABSENT) reject(b, "invalid callee");
+            if (x == b->entry) reject(b, "entry is not callable");
             if (op == 0xb0) {
-                if (x == b->entry) reject(b, "entry is not callable");
                 if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
                     reject(b, "expected callable destination");
                 in->base = x; // LOAD_FUNCTION has no argument window.

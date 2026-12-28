@@ -9,6 +9,7 @@ Use `bluebird --help`, `bbvm --help` or `bluebird sdk --help` to see usage.
 |---|---|
 | `bluebird [run] FILE.bb` | Compile, verify and execute in memory. |
 | `bluebird check FILE.bb` | Check source and dependencies without running the program or saving bytecode. |
+| `bluebird --version` or `bbvm --version` | Show the build identifier and supported image versions. |
 | `bluebird build FILE.bb [-o FILE.bbc]` | Save verified bytecode. The default output is a sibling file with the extension replaced. |
 | `bluebird [run] FILE.bbc` or `bbvm FILE.bbc` | Run a compiled image. Only the compiler accepts source. |
 | `bluebird verify FILE.bbc` | Check the image without executing it. |
@@ -53,3 +54,14 @@ code to stdout. Use one query at a time with `bluebird sdk` to get the target
 (`--target`), ABI version (`--abi`), header directory (`--include-dir`),
 compiler flags (`--cflags`) or linker flags (`--ldflags`).
 See the [SDK guide](../extensions/sdk.md) for a complete build.
+
+## Image names and output streams
+
+The compiler recognizes regular files beginning with the four bytes `BBVM`
+even without the `.bbc` suffix. The suffix still selects the image reader
+for a damaged image. Use `-o -` with `build` or `disasm` to write to stdout.
+The compiler verifies a built image before streaming it. New regular outputs
+respect the process umask. Replacing a file preserves its permission bits.
+
+The build identifier defaults to `git describe --always --tags` in a checkout
+and `development` for an unversioned source archive. Set `VERSION` when packaging.

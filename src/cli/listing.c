@@ -278,6 +278,7 @@ int list_image(const char *input, const char *output, bool assembly) {
     char error[256];
     BBImage *b = bb_load(input, error, sizeof error);
     if (!b) { fprintf(stderr, "%s: BBVM: %s\n", input, error); return 1; }
+    if (output && !strcmp(output, "-")) output = NULL;
     OutputFile file;
     if (output && !open_output(&file, input, output)) { bb_free(b); return 1; }
     FILE *stream = output ? file.stream : stdout;

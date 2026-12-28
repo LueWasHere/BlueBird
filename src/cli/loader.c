@@ -176,7 +176,7 @@ bool load_providers(BBImage *b, LaunchOptions options, SourceManifest source,
         return false;
     }
     // Check the entire dependency set before dlopen can run any constructors.
-    static Plan plans[128];
+    static Plan plans[MAX_PROVIDERS];
     size_t n = 0;
     for (Id i = 0; i < b->externals; i += b->external[i].module->count) {
         if (n == sizeof plans / sizeof *plans) {
