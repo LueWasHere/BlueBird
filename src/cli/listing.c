@@ -80,6 +80,10 @@ static void directory(FILE *out, BBImage *b) {
             b->sections[8].pos ? "present" : "absent");
     fprintf(out, "Constants %u   Types %u   Globals %u   Functions %u   Classes %u   Handlers %u\n",
             b->constants, b->types, b->globals, b->functions, b->classes, b->handlers);
+    Id cached = 0;
+    for (Id i = 0; i < b->functions; i++) if (b->fn[i].ins) cached++;
+    fprintf(out, "Decoded cache: %u/%u functions, %zu/%u bytes including constants\n",
+            (unsigned)cached, (unsigned)b->functions, (size_t)b->cached_bytes, (unsigned)MAX_FILE);
     fputs("\nSection       ID   Offset     Bytes   Status\n", out);
     Reader r = {offset, offset+count*24};
     for (Id i = 0; i < count; i++) {

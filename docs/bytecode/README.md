@@ -527,3 +527,16 @@ and native dependencies separately.
 ### Native module limit
 
 A saved image can declare at most 128 native modules. The image reader and both launchers use this limit. The entry function runs only as the image entry point. It cannot be called as an ordinary function.
+
+## Reader and execution costs
+
+The verifier indexes exception handlers per function in declaration order.
+Definite initialization and reference freshness use one working bitset pair
+and snapshots at the function entry, jump targets and handler destinations.
+Straight-line code therefore needs one snapshot per function. Statically
+incompatible operand families fail verification. Dynamic operands and
+value-dependent conditions such as narrowing remain runtime checks.
+
+`bluebird inspect` reports decoded functions and cache bytes, including
+cached constants. The optional 16 MiB cache is separate from the image
+and verification budgets. Execution falls back to decoding uncached functions.

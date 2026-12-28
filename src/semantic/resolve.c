@@ -14,6 +14,15 @@ static int count, next_slot, base;
 static Node **functions, *current;
 static int function_count, has_values;
 
+// The image has one descriptor per slot. Only recycle plain mutable locals
+// whose address never escaped and whose lexical scope has ended.
+static int free_slots[4096], free_count;
+
+static int recyclable(Node *n) {
+    return n->form == ASSIGN && !n->type && !n->immutable && !n->shared &&
+           !n->through_ref && !n->addressed;
+}
+
 int uses_function_values(void) { return has_values; }
 
 static Node *find_function(Token *t) {
@@ -207,7 +216,7 @@ static void bind(Node *n, int local) {
         n->slot = old->slot;
     } else {
         if (n->form == WRITE) fail(offset, "undefined reference");
-        n->slot = allocate(offset);
+        n->slot = free_count && recyclable(n) ? free_slots[--free_count] : allocate(offset);
         names = reserve(&bindings, (size_t)count + 1, sizeof *names, offset);
         names[count++] = n;
         n->declaration = 1;
@@ -216,6 +225,7 @@ static void bind(Node *n, int local) {
 
 static void resolve_function(Node *fn) {
     int enclosing_slots = next_slot;
+    free_count = 0;
     next_slot = 0;
     current = fn;
     base = count;
@@ -228,6 +238,7 @@ static void resolve_function(Node *fn) {
     count = base;
     base = 0;
     fn->slot_count = next_slot;
+    free_count = 0;
     next_slot = enclosing_slots;
     current = NULL;
 }
@@ -384,6 +395,10 @@ int resolve(Node *root) {
             if (may_return_ref) n->binding->addressed = 1;
             if (n->body) bind(n->body, 0);
         }
+    }
+    if (current) {
+        for (int i = saved; i < count && free_count < 4096; i++)
+            if (recyclable(names[i])) free_slots[free_count++] = names[i]->slot;
     }
     count = saved;
     depth--;
