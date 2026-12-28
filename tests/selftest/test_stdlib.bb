@@ -61,6 +61,12 @@ fn math(fixture)
         " 0, 8))\ntry { print(clamp(1, 3, 2)) }\ncatch e { print(e) }\n", "6 0 8\n1 5 8 0 3\ninvalid clamp bounds\n", "")
 
 fn string_operations(fixture)
+    both(fixture, "from std.string import replace\nfrom std.string import repeat\n" +
+        "from std.string import upper\nfrom std.string import lower\nfrom std.string import slice_text\n" +
+        "sample = repeat(\"Ab\", 20000)\nprint(len(replace(sample, \"Ab\", \"z\")), slice_text(sample, 0, 4))\n" +
+        "print(lower(\"ÉABC!\"), upper(\"aßb\"), trim(string(bytes([11, 120, 12]))))\n" +
+        "try { print(slice_text(sample, -1, 2)) }\ncatch e: ValueError { print(e.type) }\n",
+        "20000 AbAb\nÉabc! AßB x\nValueError\n", "")
     both(fixture, "from std.string import starts_with\nfrom std.string import ends_with\nfrom" +
         " std.string import find\nfrom std.string import trim\nfrom std.string impo" +
         "rt split\nfrom std.string import join\nprint(starts_with(\"blue\", \"bl\"), en" +

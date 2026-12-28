@@ -13,7 +13,7 @@ __attribute__((constructor)) static void loaded(void) { record('L'); }
 __attribute__((destructor)) static void unloaded(void) { record('U'); }
 
 #ifndef NO_INIT
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 
 static void shutdown_provider(void *state) {
     (void)state;

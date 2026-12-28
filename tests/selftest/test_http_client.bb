@@ -96,7 +96,9 @@ fn sequential_requests_share_one_connection(fixture)
         "print(first[\"status\"], first[\"reusable\"], string(first[\"body\"]))\n" +
         "second = request_next(session, \"GET\", \"/two\", bytes([]), 1000)\n" +
         "print(second[\"status\"], second[\"reusable\"], string(second[\"body\"]))\n" +
-        "close_session(session)\n", "200 true one\n200 false two\n")
+        "try { request_next(session, \"GET\", \"/three\", bytes([]), 1000) }\n" +
+        "catch e: HTTPError { print(e.message) }\n" +
+        "close_session(session)\n", "200 true one\n200 false two\nsession closed\n")
 
 fn stream_fixed_length(fixture)
     exchanges = [[bytes("POST /stream HTTP/1.1\r\nHost: 127.0.0.1:"), bytes("\r\nConnection: close\r\nContent-Length: 3\r\n\r\n") +

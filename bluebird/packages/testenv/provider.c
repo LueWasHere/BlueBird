@@ -17,8 +17,8 @@
 enum { TEMP_DIR_KIND = 1, MAX_OUTPUT = 1048576, MAX_ARGS = 128, MAX_ARG_BYTES = 4096 };
 typedef struct { char path[sizeof "/tmp/bluebird-test.XXXXXX"]; int fd; bool removed; } Temp;
 typedef struct { int read_fd, write_fd; uint8_t *data; size_t size; } Capture;
-static const BBApiV3 *packed;
-static const BBApi *api;
+static _Atomic(const BBApiV3 *) packed;
+static _Atomic(const BBApi *) api;
 extern char **environ;
 
 static BBStatus fail(BBContext *ctx, const char *message) {

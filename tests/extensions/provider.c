@@ -10,7 +10,7 @@
 _Static_assert(offsetof(BBApi, flags) == 12, "fixed prefix");
 _Static_assert(sizeof(BBHandle) == 8, "token size");
 
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 static BBPersistent saved;
 static BBHandle stale;
 int cleanups, shutdowns;
