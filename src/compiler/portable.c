@@ -18,7 +18,7 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct, callables;
+static bool direct, callables, preserve_arguments;
 static Buffer declarations;
 
 
@@ -43,17 +43,45 @@ static void patch(Section *s, Id at, Id x) {
     for (unsigned i = 0; i < 4; i++) p[at+i] = (unsigned char)(x >> (8*i));
 }
 
+// Keep offsets, not pointers: appending a constant can relocate the pool.
+// Bucket chains use one-based indices so zero denotes an empty bucket.
+typedef struct { Id offset, size, next; } PoolEntry;
+static Buffer entries;
+static Id buckets[16384];
+
+static Id intern(Id start) {
+    const unsigned char *bytes = (unsigned char *)pool.bytes.data + start;
+    Id size = pool.size - start;
+    uint32_t hash = 2166136261u;
+    for (Id i = 0; i < size; i++) hash = (hash ^ bytes[i]) * 16777619u;
+    Id *head = &buckets[hash % (sizeof buckets / sizeof *buckets)];
+    PoolEntry *items = entries.data;
+    for (Id link = *head; link; link = items[link-1].next) {
+        PoolEntry entry = items[link-1];
+        if (entry.size == size && !memcmp((unsigned char *)pool.bytes.data + entry.offset, bytes, size)) {
+            pool.size = start;
+            return link - 1;
+        }
+    }
+    items = reserve(&entries, pool.count + 1, sizeof *items, -1);
+    items[pool.count] = (PoolEntry){start, size, *head};
+    *head = pool.count + 1;
+    return pool.count++;
+}
+
 static Id text(const char *name) {
+    Id start = pool.size;
     size_t len = strlen(name);
     number(&pool, 15, 1);
     word(&pool, len);
     append(&pool, name, len);
-    return pool.count++;
+    return intern(start);
 }
 
 static Id literal(Token *t, Id *mode) {
     *mode = 2;
-    if (t->kind == STRING) return text(t->text);
+    Id start = pool.size;
+    if (t->kind == STRING) return text(t->literal);
     if (t->kind == NAME) {
         number(&pool, 1, 1);
         number(&pool, !strcmp(t->text, "true"), 1);
@@ -70,7 +98,7 @@ static Id literal(Token *t, Id *mode) {
         number(&pool, v.type == REAL ? 11 : v.type == U64 ? 9 : 5, 1);
         number(&pool, bits, 8);
     }
-    return pool.count++;
+    return intern(start);
 }
 
 static Class *owners[256];
@@ -127,9 +155,7 @@ static Id temps(Id count) {
 static void line(Token *t) {
     if (options.strip || options.no_map || fn.last_location == pc()) return;
     fn.last_location = pc();
-    const char *source_text = module_source(t->module);
-    int col = 1;
-    while (col <= t->offset && source_text[t->offset-col] != '\n') col++;
+    int col = t->column ? t->column : 1;
     word(&locations, fn.id);
     word(&locations, pc());
     word(&locations, t->module);
@@ -320,11 +346,11 @@ static void expression(Node *n, Id d) {
             else if (n->global) move(x, n->binding->entry, 1);
             else move(x, slot(n), 0);
         }
-        base = arguments(n->args, &count, callables || uses_function_values());
+        base = arguments(n->args, &count, preserve_arguments);
         line(t);
         if (n->form == CALL) {
             op(n->function->provider ? 0xb2 : 0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
-        } else if (n->form == INDIRECT && (uses_function_values() || callables)) {
+        } else if (n->form == INDIRECT && preserve_arguments) {
             callables = true;
             op(0xb1, 0); arg(n->discard ? ABSENT : d); arg(x);
         } else if (n->form == METHOD) {
@@ -821,6 +847,9 @@ static void generate(Node *root, int slots) {
             }
         }
     }
+    // Freeze call lowering before emission. Incidental profile upgrades
+    // such as OPEN_FILE must not affect later argument or call opcodes.
+    preserve_arguments = callables || uses_function_values();
     function(NULL, root, slots, main_fn);
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION && !n->provider) {

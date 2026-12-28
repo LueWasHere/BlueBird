@@ -161,9 +161,11 @@ Examples 06 and 07 deliberately end in errors to demonstrate diagnostics.
 
 ### Passing functions
 
-Pass a named function directly, including functions from the standard library.
+Import a standard library function explicitly before passing it as a value.
 
 ```bluebird
+from std.math import gcd
+
 fn apply(operation: callable, a, b)
     return operation(a, b)
 
