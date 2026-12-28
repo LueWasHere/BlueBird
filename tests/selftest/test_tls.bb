@@ -35,6 +35,12 @@ fn exchange(fixture, hostname, trust, mode, expected)
         "    result = request_tls(\"GET\", \"" + hostname + "\", load_port(), \"/\", bytes([]), " +
         "\"" + trust + "\", 1500)\n    print(result[\"status\"], list(result[\"body\"]))\n" +
         "catch e: NetworkError\n    print(e.type)\n"
+    if mode == "retry_read"
+        code = "from port_helper import load_port\nfrom net import tls_connect\n" +
+            "from net import receive\nfrom net import send_all\nfrom net import close\n" +
+            "s = tls_connect(\"localhost\", load_port(), \"ca.pem\", 2000)\n" +
+            "try { print(receive(s, 1, 15)) }\ncatch e: NetworkError { print(e.message) }\n" +
+            "send_all(s, bytes(\"Q\"), 2000)\nprint(string(receive(s, 1, 2000)))\nclose(s)\n"
     write_text(root + "/main.bb", code)
     build = run_process([cmd, "build", "main.bb", "--release", "--strip"], root, 10000, 1048576)
     assert_equal(build["exit_code"], 0, string(build["stderr"]))
@@ -47,12 +53,14 @@ fn exchange(fixture, hostname, trust, mode, expected)
         assert_equal(stderr, "", string(args))
         assert_equal(string(result["stdout"]), expected, string(args))
 
+fn retry_read(fixture) { exchange(fixture, "localhost", "ca.pem", "retry_read", "receive timed out\nR\n") }
 fn trusted(fixture) { exchange(fixture, "localhost", "ca.pem", "accept", "200 [0, 255]\n") }
 fn untrusted(fixture) { exchange(fixture, "localhost", "", "reject", "NetworkError\n") }
 fn abrupt(fixture) { exchange(fixture, "localhost", "ca.pem", "abrupt", "NetworkError\n") }
 fn mismatch(fixture) { exchange(fixture, "127.0.0.1", "ca.pem", "reject", "NetworkError\n") }
 
-run_fixtures_or_fail([test_case("explicit trust", trusted),
+run_fixtures_or_fail([test_case("receive after timeout", retry_read),
+    test_case("explicit trust", trusted),
     test_case("untrusted certificate", untrusted),
     test_case("abrupt TLS EOF", abrupt),
     test_case("endpoint mismatch", mismatch)], "", setup, teardown)

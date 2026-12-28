@@ -1,3 +1,5 @@
+from http import scan_head
+from http import body_progress
 from std.string import byte_slice
 from http import connection_closes
 from http import parse_request
@@ -7,26 +9,40 @@ from net import receive
 from net import send_all
 from net import close
 
+fn request_status(message)
+    if message == "unsupported HTTP version" { return 505 }
+    if message == "body too large" or message == "HTTP request wire buffer too large" { return 413 }
+    if message == "header section too large" or message == "too many headers" { return 431 }
+    if message == "unsupported Transfer-Encoding" { return 501 }
+    return 400
+
 fn read_request(stream, data, timeout_ms)
     eof = false
-    head_checked = false
+    wire = list(data)
+    head = {}
+    cursor = 0
+    state = []
     while true
-        if not head_checked
-            head = parse_request_head(data, eof)
-            if head["complete"]
+        if len(head) == 0
+            end = scan_head(wire, cursor, eof)
+            cursor = len(wire)
+            if end >= 0
+                head = parse_request_head(bytes(wire), eof)
+                if head["length"] < 0 { head["length"] = 0 }
                 for field in head["headers"]
                     if field[0] == "expect" { return [417, {}, data] }
                 if head["method"] == "CONNECT" { return [501, {}, data] }
-                head_checked = true
-        if head_checked
-            parsed = parse_request(data, eof)
-            if parsed["complete"] { return [0, parsed, data] }
+        if len(head) > 0
+            next = body_progress(wire, head, state, eof)
+            state = next[1]
+            if next[0]
+                packed = bytes(wire)
+                return [0, parse_request(packed, eof), packed]
         chunk = receive(stream, 16384, timeout_ms)
         eof = len(chunk) == 0
-        if eof and len(data) == 0 { return [-1, {}, data] }
-        if len(data) + len(chunk) > 2097152
-            throw HTTPError("HTTP request wire buffer too large")
-        data = data + chunk
+        if eof and len(wire) == 0 { return [-1, {}, data] }
+        if len(wire) + len(chunk) > 2097152 { throw HTTPError("HTTP request wire buffer too large") }
+        for c in chunk { append(wire, c) }
 
 fn response_head(status, length, close_after)
     if status < 200 or status > 599
@@ -55,7 +71,7 @@ fn respond(stream, handler, timeout_ms, max_requests)
         try
             result = read_request(stream, data, timeout_ms)
         catch e: HTTPError
-            send_response(stream, "", {"status": 400, "body": bytes([])}, true, timeout_ms)
+            send_response(stream, "", {"status": request_status(e.message), "body": bytes([])}, true, timeout_ms)
             return
         if result[0] == -1 { return }
         if result[0] != 0
@@ -133,7 +149,7 @@ fn respond_stream(stream, consume, handler, produce, timeout_ms)
     try
         result = stream_head(stream, timeout_ms)
     catch e: HTTPError
-        send_response(stream, "", {"status": 400, "body": bytes([])}, true, timeout_ms)
+        send_response(stream, "", {"status": request_status(e.message), "body": bytes([])}, true, timeout_ms)
         return
     if len(result) == 0 { return }
     head = result[0]
