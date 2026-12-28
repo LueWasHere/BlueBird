@@ -119,7 +119,8 @@ The response adds a `reusable` flag. A close-delimited response or
 `Connection: close` retires the socket. A transfer or parser error also
 closes it and propagates to the caller. Call `close_session(session)`
 when done. The session performs one request at a time and never retries
-a failed request automatically.
+a failed request automatically. A request on a retired session raises
+`HTTPError("session closed")`. Open a new session before sending the next request.
 
 ### Streaming client bodies
 
