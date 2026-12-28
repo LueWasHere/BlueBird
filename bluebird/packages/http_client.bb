@@ -1,3 +1,5 @@
+from http import scan_head
+from http import body_progress
 from std.string import byte_slice
 from http import connection_closes
 from http import parse_response
@@ -55,12 +57,25 @@ fn request_head(method, host, port, target, length, close_after, default_port)
     return bytes(head + "Content-Length: " + string(length) + "\r\n\r\n")
 
 fn read_reply(stream, method, timeout_ms, session)
-    data = bytes([])
+    wire = []
+    cursor = 0
+    head = {}
+    state = []
     eof = false
     interim = 0
     while true
-        reply = parse_response(data, method, eof)
-        if reply["complete"]
+        if len(head) == 0
+            end = scan_head(wire, cursor, eof)
+            cursor = len(wire)
+            if end >= 0 { head = parse_response_head(bytes(wire), method, eof) }
+        done = false
+        if len(head) > 0
+            next = body_progress(wire, head, state, eof)
+            state = next[1]
+            done = next[0]
+        if done
+            data = bytes(wire)
+            reply = parse_response(data, method, eof)
             status = reply["status"]
             if status == 101 { throw HTTPError("HTTP upgrade is unsupported") }
             if status >= 200
@@ -71,13 +86,16 @@ fn read_reply(stream, method, timeout_ms, session)
                 return reply
             interim = interim + 1
             if interim > 16 { throw HTTPError("too many informational responses") }
-            data = byte_slice(data, reply["consumed"], len(data))
+            wire = list(byte_slice(data, reply["consumed"], len(data)))
+            cursor = 0
+            head = {}
+            state = []
         else
             chunk = receive(stream, 16384, timeout_ms)
             eof = len(chunk) == 0
-            if len(data) + len(chunk) > 2097152
+            if len(wire) + len(chunk) > 2097152
                 throw HTTPError("HTTP response wire buffer too large")
-            data = data + chunk
+            for c in chunk { append(wire, c) }
 
 fn single_request(stream, method, wire, timeout_ms)
     reply = {}

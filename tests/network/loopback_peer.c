@@ -32,6 +32,13 @@ static int exchange(int connection, unsigned port, const char *mode) {
     }
     if (accepted != 1) goto done;
 
+    if (!strcmp(mode, "retry_read")) {
+        // Send the reply only after the client has observed its read timeout.
+        char signal;
+        if (SSL_read(tls, &signal, 1) != 1 || signal != 'Q') goto done;
+        if (SSL_write(tls, "R", 1) == 1) status = 0;
+        goto done;
+    }
     char expected[256], request[256];
     int length = snprintf(expected, sizeof expected,
         "GET / HTTP/1.1\r\nHost: localhost:%u\r\n"
