@@ -829,7 +829,7 @@ def generate_summary_rows(results, manifest, languages):
                                  "not_run")
             sstats = steady.get("stats") if steady_status == "ok" else None
             steady_relative_cpython = None
-            if (sstats and cpython_steady and sstats.get("median_ms")
+            if (lang not in ("lua", "luajit") and sstats and cpython_steady and sstats.get("median_ms")
                     and sstats["median_ms"] > 0):
                 steady_relative_cpython = cpython_steady / sstats["median_ms"]
             steady_per_param = None
@@ -1110,6 +1110,8 @@ def generate_markdown(prefix, results, summary_rows, metadata, startup_ms):
     # Steady relative to CPython
     lines.append("## Relative steady-state performance against CPython")
     lines.append("")
+    lines.append("Lua and LuaJIT measure process CPU time and are excluded from wall-clock ratios.")
+    lines.append("")
     lines.append("`CPython steady median / implementation steady median`; "
                  "values above 1 mean faster than CPython's direct in-process "
                  "measurement. Only successful, directly measured steady-state "
@@ -1265,21 +1267,21 @@ def main():
     parser.add_argument("--size", action="append", default=[],
                         metavar="WORKLOAD=SIZE",
                         help="override workload size(s); may be repeated")
-    parser.add_argument("--rounds", type=int, default=9,
-                        help="measured fresh-process launches per cell (default 9)")
+    parser.add_argument("--rounds", type=int, default=21,
+                        help="measured fresh-process launches per cell (default 21)")
     parser.add_argument("--warmups", type=int, default=2,
                         help="unmeasured end-to-end warm-up launches per cell (default 2)")
     parser.add_argument("--timeout", type=float, default=120.0,
                         help="per-process timeout in seconds (default 120)")
-    parser.add_argument("--memory-runs", type=int, default=1,
-                        help="separate GNU-time-wrapped runs per cell for peak RSS (default 1)")
+    parser.add_argument("--memory-runs", type=int, default=3,
+                        help="separate GNU-time-wrapped runs per cell for peak RSS (default 3)")
     parser.add_argument("--seed", type=int, default=47,
                         help="fixed randomization seed (default 47)")
     parser.add_argument("--cpu", type=int, default=None,
                         help="optional logical CPU affinity for the harness and children")
     parser.add_argument("--steady-warmups", type=int, default=6,
                         help="in-process timed warm-up iterations per steady cell (default 6)")
-    parser.add_argument("--steady-reps", type=int, default=9,
+    parser.add_argument("--steady-reps", type=int, default=21,
                         help="in-process measured repetitions per steady cell (default 9)")
     parser.add_argument("--steady-target-ms", type=float, default=30.0,
                         help="target amortized duration per steady batch in ms (default 30)")
@@ -1371,6 +1373,9 @@ def main():
         prefix = args.output_prefix.with_suffix("")
     else:
         prefix = args.output_prefix
+    _, _, dirty = bluebird_git_info()
+    if dirty is not False and ROOT.resolve() in prefix.resolve().parents:
+        parser.error("in-tree results require a clean Git checkout; use an external output prefix for experiments")
     prefix.parent.mkdir(parents=True, exist_ok=True)
     json_path = prefix.with_suffix(".json")
 
@@ -1776,6 +1781,16 @@ def main():
     (sample_path, memory_path, summary_path,
      steady_path, warmup_path) = write_csvs(prefix, results, summary_rows)
     md_path = generate_markdown(prefix, results, summary_rows, metadata, startup_ms)
+
+    # Publish portable paths consistently across raw results and derived reports.
+    for artifact in (json_path, sample_path, memory_path, summary_path,
+                     steady_path, warmup_path, md_path):
+        content = artifact.read_text()
+        for directory, label in ((str(ROOT), "<repo>"), (tmp_name, "<build>"),
+                                 (str(Path.home()), "<home>")):
+            if directory != "/":
+                content = content.replace(directory + "/", label + "/")
+        artifact.write_text(content)
 
     def display(path):
         try:

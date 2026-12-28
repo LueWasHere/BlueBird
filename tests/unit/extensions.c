@@ -1,8 +1,17 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdlib.h>
+#include <pthread.h>
+
+
 #include <string.h>
 #include "extensions/runtime.h"
+
+static void *foreign_shutdown(void *image) {
+    bb_native_shutdown(image);
+    bb_free(image);
+    return NULL;
+}
 
 extern int cleanups, shutdowns;
 static BBParam mode = {"mode", BB_INT8, BB_VALUE};
@@ -114,6 +123,10 @@ int main(void) {
     bb_collect(b,NULL,NULL);
     assert(!b->live);
     invoke(b,0,BB_OK);
+    pthread_t worker;
+    assert(pthread_create(&worker, NULL, foreign_shutdown, b) == 0);
+    assert(pthread_join(worker, NULL) == 0);
+    assert(b->native && shutdowns == 2);
     bb_free(b);
     bb_free(other);
     assert(shutdowns == 4);
