@@ -7,6 +7,8 @@
 #include "runtime/value.h"
 #include "cli/target.h"
 #include <limits.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,7 +33,9 @@ bool launch_options(int *argc, char **argv, LaunchOptions *options) {
 // One launch per CLI process. Buffer addresses must remain stable until exit.
 typedef struct {
     Manifest manifest;
-    Buffer text, tokens, strings, signatures, params, library;
+    Buffer text, tokens, strings, signatures, params;
+    char library[64];
+    int fd;
 } Plan;
 
 static bool inside(const char *root, const char *path) {
@@ -47,14 +51,18 @@ static bool regular(const char *root, const char *relative, char *resolved) {
            !stat(resolved, &st) && S_ISREG(st.st_mode);
 }
 
-static bool valid_library(const char *path) {
-    FILE *file = fopen(path, "rb");
-    if (!file) return false;
+static bool valid_library(Plan *p, const char *root, const char *path) {
+    p->fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (p->fd < 0) return false;
+    snprintf(p->library, sizeof p->library, "/proc/self/fd/%d", p->fd);
+    char resolved[PATH_MAX];
+    struct stat info;
+    if (fstat(p->fd, &info) || !S_ISREG(info.st_mode) ||
+        !realpath(p->library, resolved) || !inside(root, resolved)) return false;
     Elf64_Ehdr h;
-    bool ok = fread(&h, sizeof h, 1, file) == 1 &&
+    bool ok = pread(p->fd, &h, sizeof h, 0) == sizeof h &&
               !memcmp(h.e_ident, ELFMAG, SELFMAG) && h.e_ident[EI_CLASS] == ELFCLASS64 &&
               h.e_ident[EI_DATA] == ELFDATA2LSB && h.e_type == ET_DYN && h.e_machine == MACHINE;
-    fclose(file);
     return ok;
 }
 
@@ -148,12 +156,11 @@ static bool prepare(BBImage *b, Plan *p, External *first, const char *root,
     }
     const char *library = MACHINE == EM_X86_64 ? manifest->linux_x86_64 :
                           MACHINE == EM_AARCH64 ? manifest->linux_arm64 : NULL;
-    if (!library || !regular(directory, library, resolved) || !valid_library(resolved)) {
+    if (!library || !regular(directory, library, resolved) || !valid_library(p, directory, resolved)) {
         snprintf(error, capacity, "%s@%s: missing or incompatible library for %s",
                  m->name, m->version, TARGET);
         return false;
     }
-    strcpy(reserve(&p->library, strlen(resolved)+1, 1, -1), resolved);
     if (!regular(directory, manifest->interface, resolved)) {
         snprintf(error, capacity, "%s: missing or invalid interface %s", m->name, manifest->interface);
         return false;
@@ -181,16 +188,23 @@ bool load_providers(BBImage *b, LaunchOptions options, SourceManifest source,
     for (Id i = 0; i < b->externals; i += b->external[i].module->count) {
         if (n == sizeof plans / sizeof *plans) {
             snprintf(error, capacity, "too many native modules");
-            return false;
+            goto failed;
         }
-        if (!prepare(b, &plans[n++], &b->external[i], root, source, error, capacity)) return false;
+        plans[n].fd = -1;
+        if (!prepare(b, &plans[n++], &b->external[i], root, source, error, capacity)) goto failed;
     }
-    n = 0;
+    size_t next = 0;
     for (Id i = 0; i < b->externals; i += b->external[i].module->count) {
         Provider *m = b->external[i].module;
-        Plan *p = &plans[n++];
-        if (!open_provider(b, p->library.data, m->name, m->version, m->abi_minor,
-                           p->signatures.data, m->count, error, capacity)) return false;
+        Plan *p = &plans[next++];
+        if (!open_provider(b, p->library, m->name, m->version, m->abi_minor,
+                           p->signatures.data, m->count, error, capacity)) goto failed;
     }
+    // Keep descriptors distinct until every dlopen has resolved its path.
+    for (size_t i = 0; i < n; i++) close(plans[i].fd);
     return true;
+failed:
+    for (size_t i = 0; i < n; i++)
+        if (plans[i].fd >= 0) close(plans[i].fd);
+    return false;
 }

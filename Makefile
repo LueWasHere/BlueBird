@@ -148,7 +148,16 @@ build/loopback-test-peer: tests/network/loopback_peer.c | build
 	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) $(LDFLAGS) $< -o $@ $(OPENSSL_LIBS)
 
 .PHONY: net
-net: build/net.so
+build/http_clock_exports.h: build/bluebird bluebird/packages/http_clock/http_clock.bbi bluebird/packages/http_clock/bluebird.toml
+	build/bluebird sdk generate bluebird/packages/http_clock > $@.tmp && mv $@.tmp $@
+
+build/http_clock.so: bluebird/packages/http_clock/provider.c build/http_clock_exports.h include/bluebird.h
+	$(CC) -Iinclude -Ibuild $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
+
+net: build/net.so build/http_clock.so
+	install -d build/packages/http_clock
+	install -m 644 bluebird/packages/http_clock/bluebird.toml bluebird/packages/http_clock/http_clock.bbi build/packages/http_clock/
+	install -m 755 build/http_clock.so build/packages/http_clock/
 	install -d build/packages/net
 	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
 	install -m 755 build/net.so build/packages/net/

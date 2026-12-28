@@ -1,3 +1,4 @@
+from http_clock import monotonic_ms
 from http import scan_head
 from http import body_progress
 from std.string import byte_slice
@@ -16,7 +17,18 @@ fn request_status(message)
     if message == "unsupported Transfer-Encoding" { return 501 }
     return 400
 
+fn remaining(deadline) -> int32
+    if deadline == 0 { return 0 }
+    left = deadline - monotonic_ms()
+    if left <= 0 { throw NetworkError("request deadline elapsed") }
+    return int32(left)
+
+fn request_deadline(timeout_ms)
+    if timeout_ms <= 0 { return 0 }
+    return monotonic_ms() + timeout_ms
+
 fn read_request(stream, data, timeout_ms)
+    deadline = request_deadline(timeout_ms)
     eof = false
     wire = list(data)
     head = {}
@@ -38,7 +50,7 @@ fn read_request(stream, data, timeout_ms)
             if next[0]
                 packed = bytes(wire)
                 return [0, parse_request(packed, eof), packed]
-        chunk = receive(stream, 16384, timeout_ms)
+        chunk = receive(stream, 16384, remaining(deadline))
         eof = len(chunk) == 0
         if eof and len(wire) == 0 { return [-1, {}, data] }
         if len(wire) + len(chunk) > 2097152 { throw HTTPError("HTTP request wire buffer too large") }
@@ -99,18 +111,18 @@ pub fn serve_once(listener: resource, handler: callable, timeout_ms: int32) -> n
     serve_session(listener, handler, timeout_ms, 1)
 
 
-fn stream_head(stream, timeout_ms)
+fn stream_head(stream, deadline)
     data = bytes([])
     eof = false
     while true
         head = parse_request_head(data, eof)
         if head["complete"] { return [head, byte_slice(data, head["consumed"], len(data))] }
-        chunk = receive(stream, 16384, timeout_ms)
+        chunk = receive(stream, 16384, remaining(deadline))
         eof = len(chunk) == 0
         if eof and len(data) == 0 { return [] }
         data = data + chunk
 
-fn consume_request(stream, head, buffered, consume, timeout_ms)
+fn consume_request(stream, head, buffered, consume, deadline)
     left = head["length"]
     if left <= 0 { return }
     if len(buffered) > left
@@ -124,7 +136,7 @@ fn consume_request(stream, head, buffered, consume, timeout_ms)
     while left > 0
         limit = left
         if limit > 16384 { limit = 16384 }
-        chunk = receive(stream, limit, timeout_ms)
+        chunk = receive(stream, limit, remaining(deadline))
         if len(chunk) == 0 { throw HTTPError("truncated request body") }
         consume(head, chunk)
         left = left - len(chunk)
@@ -145,9 +157,10 @@ fn stream_response(stream, head, response, produce, timeout_ms)
         offset = offset + len(chunk)
 
 fn respond_stream(stream, consume, handler, produce, timeout_ms)
+    deadline = request_deadline(timeout_ms)
     result = []
     try
-        result = stream_head(stream, timeout_ms)
+        result = stream_head(stream, deadline)
     catch e: HTTPError
         send_response(stream, "", {"status": request_status(e.message), "body": bytes([])}, true, timeout_ms)
         return
@@ -160,7 +173,7 @@ fn respond_stream(stream, consume, handler, produce, timeout_ms)
     if head["chunked"] or head["method"] == "CONNECT"
         send_response(stream, "", {"status": 501, "body": bytes([])}, true, timeout_ms)
         return
-    consume_request(stream, head, result[1], consume, timeout_ms)
+    consume_request(stream, head, result[1], consume, deadline)
     response = handler(head)
     stream_response(stream, head, response, produce, timeout_ms)
 
