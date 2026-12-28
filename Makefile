@@ -1,12 +1,13 @@
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 override CPPFLAGS += -Isrc -Iinclude
-objects := $(filter-out build/cli/bbvm.o,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
+objects := $(filter-out build/cli/bbvm.o build/bbpkg/%,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
+bbpkg_objs := build/bbpkg_obj/main.o build/bbpkg_obj/sha256.o build/bbpkg_obj/zip.o build/bbpkg_obj/project.o build/bbpkg_obj/fetch.o build/bbpkg_obj/package.o
 engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
 metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
 runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
 .PHONY: all test clean sanitize docs-test
-all: build/bluebird build/bbvm
+all: build/bluebird build/bbvm build/bbpkg
 
 # Keep flag changes visible to make without touching unchanged builds.
 .PHONY: FORCE
@@ -14,11 +15,11 @@ build/.flags: FORCE | build
 	@$(file >$@.tmp,$(CC) | $(CPPFLAGS) | $(CFLAGS) | $(LDFLAGS))true
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
-$(objects) build/cli/bbvm.o build/provider.o: build/.flags
+$(objects) $(bbpkg_objs) build/cli/bbvm.o build/provider.o: build/.flags
 build/.openssl: FORCE | build
 	@$(file >$@.tmp,$(OPENSSL_CFLAGS) | $(OPENSSL_LIBS))true
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
-build/net.so build/loopback-test-peer: build/.openssl
+build/net.so build/loopback-test-peer build/bbpkg_obj/fetch.o build/bbpkg-http-fixture: build/.openssl
 
 ifneq ($(filter clean,$(MAKECMDGOALS)),)
 ifneq ($(filter-out clean,$(MAKECMDGOALS)),)
@@ -32,6 +33,18 @@ build/bbvm: $(runner)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
 build/bluebird: $(objects)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -ldl -pthread -o $@
+build/bbpkg_obj/fetch.o: src/bbpkg/fetch.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+build/bbpkg_obj/%.o: src/bbpkg/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+build/bbpkg: $(bbpkg_objs)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(OPENSSL_LIBS) -o $@
+build/bbpkg-test: tests/unit/bbpkg.c build/bbpkg_obj/sha256.o build/bbpkg_obj/zip.o build/bbpkg_obj/project.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $^ -o $@
+build/bbpkg-http-fixture: tests/bbpkg/http_fixture.c | build
+	$(CC) $(CPPFLAGS) $(OPENSSL_CFLAGS) $(CFLAGS) $(LDFLAGS) $< -o $@ $(OPENSSL_LIBS)
 build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -56,18 +69,19 @@ bytecode-conformance: bytecode-fixtures
 docs-test:
 	$(MAKE) test-selfhosted SELFTEST_FILTER=test_docs
 
-test: build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test test-selfhosted
+test: build/value-test build/file_limits-test build/resources-test build/heap-test build/extensions-test build/bbpkg-test test-selfhosted
 	build/heap-test
 	build/file_limits-test
 	build/resources-test
 	build/extensions-test
 	build/value-test
+	build/bbpkg-test
 sanitize:
 	$(MAKE) clean
 	$(MAKE) BB_SANITIZED=1 SELFTEST_TIMEOUT_MS=300000 CFLAGS="-g -O1 -fsanitize=address,undefined -fno-pie" LDFLAGS="-fsanitize=address,undefined -no-pie" test
 clean:
 	rm -rf build
--include $(objects:.o=.d) build/cli/bbvm.d
+-include $(objects:.o=.d) $(bbpkg_objs:.o=.d) build/cli/bbvm.d
 
 build/sample.so: private override CFLAGS += -fvisibility=hidden
 build/missing.so: private override CPPFLAGS += -DNO_INIT
@@ -85,8 +99,8 @@ build/.version: FORCE | build
 	@$(file >$@.tmp,$(VERSION))true
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
-build/cli/main.o build/cli/bbvm.o: build/.version
-build/cli/main.o build/cli/bbvm.o: private override CPPFLAGS += -DBLUEBIRD_VERSION='"$(VERSION)"'
+build/cli/main.o build/cli/bbvm.o build/bbpkg_obj/main.o: build/.version
+build/cli/main.o build/cli/bbvm.o build/bbpkg_obj/main.o: private override CPPFLAGS += -DBLUEBIRD_VERSION='"$(VERSION)"'
 
 PREFIX ?= /usr/local
 sdk_prefix = $(DESTDIR)$(PREFIX)
@@ -181,7 +195,7 @@ testenv: build/testenv.so
 SELFTEST_TIMEOUT_MS ?= 30000
 export SELFTEST_FILTER ?=
 .PHONY: test-selfhosted
-test-selfhosted: all testlib testenv net build/packet.so build/box.so build/sample.so build/missing.so build/callbacks.so build/loopback-test-peer build/linkage-test build/contracts.so
+test-selfhosted: all testlib testenv net build/packet.so build/box.so build/sample.so build/missing.so build/callbacks.so build/loopback-test-peer build/bbpkg-http-fixture build/linkage-test build/contracts.so
 	@set -e; work=$$(mktemp -d build/selftest.XXXXXXXX); \
 	trap 'rm -rf -- "$$work"' EXIT; \
 	install -m 644 tests/selftest/*.bb build/packages/testlib.bb "$$work/"; \

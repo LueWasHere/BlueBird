@@ -20,6 +20,7 @@ BBVM 0.2 features.
 | Look up a library function | [Standard library index](stdlib/README.md) |
 | Open a TCP connection or listen on a socket | [TCP sockets](networking/README.md) |
 | Write and run tests in BlueBird | [Test library](testing/README.md) |
+| Install and verify project dependencies | [Package manager (`bbpkg`)](bbpkg/README.md) |
 | Find a complete program | [Example sources](../bluebird/examples/) |
 
 ## Extending and maintaining BlueBird

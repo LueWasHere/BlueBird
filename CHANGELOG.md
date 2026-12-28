@@ -8,6 +8,10 @@
   responses. TLS streams can resume reads after a receive timeout.
 - The command-line tools report development build identifiers with
   `--version`.
+- Added the `bbpkg` package manager for reproducible dependency installation
+  (`bbpkg.toml`, `bbpkg.lock`, deterministic `.bbpkg` ZIP archives, SHA-256
+  verification, and HTTP/HTTPS fetching) and `--module-root` source resolution
+  in `bluebird`.
 
 The [optimization history](benchmarks/optimization/history.md) records earlier
 performance measurements and their build settings.
