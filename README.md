@@ -278,7 +278,9 @@ compute case and execution mode, with output verified.
 
 ### Historical comparison across 11 execution modes
 
-In this pre-optimization run, BlueBird launched quickly, then lost ground as the work grew. CPython finished
+These historical timings predate the optimizations documented in the [measurement history](benchmarks/optimization/history.md). To measure a development build, follow the [benchmark protocol](benchmarks/METHODOLOGY.md#collecting-new-results).
+
+In this run, BlueBird launched quickly, then lost ground as the work grew. CPython finished
 all 30 compute cases faster. Precompiled BBVM stayed within 2% of BlueBird
 source in every compute case, so the VM is the first place to investigate.
 
