@@ -50,6 +50,11 @@ fn defaults(fixture)
         " \"d\"))\n", "bird-blue! 6 test\n3 3 1 4\n1 true 1\ntrue true /ab/d\n", "")
 
 fn math(fixture)
+    both(fixture, "from std.math import sign\nfrom std.math import lcm\n" +
+        "print(min(1, 2.5), max(3.25, 2), clamp(2.25, 0, 2))\n" +
+        "print(min(\"ant\", \"ants\"), max(\"cat\", \"bat\"))\n" +
+        "print(sign(-0.25), sign(0), sign(Uint16(2)), lcm(-4, 6), lcm(0, 0))\n",
+        "1 3.25 2\nant cat\n-1 0 1 12 0\n", "")
     both(fixture, "from std.math import gcd\nfrom std.math import clamp\nfrom std.math import" +
         " min\nfrom std.math import max\nprint(gcd(-54, 24), gcd(0, 0), gcd(0, -8))" +
         "\nprint(min(1, 2), max(-2, 5), clamp(12, 0, 8), clamp(-3, 0, 8), clamp(3," +

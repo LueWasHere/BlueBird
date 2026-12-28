@@ -168,7 +168,7 @@ fn enforcement(fixture)
 fn typed_operand_error(fixture)
     root = temp_path(fixture)
     write_text(root + "/app.bb", "left: string = \"left\"\nprint(\"before\")\nprint(left - 1)\n")
-    error = "type mismatch or out of range"
+    error = "arithmetic type mismatch: string and int64"
     assert_equal(command(root, "bluebird", ["app.bb"], error), "before\n", "source runs before fault")
     command(root, "bluebird", ["build", "app.bb"], "")
     for exe in ["bluebird", "bbvm"]

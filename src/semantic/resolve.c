@@ -74,6 +74,12 @@ static void resolve_expression(Node *n) {
             fail(offset, "a literal is not callable");
         has_values = 1;
     }
+    if (n->form == METHOD && n->discard) {
+        Node *receiver = n->left;
+        while (receiver->form == MEMBER) receiver = receiver->left;
+        if (receiver->form == INDEX)
+            fail(offset, "call the method on a local copy and assign it back to the collection");
+    }
     if (n->form == METHOD || n->form == MEMBER || n->form == INDIRECT) {
         expression(n->left);
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
@@ -282,8 +288,13 @@ int resolve(Node *root) {
             expression(n->left);
             expression(n->right);
             Node *object = n->left;
-            while (object->form == MEMBER) object = object->left;
+            int indexed = 0;
+            while (object->form == MEMBER || object->form == INDEX) {
+                if (object->form == INDEX) indexed = 1;
+                object = object->left;
+            }
             if (object->global) fail(offset, "write a local copy back with global");
+            if (indexed) fail(offset, "update a local copy and assign it back to the collection");
             if (n->left->form == THIS && current->constructor) {
                 Field *f = declare_field(current->klass, n->token->text, offset, 0);
                 if (n->private_member) f->private_member = 1;

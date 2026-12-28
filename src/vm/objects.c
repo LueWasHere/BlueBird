@@ -137,13 +137,17 @@ static bool equal(Scalar a, Scalar d) {
 
 static Id position(BBImage *b, Scalar v, Scalar key) {
     if (v.type == DICT) {
-        if (key.type != STRING) reject(b, "type mismatch or out of range");
+        if (key.type != STRING) reject(b, "type mismatch: dictionary key must be a string");
         for (Id i = 0; i < v.length; i += 2)
             if (equal(v.object->items[i], key)) return i + 1;
         return v.length;
     }
     if (v.type != BYTES && v.type != LIST && v.type != STRING) reject(b, "expected collection");
-    if (key.type != SIGNED) reject(b, "type mismatch or out of range");
+    if (key.type == UNSIGNED) {
+        if (key.u >= v.length) reject(b, "index out of range");
+        return (Id)key.u;
+    }
+    if (key.type != SIGNED) reject(b, "type mismatch: collection index must be an integer");
     if (key.i < 0 || (uint64_t)key.i >= v.length)
         reject(b, "index out of range");
     return (Id)key.i;
@@ -168,7 +172,7 @@ static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
         }
         return v;
     }
-    if (op == 0x74 && x.type != LIST) reject(b, "type mismatch or out of range");
+    if (op == 0x74 && x.type != LIST) reject(b, "type mismatch: append requires a list");
     if (x.type != LIST && x.type != DICT && x.type != BYTES && x.type != STRING)
         reject(b, op == 0x75 ? "expected list or string" : "expected collection");
     if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};

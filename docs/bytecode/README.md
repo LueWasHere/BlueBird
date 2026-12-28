@@ -280,9 +280,9 @@ until standard library linkage exists.
 File instructions require string sources. Reject statically known mismatches
 during verification and check dynamic sources before touching the filesystem.
 READ_FILE returns a singleton list containing the bytes on success, including
-an empty string for a zero-length file. Failure returns an empty list.
+an empty string for a zero-length file. Failure returns an empty list in the status-returning form.
 WRITE_FILE and APPEND_FILE create missing files and return a boolean.
-The [standard library](../../bluebird/std/) translates failures to catchable
+When the enclosing function declares a named `IOError` effect, these instructions propagate failures as that error with the path and cause. Other callers receive the original list or boolean status. The [standard library](../../bluebird/std/) exposes catchable
 `IOError`. Both runners use ordinary host permissions and the current working
 directory. Only regular files are supported. Reject empty paths, embedded NUL
 in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.

@@ -33,4 +33,4 @@ Wrong argument types and exhausted VM resources can terminate execution.
 
 ## [std.math](math.md)
 
-[`min`](math.md#min) · [`max`](math.md#max) · [`clamp`](math.md#clamp) · [`gcd`](math.md#gcd)
+[`min`](math.md#min) · [`max`](math.md#max) · [`clamp`](math.md#clamp) · [`gcd`](math.md#gcd) · [`sign`](math.md#sign) · [`lcm`](math.md#lcm)

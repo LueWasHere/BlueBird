@@ -126,7 +126,7 @@ fn case_live_handles_survive_retry(fixture)
         "    append(files, open(\"data\", \"a\"))\n" +
         "try { write_text(\"data\", \"wrong\") }\n" +
         "catch e: IOError { print(e.type) }\n" +
-        "files[0].write(\"alive\")\n" +
+        "writer = files[0]\nwriter.write(\"alive\")\n" +
         "for f in files\n" +
         "    f.close()\n" +
         "print(read_text(\"data\"))",
@@ -152,17 +152,22 @@ fn case_size_limit(fixture)
         "continued\n", [bytes("")], false, false, true, true)
 
 fn case_shortcut_size_limit(fixture)
+    check(fixture, "try { print(read_text(\"missing/unique.bb\")) }\n" +
+        "catch e: IOError { print(find(e.message, \"missing/unique.bb\") >= 0) }\n" +
+        "try { write_text(\"missing/unique.bb\", \"x\") }\n" +
+        "catch e: IOError { print(find(e.message, \"cannot write file: missing/unique.bb:\") >= 0) }",
+        "true\ntrue\n", [], false, false, true, false)
     check(fixture, "f = open(\"data\", \"w\")\n" +
-        "f.truncate(4096)\n" +
+        "f.write(\"A\")\nf.truncate(4096)\n" +
         "f.close()\n" +
         "try { append_text(\"data\", \"x\") }\n" +
         "catch e: IOError { print(e.type) }\n" +
         "try { write_text(\"data\", read_text(\"data\") + \"x\") }\n" +
         "catch e: IOError { print(e.type) }\n" +
-        "print(len(read_text(\"data\")))",
+        "print(len(read_text(\"data\")), read_text(\"data\")[0])",
         "IOError\n" +
         "IOError\n" +
-        "4096\n", [fill_bytes(0, 4096)], false, false, true, true)
+        "4096 A\n", [bytes("A") + fill_bytes(0, 4095)], false, false, true, true)
 
 fn case_read_limits(fixture)
     check(fixture, "f = open(\"data\", \"rb\")\n" +
