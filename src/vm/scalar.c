@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+#include "core/numeric.h"
 #include "vm/slots.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -47,6 +49,16 @@ void bb_cache_constants(BBImage *b) {
     b->constant_values = values;
 }
 
+static const char *type_label(Id type) {
+    static const char *const names[] = {
+        "any", "bool", "int8", "int16", "int32", "int64", "Uint8", "Uint16",
+        "Uint32", "Uint64", "float32", "float64", "Ufloat32", "Ufloat64",
+        "char", "string", "list", "dict", "Error", "class", "callable",
+        "cell", "alias", "argument", "file", "resource", "bytes"
+    };
+    return type < sizeof names / sizeof *names ? names[type] : "object";
+}
+
 Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
     if (v.type >= 256 && t >= 256 && bb_subclass(b, v.type, t)) return v;
@@ -71,23 +83,64 @@ Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
     }
     if (bb_instance(b, t)) reject(b, "class type mismatch");
     if (is_error(b, t)) reject(b, "error type mismatch");
-    reject(b, "type mismatch or out of range");
+    char reason[160];
+    if (t >= 2 && t <= 9 && v.type == SIGNED)
+        snprintf(reason, sizeof reason, "integer %" PRId64 " out of range for %s", v.i, type_label(t));
+    else if (t >= 2 && t <= 9 && v.type == UNSIGNED)
+        snprintf(reason, sizeof reason, "integer %" PRIu64 " out of range for %s", v.u, type_label(t));
+    else
+        snprintf(reason, sizeof reason, "type mismatch: expected %s, got %s", type_label(t), type_label(v.type));
+    reject(b, reason);
+}
+
+static bool integer_type(Id type) {
+    return type == SIGNED || type == UNSIGNED;
+}
+
+// Compare exact integer values before converting either operand to double.
+// The exclusive upper bounds keep conversions inside the C integer range.
+static int compare_real(Scalar n, double real) {
+    double integral;
+    double fraction = modf(real, &integral);
+    if (n.type == UNSIGNED) {
+        if (real < 0) return 1;
+        if (real >= 0x1p64) return -1;
+        uint64_t other = (uint64_t)integral;
+        if (n.u != other) return n.u < other ? -1 : 1;
+    } else {
+        if (real < -0x1p63) return 1;
+        if (real >= 0x1p63) return -1;
+        int64_t other = (int64_t)integral;
+        if (n.i != other) return n.i < other ? -1 : 1;
+    }
+    return (fraction < 0) - (fraction > 0);
 }
 
 static Scalar compare(BBImage *b, Id op, Scalar x, Scalar y) {
-    if (x.type != y.type) reject(b, "comparison type mismatch");
     int order;
-    switch (x.type) {
+    if (x.type == SIGNED && y.type == UNSIGNED)
+        order = x.i < 0 ? -1 : ((uint64_t)x.i > y.u) - ((uint64_t)x.i < y.u);
+    else if (x.type == UNSIGNED && y.type == SIGNED)
+        order = y.i < 0 ? 1 : (x.u > (uint64_t)y.i) - (x.u < (uint64_t)y.i);
+    else if (op >= 0x32 && integer_type(x.type) && y.type == FLOATING)
+        order = compare_real(x, y.real);
+    else if (op >= 0x32 && integer_type(y.type) && x.type == FLOATING)
+        order = -compare_real(y, x.real);
+    else if (x.type != y.type) reject(b, "comparison type mismatch");
+    else switch (x.type) {
     case BOOLEAN:
         if (op > 0x31) reject(b, "ordering requires numbers");
         /* fall through */
     case SIGNED: order = (x.i > y.i) - (x.i < y.i); break;
     case UNSIGNED: order = (x.u > y.u) - (x.u < y.u); break;
     case FLOATING: order = (x.real > y.real) - (x.real < y.real); break;
-    case BYTES: case STRING:
-        if (op > 0x31) reject(b, "ordering requires numbers");
-        order = x.length == y.length ? memcmp(x.text, y.text, x.length) : 1;
+    case BYTES: case STRING: {
+        if (x.type == BYTES && op > 0x31) reject(b, "ordering requires numbers or strings");
+        Id prefix = x.length < y.length ? x.length : y.length;
+        order = prefix ? memcmp(x.text, y.text, prefix) : 0;
+        if (!order) order = (x.length > y.length) - (x.length < y.length);
         break;
+    }
     default: reject(b, "unsupported comparison");
     }
     return (Scalar){.type=BOOLEAN, .i=op == 0x30 ? order == 0 : op == 0x31 ? order != 0 :
@@ -109,19 +162,25 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         if (x.type != SIGNED && x.type != UNSIGNED && x.type != FLOATING)
             reject(b, "expected numeric operand");
         if (op == 0x26) return x;
-        if (x.type == UNSIGNED && x.u == (UINT64_C(1) << 63))
-            return (Scalar){.type=SIGNED, .i=INT64_MIN};
+        if (x.type == UNSIGNED) {
+            if (x.u > (UINT64_C(1) << 63)) reject(b, "integer overflow");
+            return (Scalar){.type=SIGNED, .i=x.u == (UINT64_C(1) << 63) ? INT64_MIN : -(int64_t)x.u};
+        }
         if (x.type == FLOATING) return (Scalar){.type=FLOATING, .real=-x.real};
         y = x;
         x = (Scalar){.type=SIGNED, .i=0};
         op = 0x21;
     }
+    if (op >= 0x30) return compare(b, op, x, y);
     if (x.type == UNSIGNED || y.type == UNSIGNED) {
         x = bb_constrain(b, UNSIGNED, x);
         y = bb_constrain(b, UNSIGNED, y);
     }
-    if (op >= 0x30) return compare(b, op, x, y);
-    if (x.type != y.type) reject(b, "type mismatch or out of range");
+    if (x.type != y.type) {
+        char reason[128];
+        snprintf(reason, sizeof reason, "arithmetic type mismatch: %s and %s", type_label(x.type), type_label(y.type));
+        reject(b, reason);
+    }
     if (x.type == FLOATING) {
         if (op == 0x24) reject(b, "remainder requires integers");
         if (op == 0x23 && y.real == 0) reject(b, "division by zero");
@@ -171,8 +230,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     case FLOATING:
         // Keep compact output when it already recovers the original double.
         for (int precision = 15; precision <= DBL_DECIMAL_DIG; precision++) {
-            n = snprintf(text, sizeof text, "%.*g", precision, v.real);
-            if (strtod(text, NULL) == v.real) break;
+            n = render_decimal(text, sizeof text, precision, v.real);
+            if (n < 0 || (size_t)n >= sizeof text) reject(b, "float formatting failed");
+            if (parse_decimal(text, NULL) == v.real) break;
         }
         break;
     case RESOURCE:
@@ -185,7 +245,10 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
         emit(b, out, "<bytes>", 7);
         return;
     case LIST: case DICT:
-        if (depth >= 128) reject(b, "format nesting limit");
+        if (depth >= 128) {
+            emit(b, out, v.type == LIST ? "[...]" : "{...}", 5);
+            return;
+        }
         emit(b, out, v.type == LIST ? "[" : "{", 1);
         for (Id i = 0; i < v.length; i++) {
             if (i) emit(b, out, v.type == DICT && i%2 ? ": " : ", ", 2);
@@ -263,7 +326,7 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     Scalar result;
     errno = 0;
     if (floating) {
-        result = (Scalar){.type=FLOATING, .real=strtod(start, &end)};
+        result = (Scalar){.type=FLOATING, .real=parse_decimal(start, &end)};
     } else if (*start == '-') {
         result = (Scalar){.type=SIGNED, .i=strtoll(start, &end, 10)};
     } else {

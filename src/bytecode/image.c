@@ -1,3 +1,4 @@
+#include "core/display.h"
 #include "bytecode/internal.h"
 #include "extensions/runtime.h"
 #include <stdio.h>
@@ -83,9 +84,10 @@ static void describe_location(BBImage *b) {
         return;
     }
     size_t used = strlen(b->error);
-    snprintf(b->error+used, b->capacity-used, " [%.*s:%u:%u]", (int)path.length,
-             (const char *)b->bytes+path.start, (unsigned)debug_word(best+12),
-             (unsigned)debug_word(best+16));
+    char label[4096];
+    display_fragment(label, sizeof label, b->bytes + path.start, path.length);
+    snprintf(b->error+used, b->capacity-used, " [%s:%u:%u]", label,
+             (unsigned)debug_word(best+12), (unsigned)debug_word(best+16));
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {

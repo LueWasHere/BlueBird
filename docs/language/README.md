@@ -211,8 +211,17 @@ See [the SDK example](../extensions/sdk.md#provider-owned-resources).
 
 ## Operators and collections
 
-Equality (`==` and `!=`) compares scalar values of the same type. Ordering
-(`<`, `<=`, `>`, `>=`) compares numbers. Parentheses group expressions.
+Equality (`==` and `!=`) compares scalar values of the same type. Signed and unsigned integers compare by mathematical value. Ordering
+(`<`, `<=`, `>`, `>=`) accepts integer and floating-point operands together;
+an integer is compared exactly even beyond the precision of a double.
+Negating an unsigned integer produces a signed integer when it fits.
+List, string and byte indices accept nonnegative signed or unsigned integers.
+
+When a list or dictionary is nested 128 levels deep, formatting replaces
+the remaining subtree with `[...]` or `{...}`. This affects only the display.
+To edit an object held in a collection, assign the element to a local,
+change that copy and assign it back. A field assignment or standalone
+method call directly on the indexed temporary is rejected. Two strings order lexicographically by byte value. Parentheses group expressions.
 
 From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
 `*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then

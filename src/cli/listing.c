@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+#include "core/numeric.h"
 #include "cli/listing.h"
 #include "cli/output.h"
 #include "vm/slots.h"
@@ -50,7 +52,12 @@ static void constants(FILE *out, BBImage *b) {
         case SIGNED: fprintf(out, "%" PRId64, v.i); break;
         case UNSIGNED: fprintf(out, "%" PRIu64, v.u); break;
         case BOOLEAN: fputs(v.i ? "true" : "false", out); break;
-        case FLOATING: fprintf(out, "%.17g", v.real); break;
+        case FLOATING: {
+            char value[64];
+            if (render_decimal(value, sizeof value, 17, v.real) < 0) reject(b, "float formatting failed");
+            fputs(value, out);
+            break;
+        }
         case STRING: quoted(out, v.text, v.length); break;
         }
         fputc('\n', out);
