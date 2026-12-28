@@ -441,3 +441,16 @@ state. A parameter annotated with the base class accepts a subclass.
 
 See [the original inheritance example](../../bluebird/examples/08_inheritance_override.bb)
 and [the class integration test](../../tests/integration/classes.bb).
+
+## Compilation and execution limits
+
+A frame supports 4,096 slots including parameters, the receiver and
+temporaries. Disjoint lexical scopes can reuse untyped mutable locals;
+typed bindings and address-taken values keep dedicated slots. The compiler
+allows up to 4,096 classes, 4,096 fields and 4,096 methods per program,
+subject to the bytecode size and descriptor limits.
+
+The VM counts the entry frame toward the 4,096-frame stack limit.
+Exceeding the limit is a fatal `call stack overflow`. Use an explicit stack
+for traversal that can exceed this depth. The trace shows both ends of
+a deep call sequence and the number of omitted frames.
