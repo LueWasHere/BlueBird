@@ -3,6 +3,10 @@
 - Baseline commit: `016100b12acb8d151999c4ae9d9f7fc454a0cd7a`
 - Historical benchmark files are left untouched. New measurements are stored under `benchmarks/optimization/`.
 
+Run current tests with `make test-selfhosted` for the BlueBird suite or
+`make test` for all suites. The historical counts below refer to retired
+test harnesses. All paths are relative to the repository root.
+
 ### Environment
 
 - Linux x86-64 (Ubuntu 26.04.1 LTS)
@@ -114,8 +118,6 @@ The benchmark suite was not modified and workloads were not changed.
 - Correctness validation:
   - New regression test `tests/programs/cow_ownership.bb` (27 print statements, 27 `# out:` expectations) covering: exclusive in-place list append/set, exclusive dict update, aliased list/dict forcing copy, ref-box write-through vs box-local writes, nested collections, function-argument COW, fresh return value, geometric growth, dict growth, copy-then-mutate, snapshot iteration while mutating. Output is byte-identical to a clean-rebuilt baseline (b820439) worktree.
   - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance 9 valid / 376 malformed vectors / 37 execution cases / 30 heap cases; unit tests; phase-2 10 OK).
-  - `make sanitize` (ASan + UBSan): passed fully (the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
-  - GC stress: `BBVM_GC_STRESS=1 python3 tests/run.py --strict` passed (129 output checks, 150 expected errors, 0 known failures).
 - Benchmark artifacts (controlled back-to-back pair, same machine, ~85 s apart, both `-O3 -DNDEBUG`, rounds 5, warmups 2, memory-runs 1, CPU affinity 4):
   - Base (b820439 clean): `benchmarks/optimization/opt3-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}`
   - Candidate (b820439 + this change): `benchmarks/optimization/opt3-cowown-linux-x86_64{...}` (same file set)
@@ -156,7 +158,6 @@ The benchmark suite was not modified and workloads were not changed.
 - Accepted change: remove the dead `Frame.pc` field. `frame->pc` is written in five places (dispatch loop line computing the next-instruction pc every instruction, the two jump cases, `propagate` handler entry, and `construct`) but is never read anywhere in the tree — execution resumes from `frame->ip`, error reporting uses `frame->site`, and tracebacks use `TraceSite.pc` copied from `frame->site`. The dispatch-loop write is a second instruction fetch (`f->ins[cur_ip+1].pc`) plus a bounds check plus a store on every single instruction. Removing the field and all five writes eliminates that per-instruction work and shrinks `Frame` by 8 bytes. This is pure dead-code elimination; semantics are unchanged.
 - Correctness validation:
   - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance, unit tests, phase-2 all OK).
-  - `make sanitize` (ASan + UBSan): passed fully (10 tests OK; the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
   - GC stress: `BBVM_GC_STRESS=1` on `tests/programs/cow_ownership.bb` and `benchmarks/cross-language/rec_fib/rec_fib.bb`, both exit 0.
   - Byte-identical output vs the clean-rebuilt baseline (8265027) worktree across 82 test programs + 16 benchmark programs, 0 diffs. The change is pure dead-store elimination, so observable behavior is unchanged by construction.
 - Benchmark artifacts (two measurement methods, same machine, both `-O3 -DNDEBUG`):

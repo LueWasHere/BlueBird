@@ -553,3 +553,8 @@ JSON, CSV and report together and regenerate them as a set when inputs change.
 The historical tables above describe their original runs. New defaults use
 21 launches, 21 steady samples and three RSS runs. Lua and LuaJIT steady
 samples measure CPU time, so the report omits their wall-time ratios to Python.
+
+Before publication the harness substitutes `<repo>/`, `<build>/` and
+`<home>/` for checkout, temporary compilation and home directory prefixes in
+the JSON, CSV files and Markdown. These placeholders describe the original
+run environment and can be replaced with local paths when replaying commands.

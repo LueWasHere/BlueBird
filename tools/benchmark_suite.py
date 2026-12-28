@@ -1782,6 +1782,16 @@ def main():
      steady_path, warmup_path) = write_csvs(prefix, results, summary_rows)
     md_path = generate_markdown(prefix, results, summary_rows, metadata, startup_ms)
 
+    # Publish portable paths consistently across raw results and derived reports.
+    for artifact in (json_path, sample_path, memory_path, summary_path,
+                     steady_path, warmup_path, md_path):
+        content = artifact.read_text()
+        for directory, label in ((str(ROOT), "<repo>"), (tmp_name, "<build>"),
+                                 (str(Path.home()), "<home>")):
+            if directory != "/":
+                content = content.replace(directory + "/", label + "/")
+        artifact.write_text(content)
+
     def display(path):
         try:
             return str(path.relative_to(ROOT))
