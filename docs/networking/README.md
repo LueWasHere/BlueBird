@@ -178,8 +178,11 @@ For bounded HTTP/1.1 connection reuse, call
 one connection and handles up to 1,024 requests in arrival order. It uses
 the requested limit, preserves pipelined bytes between requests, and closes
 after the final response, a request with `Connection: close`, EOF, or an
-error. Each response is framed independently. Socket timeouts still apply
-per operation.
+error. Each response is framed independently. A positive timeout sets one
+monotonic read deadline per request, shared by headers and body, including
+streaming reads. Each keep-alive request starts a fresh budget. Zero polls
+without waiting. Deploy the `http_clock` package installed by `make net`
+alongside `net` for the server. Sends retain per-operation timeouts.
 
 Custom response headers, upgrades, and sending `100 Continue` remain
 outside the adapter's scope.

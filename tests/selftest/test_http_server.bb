@@ -53,6 +53,7 @@ peer = "port = 0\nfor digit in bytes(read_text(\"port\")) { port = port * 10 + d
 fn setup(name)
     fixture = temp_dir()
     root = temp_path(fixture)
+    invoke(["cp", "-R", "--", "build/packages/http_clock", root + "/http_clock"], 0)
     invoke(["cp", "-R", "--", "build/packages/net", root + "/net"], 0)
     invoke(["cp", "--", "bluebird/packages/http.bb", "bluebird/packages/http_server.bb", root], 0)
     return fixture
