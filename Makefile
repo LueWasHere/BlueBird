@@ -79,12 +79,25 @@ build/callbacks.so: tests/extensions/callbacks.c include/bluebird.h build/.flags
 	@mkdir -p build
 	$(CC) -Iinclude $(CFLAGS) -fPIC -shared -Wl,-z,defs $< -o $@
 
+# A release packager may supply VERSION explicitly for a source archive.
+VERSION ?= $(shell git describe --always --tags 2>/dev/null || echo development)
+build/.version: FORCE | build
+	@$(file >$@.tmp,$(VERSION))true
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+build/cli/main.o build/cli/bbvm.o: build/.version
+build/cli/main.o build/cli/bbvm.o: private override CPPFLAGS += -DBLUEBIRD_VERSION='"$(VERSION)"'
+
 PREFIX ?= /usr/local
 sdk_prefix = $(DESTDIR)$(PREFIX)
 sdk_share = $(sdk_prefix)/share/bluebird
 vector = bluebird/examples/vector
-.PHONY: install-sdk stage-sdk
-install-sdk: all
+.PHONY: install uninstall install-sdk stage-sdk
+install: install-sdk
+install-sdk:
+	@if test "$$(id -u)" != 0; then $(MAKE) all; \
+	elif ! test -x build/bluebird || ! test -x build/bbvm; then \
+	    echo "Build with make all as an unprivileged user before installation." >&2; exit 1; fi
 	$(MAKE) stage-sdk
 
 # The SDK regression suite stages the active compiler without rebuilding it.
@@ -99,6 +112,16 @@ stage-sdk:
 	install -m 644 $(vector)/Makefile $(vector)/main.bb "$(sdk_share)/examples/vector/"
 	install -m 644 $(vector)/vector/bluebird.toml $(vector)/vector/provider.c \
 	    $(vector)/vector/vector.bb $(vector)/vector/vector.bbi "$(sdk_share)/examples/vector/vector/"
+
+# Uninstall only files staged by this SDK. Keep shared directories intact.
+uninstall:
+	rm -f "$(sdk_prefix)/bin/bluebird" "$(sdk_prefix)/bin/bbvm" \
+	    "$(sdk_prefix)/include/bluebird.h" "$(sdk_prefix)/include/bluebird_abi.h" \
+	    "$(sdk_share)/LICENSE" "$(sdk_share)/docs/sdk.md" \
+	    "$(sdk_share)/examples/vector/Makefile" "$(sdk_share)/examples/vector/main.bb" \
+	    "$(sdk_share)/examples/vector/vector/bluebird.toml" "$(sdk_share)/examples/vector/vector/provider.c" \
+	    "$(sdk_share)/examples/vector/vector/vector.bb" "$(sdk_share)/examples/vector/vector/vector.bbi"
+	@for file in bluebird/std/*.bb; do rm -f "$(sdk_share)/std/$${file##*/}" || exit 1; done
 
 build/contracts.so: tests/extensions/contracts.c include/bluebird.h build/.flags
 	@mkdir -p build

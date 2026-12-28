@@ -20,6 +20,18 @@ int open_output(OutputFile *file, const char *input, const char *output) {
     memcpy(tmp, output, length);
     memcpy(tmp + length, ".bb.XXXXXX", sizeof ".bb.XXXXXX");
     int fd = mkstemp(tmp);
+    if (fd >= 0) {
+        mode_t mask = umask(0);
+        umask(mask);
+        mode_t mode = !stat(output, &dst) ? dst.st_mode & 0777 : 0666 & ~mask;
+        if (fchmod(fd, mode) < 0) {
+            perror(output);
+            close(fd);
+            unlink(tmp);
+            free(tmp);
+            return 0;
+        }
+    }
     FILE *stream = fd < 0 ? NULL : fdopen(fd, "wb");
     if (!stream) {
         perror(output);

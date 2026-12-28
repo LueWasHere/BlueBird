@@ -68,6 +68,7 @@ void read_linkage(BBImage *b) {
     if (r.pos != r.end) reject(b,"trailing signature data");
     r = b->sections[10];
     Id modules = count(b,&r);
+    if (modules > MAX_PROVIDERS) reject(b,"too many native modules");
     Provider *m = allocate(b,modules,sizeof *m);
     for (Id i = 0; i < modules; i++) {
         m[i].name = string(b,&r,false);

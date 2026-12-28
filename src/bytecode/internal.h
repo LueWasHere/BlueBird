@@ -6,7 +6,7 @@
 
 #define ABSENT UINT32_MAX
 #define NONE (UINT32_MAX - 1)
-enum { MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096, MAX_DEPTH = 4096 };
+enum { MAX_PROVIDERS = 128, MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096, MAX_DEPTH = 4096 };
 
 typedef uint32_t Id;
 typedef struct Scalar Scalar;

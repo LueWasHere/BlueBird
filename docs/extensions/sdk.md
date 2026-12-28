@@ -16,6 +16,11 @@ bluebird sdk --target
 bluebird sdk --abi
 ```
 
+`make install` is an alias of `make install-sdk`. Run `make all` as your
+normal user first. To copy the already built SDK without rebuilding, use
+`make stage-sdk`. Use `make uninstall` with the same `PREFIX` and
+`DESTDIR` to remove the installed files. Shared directories are retained.
+
 To stage an installation for packaging, use
 `make install-sdk PREFIX=/usr/local DESTDIR="$PWD/build/stage"`.
 Move the complete prefix together. The tools locate headers and standard
