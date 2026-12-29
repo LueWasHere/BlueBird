@@ -94,6 +94,9 @@ by hand:
 - `--url URL [--ca-bundle FILE]` fetches and validates the `.bbpkg` once,
   automatically pins its archive `sha256` in `bbpkg.toml`, and materializes it
   without a second network request.
+- Absolute or trailing-slash paths passed to `--path`, `--archive`, or
+  `--ca-bundle` are resolved and written as portable relative paths in
+  `bbpkg.toml`.
 - `--no-install` updates `bbpkg.toml` after validating the source without
   modifying `module_root` or `bbpkg.lock`.
 - Adding a dependency name that already exists in `bbpkg.toml` fails without
@@ -118,7 +121,7 @@ declared by a module's `bluebird.toml` (`bluebird.toml`, `interface`, optional
 - DOS timestamps are fixed to `1980-01-01 00:00:00` (`0x0021` / `0x0000`).
 - Unix permissions are normalized to `0644` for regular files and `0755` for `.so` libraries.
 - Only files referenced by `bluebird.toml` are packed; untracked files, directories, and symlinks outside the module directory are excluded or rejected.
-- Every declared native `.so` library is verified as an ELF64 little-endian shared object matching its declared target architecture (`linux-x86_64` or `linux-arm64`).
+- Every present native `.so` library is verified as an ELF64 little-endian shared object matching one of the target architectures declared for that path (`linux-x86_64` or `linux-arm64`). Multiple targets may share a single filename (such as `net.so`), and single-host builds may pack a subset of declared targets as long as at least one declared native library is present.
 
 ### Security limits and rejections
 

@@ -409,11 +409,112 @@ fn add_and_remove_cli(fixture)
     missing = run_cmd(proj, [bbpkg, "remove", "geom"], 1)
     contains(string(missing["stderr"]), "not found", true)
 
+fn shared_targets_partial_targets_and_abs_paths(fixture)
+    root = temp_path(fixture)
+    # 1. Pack and inspect BlueBird's own net package (both targets map to "net.so").
+    net_dir = repo + "/build/packages/net"
+    net_arc = root + "/net-0.1.0.bbpkg"
+    run_cmd(root, [bbpkg, "pack", net_dir, "-o", net_arc], 0)
+    info = run_cmd(root, [bbpkg, "inspect", net_arc], 0)
+    contains(string(info["stdout"]), "module: net 0.1.0", true)
+    contains(string(info["stdout"]), "net/net.so", true)
+
+    # 2. Absolute --path and --archive arguments are automatically relativized in bbpkg.toml.
+    proj_path = root + "/proj_path"
+    invoke(["mkdir", "-p", proj_path], 0)
+    run_cmd(proj_path, [bbpkg, "init", "--name", "uses_net_path"], 0)
+    run_cmd(proj_path, [bbpkg, "add", "--path", net_dir], 0)
+    m_path = read_text(proj_path + "/bbpkg.toml")
+    contains(m_path, "[dependencies.net]", true)
+    contains(m_path, "path = \"/", false)
+    run_cmd(proj_path, [bbpkg, "verify"], 0)
+
+    proj_arc = root + "/proj_arc"
+    invoke(["mkdir", "-p", proj_arc], 0)
+    run_cmd(proj_arc, [bbpkg, "init", "--name", "uses_net_arc"], 0)
+    run_cmd(proj_arc, [bbpkg, "add", "--archive", net_arc], 0)
+    m_arc = read_text(proj_arc + "/bbpkg.toml")
+    contains(m_arc, "archive = \"../net-0.1.0.bbpkg\"", true)
+    run_cmd(proj_arc, [bbpkg, "verify"], 0)
+
+    write_text(proj_arc + "/main.bb",
+        "from net import resolve\nprint(len(resolve(\"127.0.0.1\")) > 0)\n")
+    run_cmd(proj_arc, [bluebird, "build", "--module-root", ".bbpkg/modules", "main.bb", "-o", "main.bbc"], 0)
+    assert_equal(string(run_cmd(proj_arc, [bluebird, "--module-root", ".bbpkg/modules", "main.bb"], 0)["stdout"]),
+        "true\n", "net direct run")
+    assert_equal(string(run_cmd(proj_arc, [bbvm, "--module-root", ".bbpkg/modules", "main.bbc"], 0)["stdout"]),
+        "true\n", "net bbvm run")
+
+    # 3. Multi-target manifest with separate paths where only the host target .so is built.
+    target = trim(string(run_cmd(root, [bluebird, "sdk", "--target"], 0)["stdout"]))
+    dual_dir = root + "/vendor/dual"
+    invoke(["mkdir", "-p", dual_dir + "/native/" + target], 0)
+    write_text(dual_dir + "/bluebird.toml",
+        "format = 1\n\n[module]\nname = \"dual\"\nversion = \"1.0.0\"\n" +
+        "interface = \"dual.bbi\"\nsource = \"dual.bb\"\n" +
+        "\n[native]\nabi = \"0.1\"\nfunctions = [\"double_c\"]\n" +
+        "\n[native.targets]\nlinux-x86_64 = \"native/linux-x86_64/dual.so\"\n" +
+        "linux-arm64 = \"native/linux-arm64/dual.so\"\n")
+    write_text(dual_dir + "/dual.bbi",
+        "pub fn double_c(x: int64) -> int64\npub fn report(x: int64) -> string\n")
+    write_text(dual_dir + "/dual.bb",
+        "pub fn report(x: int64) -> string\n    return f\"dual={double_c(x)}\"\n")
+    write_text(dual_dir + "/provider.c",
+        "#include \"exports.h\"\n" +
+        "static const BBApi *api;\n" +
+        "static BBStatus bb_impl_double_c(BBContext *ctx) {\n" +
+        "    BBHandle a, r; int64_t v = 0;\n" +
+        "    if (api->arg(ctx, 0, &a) || api->as_i64(ctx, a, &v)) return BB_PANIC;\n" +
+        "    if (api->integer(ctx, v * 2, &r)) return BB_PANIC;\n" +
+        "    return api->result(ctx, r);\n" +
+        "}\n" +
+        "BBStatus bb_module_init_v1(const BBApi *table, BBModule *module) {\n" +
+        "    if (!bb_compatible(table)) return BB_PANIC;\n" +
+        "    api = table;\n" +
+        "    return bb_register_exports(table, module, NULL, NULL);\n" +
+        "}\n")
+    gen = run_cmd(root, [bluebird, "sdk", "generate", dual_dir], 0)
+    write_text(dual_dir + "/exports.h", string(gen["stdout"]))
+    run_cmd(root, ["cc", "-std=c17", "-fPIC", "-shared", "-Wl,-z,defs",
+        "-I" + repo + "/include", "-I" + dual_dir, dual_dir + "/provider.c",
+        "-o", dual_dir + "/native/" + target + "/dual.so"], 0)
+    invoke(["rm", "-f", dual_dir + "/provider.c", dual_dir + "/exports.h"], 0)
+
+    dual_arc = root + "/dual-1.0.0.bbpkg"
+    run_cmd(root, [bbpkg, "pack", dual_dir, "-o", dual_arc], 0)
+    run_cmd(proj_arc, [bbpkg, "add", "--archive", dual_arc], 0)
+    run_cmd(proj_arc, [bbpkg, "verify"], 0)
+    write_text(proj_arc + "/dual_main.bb", "from dual import report\nprint(report(9))\n")
+    assert_equal(string(run_cmd(proj_arc, [bluebird, "--module-root", ".bbpkg/modules", "dual_main.bb"], 0)["stdout"]),
+        "dual=18\n", "partial multi-target run")
+
+    # 4. Native module with zero target .so files present must still be rejected.
+    invoke(["rm", "-f", dual_dir + "/native/" + target + "/dual.so"], 0)
+    no_so = run_cmd(root, [bbpkg, "pack", dual_dir, "-o", root + "/empty_native.bbpkg"], 1)
+    contains(string(no_so["stderr"]), "native library", true)
+
+    # 5. Absolute --ca-bundle on add --url is relativized cleanly.
+    cert = run_cmd(root, ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+        "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+        "-keyout", "key.pem", "-out", "ca.pem"], 0)
+    assert_equal(cert["exit_code"], 0, "cert generation")
+    proj_tls = root + "/proj_tls_abs"
+    invoke(["mkdir", "-p", proj_tls], 0)
+    run_cmd(proj_tls, [bbpkg, "init", "--name", "abs_ca"], 0)
+    res_tls = run_client(root, fixture_bin, "https:" + net_arc,
+        ["env", "BBPKG_BIN=" + bbpkg, "sh", "-c",
+         "set -eu; port=$(cat port); cd \"" + proj_tls + "\"; " +
+         "exec \"$BBPKG_BIN\" add --url \"https://localhost:$port/net-0.1.0.bbpkg\" --ca-bundle \"" + root + "/ca.pem\""])
+    assert_equal(res_tls["exit_code"], 0, "abs ca_bundle: " + string(res_tls["stderr"]) + read_text(root + "/peer.stderr"))
+    contains(read_text(proj_tls + "/bbpkg.toml"), "ca_bundle = \"../ca.pem\"", true)
+    run_cmd(proj_tls, [bbpkg, "verify"], 0)
+
 run_fixtures_or_fail([
     test_case("CLI usage and init", cli_usage_and_init),
     test_case("pack and inspect determinism", pack_and_inspect_determinism),
     test_case("install verify and runner parity", install_verify_and_run_parity),
     test_case("frozen tamper and update", frozen_tamper_and_update),
     test_case("loopback HTTP and HTTPS fetch", loopback_http_and_https_fetch),
-    test_case("add and remove dependencies from CLI", add_and_remove_cli)
+    test_case("add and remove dependencies from CLI", add_and_remove_cli),
+    test_case("shared targets partial targets and absolute paths", shared_targets_partial_targets_and_abs_paths)
 ], "", setup, teardown)
