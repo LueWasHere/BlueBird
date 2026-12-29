@@ -26,6 +26,11 @@ static Module files[MAX_MODULES];
 static int total;
 static Node *program, **tail = &program;
 static const char *destination;
+static const char *module_root_dir;
+
+void set_module_root(const char *root) {
+    module_root_dir = (root && *root) ? root : NULL;
+}
 
 const char *source_manifest(const char *name) {
     for (int i = 0; i < total; i++) {
@@ -126,11 +131,29 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
     memcpy(path + dir + length, ".bb", 4);
     if (!standard) {
         struct stat info;
-        int sibling = !stat(path, &info);
+        int sibling_bb = !stat(path, &info);
         char *suffix = path + dir + length;
         strcpy(suffix, "/bluebird.toml");
-        if (stat(path, &info)) strcpy(suffix, ".bb");
-        else if (sibling) fail(file->offset, "ambiguous module '%s'", file->text);
+        int sibling_pkg = !stat(path, &info);
+        if (sibling_bb && sibling_pkg) fail(file->offset, "ambiguous module '%s'", file->text);
+        if (!sibling_pkg) {
+            if (sibling_bb) strcpy(suffix, ".bb");
+            else if (module_root_dir) {
+                size_t rlen = strlen(module_root_dir);
+                char *rpath = reserve(&m->sibling, rlen + 1 + length + 24, 1, file->offset);
+                memcpy(rpath, module_root_dir, rlen);
+                rpath[rlen] = '/';
+                memcpy(rpath + rlen + 1, file->text, length);
+                char *rsuf = rpath + rlen + 1 + length;
+                strcpy(rsuf, ".bb");
+                int root_bb = !stat(rpath, &info);
+                strcpy(rsuf, "/bluebird.toml");
+                int root_pkg = !stat(rpath, &info);
+                if (root_bb && root_pkg) fail(file->offset, "ambiguous module '%s'", file->text);
+                if (!root_pkg) strcpy(rsuf, ".bb");
+                path = rpath;
+            } else strcpy(suffix, ".bb");
+        }
     }
     if (standard) {
         struct stat info;

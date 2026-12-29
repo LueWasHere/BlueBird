@@ -15,6 +15,7 @@ Use `bluebird --help`, `bbvm --help` or `bluebird sdk --help` to see usage.
 | `bluebird verify FILE.bbc` | Check the image without executing it. |
 | `bluebird inspect FILE.bbc` | Examine sections, symbols and metadata. |
 | `bluebird disasm FILE.bbc [-o FILE.bba]` | Print a [listing](../bytecode/README.md#reading-a-bba-listing) or save it to a file. |
+| `bbpkg COMMAND` | Pack, inspect, install, and verify reproducible dependencies. See [`bbpkg`](../bbpkg/README.md). |
 
 ## Build profiles
 
@@ -44,8 +45,9 @@ Source imports resolve beside the importing file. Program file operations
 use the process working directory.
 
 Place execution flags before the input file. `--module-root DIR` selects a
-[native module root](../extensions/runtime.md). `--no-native` rejects native
-dependencies. File access still uses your OS permissions. A runtime trace
+trusted module root for saved images and for resolving non-sibling source
+imports in `run`, `check`, and `build` (see [native runtime](../extensions/runtime.md)
+and [`bbpkg`](../bbpkg/README.md)). `--no-native` rejects native dependencies. File access still uses your OS permissions. A runtime trace
 shows function names and program counters, plus source locations when
 available. Rebuild without stripping to diagnose a failure.
 

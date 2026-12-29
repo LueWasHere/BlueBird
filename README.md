@@ -528,7 +528,15 @@ The [BBVM 0.1 specification](docs/bytecode/) defines the proposed slot machine a
   - [x] Port supplemental bytecode diagnostics, CLI checks, extended file I/O, and bootstrap regressions. [See migration coverage.](docs/testing/README.md#repository-regression-suite)
   - [x] Verify the Python and BlueBird suites side by side on Linux x86-64, including source execution, compiled images, and standalone `bbvm`.
   - [x] Switch the test targets and CI to the BlueBird runner, retire the superseded Python tests, and document how to add cases.
-- [ ] Build `bbpkg` for reproducible dependency installation and add editor highlighting and language-server diagnostics.
+- [x] **Package manager (`bbpkg`).**
+  - [x] Specify [`bbpkg.toml`, `bbpkg.lock`, `.bbpkg` archives, and `--module-root` resolution](docs/bbpkg/README.md).
+  - [x] Implement deterministic `.bbpkg` ZIP archive packing, inspection, and strict extraction validation with SHA-256 digests.
+  - [x] Implement `bbpkg.toml` and `bbpkg.lock` parsing, local path and archive installation, `--frozen`, `--offline`, `update`, `verify`, and `list`.
+  - [x] Add loopback-tested HTTP/1.1 and OpenSSL-backed HTTPS package fetching with certificate, hostname, timeout, and size verification.
+  - [x] Integrate `--module-root` into `bluebird` source compilation (`run`, `check`, `build`) and verify parity across direct `.bb`, compiled `.bbc`, and standalone `bbvm` (including native modules and `--no-native`).
+- [ ] **Editor highlighting and language-server diagnostics.**
+  - [ ] Add a TextMate syntax grammar and language configuration for `.bb` and `.bbi` files with tokenization fixtures.
+  - [ ] Build a standalone stdio JSON-RPC language server (`bb-lsp`) that publishes bounded `bluebird check` diagnostics without modifying compiler static state.
 
 #### Long-term compiler diagnostics
 
