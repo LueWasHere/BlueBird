@@ -1,6 +1,6 @@
 fn fib_idiomatic(nth: Uint8) -> Uint64 | !ValueError
     guard nth <= 93 else
-        panic ValueError("nth > 93 overflows Uint64")
+        throw ValueError("nth > 93 overflows Uint64")
 
     if nth == 0 { return 0 }
 

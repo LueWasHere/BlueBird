@@ -2,6 +2,7 @@
 #include "ast/node.h"
 
 // File zero is the entry point. IDs also index the bytecode debug file table.
+void set_module_root(const char *root);
 Node *load_program(const char *path, const char *output);
 const char *source_manifest(const char *name);
 int module_count(void);

@@ -1,16 +1,11 @@
 # BlueBird Optimization Log
 
-## Repository, environment, and safety constraints
-
-- Repository: `LueWasHere/BlueBird`
-- Working clone: `/home/lue/Desktop/bluebird_optimizations/BlueBird`
-- Target branch: `optimize` (never push to `dev`, `master`, `main`, Codex, or any other ref)
 - Baseline commit: `016100b12acb8d151999c4ae9d9f7fc454a0cd7a`
-- Push command when publishing: `git push origin HEAD:refs/heads/optimize`
-- The clone has a repository-local `.git/hooks/pre-push` safeguard that rejects pushes to every ref other than `refs/heads/optimize`.
-- Commit identity: `LueWasHere <82827429+LueWasHere@users.noreply.github.com>` (author and committer name is literally `LueWasHere`), with no agent co-author trailers.
-- No force pushes, PRs, merges, ruleset changes (ruleset `30206691`), or edits to the read-only reference repository `/home/lue/Desktop/bb_imma_deving_oml/BlueBird/benchmarks`.
 - Historical benchmark files are left untouched. New measurements are stored under `benchmarks/optimization/`.
+
+Run current tests with `make test-selfhosted` for the BlueBird suite or
+`make test` for all suites. The historical counts below refer to retired
+test harnesses. All paths are relative to the repository root.
 
 ### Environment
 
@@ -123,8 +118,6 @@ The benchmark suite was not modified and workloads were not changed.
 - Correctness validation:
   - New regression test `tests/programs/cow_ownership.bb` (27 print statements, 27 `# out:` expectations) covering: exclusive in-place list append/set, exclusive dict update, aliased list/dict forcing copy, ref-box write-through vs box-local writes, nested collections, function-argument COW, fresh return value, geometric growth, dict growth, copy-then-mutate, snapshot iteration while mutating. Output is byte-identical to a clean-rebuilt baseline (b820439) worktree.
   - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance 9 valid / 376 malformed vectors / 37 execution cases / 30 heap cases; unit tests; phase-2 10 OK).
-  - `make sanitize` (ASan + UBSan): passed fully (the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
-  - GC stress: `BBVM_GC_STRESS=1 python3 tests/run.py --strict` passed (129 output checks, 150 expected errors, 0 known failures).
 - Benchmark artifacts (controlled back-to-back pair, same machine, ~85 s apart, both `-O3 -DNDEBUG`, rounds 5, warmups 2, memory-runs 1, CPU affinity 4):
   - Base (b820439 clean): `benchmarks/optimization/opt3-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}`
   - Candidate (b820439 + this change): `benchmarks/optimization/opt3-cowown-linux-x86_64{...}` (same file set)
@@ -165,12 +158,11 @@ The benchmark suite was not modified and workloads were not changed.
 - Accepted change: remove the dead `Frame.pc` field. `frame->pc` is written in five places (dispatch loop line computing the next-instruction pc every instruction, the two jump cases, `propagate` handler entry, and `construct`) but is never read anywhere in the tree — execution resumes from `frame->ip`, error reporting uses `frame->site`, and tracebacks use `TraceSite.pc` copied from `frame->site`. The dispatch-loop write is a second instruction fetch (`f->ins[cur_ip+1].pc`) plus a bounds check plus a store on every single instruction. Removing the field and all five writes eliminates that per-instruction work and shrinks `Frame` by 8 bytes. This is pure dead-code elimination; semantics are unchanged.
 - Correctness validation:
   - `make test`: passed (129 output checks, 150 expected errors, 0 known failures; bytecode conformance, unit tests, phase-2 all OK).
-  - `make sanitize` (ASan + UBSan): passed fully (10 tests OK; the single phase-2 skip is intentional per `tests/phase2.py` skipIf `BB_SANITIZED`).
   - GC stress: `BBVM_GC_STRESS=1` on `tests/programs/cow_ownership.bb` and `benchmarks/cross-language/rec_fib/rec_fib.bb`, both exit 0.
   - Byte-identical output vs the clean-rebuilt baseline (8265027) worktree across 82 test programs + 16 benchmark programs, 0 diffs. The change is pure dead-store elimination, so observable behavior is unchanged by construction.
 - Benchmark artifacts (two measurement methods, same machine, both `-O3 -DNDEBUG`):
   - Controlled sequential harness pair (base 18:29:42 -> cand 18:30:32 UTC, zero gap, rounds 5, warmups 2, memory-runs 1, CPU affinity 4): `benchmarks/optimization/opt4-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_warmup_samples.csv,_steady_samples.csv}` and `opt4-pcremove-linux-x86_64{...}` (62 cells each, all status ok).
-  - Alternating A/B (the reliable method for a ~1% effect; see below): `benchmarks/optimization/opt4-alternating-base_summary.csv` and `opt4-alternating-cand_summary.csv` (31 bluebird cells, median of 21 interleaved base/cand runs, 3 warmups, `taskset -c 4`), plus raw per-round samples in `/tmp/opencode/opt4_ab_full.json`.
+  - Alternating A/B (the reliable method for a ~1% effect; see below): `benchmarks/optimization/opt4-alternating-base_summary.csv` and `opt4-alternating-cand_summary.csv` (31 bluebird cells, median of 21 interleaved base/cand runs, 3 warmups, `taskset -c 4`).
   - Graphs (generated by `tools/plot_optimization_ab.py` from the alternating CSVs, stdlib-only SVG + Pillow PNG, all values read from the CSVs): `benchmarks/optimization/opt4-alternating-median-ms.{svg,png}` and `opt4-alternating-reduction.{svg,png}`.
 - Measurement-method note: the sequential controlled harness runs base and candidate in separate ~50 s blocks with only 5 rounds, so block-to-block machine drift (~1-2%) swamps a ~1.3% effect; it reported median +0.18%, mean -0.14%, geomean 0.9987x, 14/31 cells regressing (range -3.6% to +3.9%) — i.e. noise. The alternating A/B interleaves base and candidate round-by-round (cancelling slow drift) with 21 rounds and is the authoritative measurement here. The controlled-harness CSVs are kept for provenance; the alternating pair is the headline.
 - Results (alternating A/B, 31 cells, median of 21 interleaved runs, largest size per workload, base -> candidate median ms):
@@ -233,7 +225,6 @@ The benchmark suite was not modified and workloads were not changed.
 - Measurement (interleaved A/B, `taskset -c 4`, baseline `b656e2e` vs candidate `d69c496`, both `-O2 -DNDEBUG`, every run's stdout verified):
   - Source execution: fib_par_100k 2557.5 -> 2330.4 ms (+8.88%), fib_seq_100k 2975.9 -> 2762.4 ms (+7.17%), empty_loop_1m 311.6 -> 288.4 ms (+7.45%); geomean speedup 1.0486x (excl. trivial). Single-call fib workloads are startup-dominated (within noise).
   - Standalone bbvm: fib_par_100k 2640.1 -> 2439.2 ms (+7.61%), fib_seq_100k 2960.6 -> 2730.9 ms (+7.76%), empty_loop_1m 308.0 -> 285.1 ms (+7.45%); geomean speedup 1.0417x.
-- Action: committed as `d69c496` (author/committer `LueWasHere <82827429+LueWasHere@users.noreply.github.com>`). Not yet pushed.
 
 ## Optimization 7: skip per-iteration reset/copy of dead loop iterators
 

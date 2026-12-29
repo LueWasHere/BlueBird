@@ -1,3 +1,4 @@
+#include "core/display.h"
 #include "extensions/runtime.h"
 #include "vm/slots.h"
 #include <stdio.h>
@@ -72,8 +73,9 @@ static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x, I
 }
 
 static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
-    char msg[192];
-    snprintf(msg, sizeof msg, "%s: %.*s", kind, (int)value.length, (const char *)value.text);
+    char msg[1024], detail[900];
+    display_fragment(detail, sizeof detail, value.text, value.length);
+    snprintf(msg, sizeof msg, "%s: %s", kind, detail);
     if (value.type >= 256) {
         Scalar name = bb_error_name(b, value.type);
         size_t used = strlen(msg);
@@ -407,9 +409,12 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
             else assign(b, frame, d, result);
             break;
         }
-        case 0xc1: case 0xc2: case 0xc3:
-            assign(b, frame, d, bb_file_op(b, frame, globals, op, x, y));
+        case 0xc1: case 0xc2: case 0xc3: {
+            Scalar result = bb_file_op(b, frame, globals, op, x, y);
+            if (is_error(b, result.type)) frame = propagate(b, frame, result, stop, out);
+            else assign(b, frame, d, result);
             break;
+        }
         case 0xc0:
             for (Id i = 0; i < count; i++) {
                 if (i) putchar(' ');

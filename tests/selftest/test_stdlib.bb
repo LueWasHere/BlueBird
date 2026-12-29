@@ -50,12 +50,23 @@ fn defaults(fixture)
         " \"d\"))\n", "bird-blue! 6 test\n3 3 1 4\n1 true 1\ntrue true /ab/d\n", "")
 
 fn math(fixture)
+    both(fixture, "from std.math import sign\nfrom std.math import lcm\n" +
+        "print(min(1, 2.5), max(3.25, 2), clamp(2.25, 0, 2))\n" +
+        "print(min(\"ant\", \"ants\"), max(\"cat\", \"bat\"))\n" +
+        "print(sign(-0.25), sign(0), sign(Uint16(2)), lcm(-4, 6), lcm(0, 0))\n",
+        "1 3.25 2\nant cat\n-1 0 1 12 0\n", "")
     both(fixture, "from std.math import gcd\nfrom std.math import clamp\nfrom std.math import" +
         " min\nfrom std.math import max\nprint(gcd(-54, 24), gcd(0, 0), gcd(0, -8))" +
         "\nprint(min(1, 2), max(-2, 5), clamp(12, 0, 8), clamp(-3, 0, 8), clamp(3," +
         " 0, 8))\ntry { print(clamp(1, 3, 2)) }\ncatch e { print(e) }\n", "6 0 8\n1 5 8 0 3\ninvalid clamp bounds\n", "")
 
 fn string_operations(fixture)
+    both(fixture, "from std.string import replace\nfrom std.string import repeat\n" +
+        "from std.string import upper\nfrom std.string import lower\nfrom std.string import slice_text\n" +
+        "sample = repeat(\"Ab\", 20000)\nprint(len(replace(sample, \"Ab\", \"z\")), slice_text(sample, 0, 4))\n" +
+        "print(lower(\"ÉABC!\"), upper(\"aßb\"), trim(string(bytes([11, 120, 12]))))\n" +
+        "try { print(slice_text(sample, -1, 2)) }\ncatch e: ValueError { print(e.type) }\n",
+        "20000 AbAb\nÉabc! AßB x\nValueError\n", "")
     both(fixture, "from std.string import starts_with\nfrom std.string import ends_with\nfrom" +
         " std.string import find\nfrom std.string import trim\nfrom std.string impo" +
         "rt split\nfrom std.string import join\nprint(starts_with(\"blue\", \"bl\"), en" +

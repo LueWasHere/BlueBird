@@ -1,4 +1,7 @@
+#define _POSIX_C_SOURCE 200809L
+#include "core/numeric.h"
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +25,9 @@ Number numeric_literal(const char *text, int offset) {
     char *end;
     errno = 0;
     if (strpbrk(text, ".eE")) {
-        double x = strtod(text, &end);
-        if (errno || *end || end == text || !isfinite(x)) fail(offset, "invalid float");
+        double x = parse_decimal(text, &end);
+        if ((errno && !(errno == ERANGE && x != 0 && fabs(x) < DBL_MIN)) ||
+            *end || end == text || !isfinite(x)) fail(offset, "invalid float");
         return (Number){.type=REAL, .real=x};
     }
     uint64_t x = strtoull(text, &end, 10);

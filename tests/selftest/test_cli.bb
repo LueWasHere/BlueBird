@@ -47,11 +47,38 @@ fn image(root, name, flags)
 fn commands(fixture)
     root = temp_path(fixture)
     source = root + "/entry.bb"
+    write_text(source, "é = 1\n")
+    invalid = dispatch(root, "bluebird", ["check", "entry.bb"], 1)
+    contains(string(invalid["stderr"]), "unexpected character", true)
+    write_text(source, "panic \"left\\tinside\\nright\"\n")
+    escaped = dispatch(root, "bluebird", ["entry.bb"], 1)
+    contains(string(escaped["stderr"]), "left\\x09inside\\x0aright", true)
     write_text(source, "print(\"ran\")\n")
     assert_equal(cli(root, ["check", "entry.bb"]), "", "check does not execute")
+    assert_equal(cli(root, ["check", "--no-native", "entry.bb"]), "", "check with native loading disabled")
+    for args in [["verify"], ["verify", "a", "b"], ["--unknown"], ["build", "entry.bb", "-o"],
+                 ["build", "entry.bb", "-o", ""], ["build", "entry.bb", "-o", "a", "-o", "b"]]
+        dispatch(root, "bluebird", args, 2)
+    for name in ["run", "build", "check", "verify", "inspect", "disasm"]
+        dispatch(root, "bluebird", [name, "--help"], 0)
+    missing = dispatch(root, "bbvm", ["absent.bbc"], 1)
+    contains(string(missing["stderr"]), "cannot read image:", true)
+    directory = dispatch(root, "bluebird", ["."], 1)
+    contains(string(directory["stderr"]), "regular source file", true)
     invoke(["test", "!", "-e", root + "/entry.bbc"], 0)
     assert_equal(cli(root, ["run", "entry.bb"]), "ran\n", "run source")
+    for tool in ["bluebird", "bbvm"]
+        version = dispatch(root, tool, ["--version"], 0)
+        contains(string(version["stdout"]), "BBVM", true)
+    dispatch(root, "bbvm", ["--unknown"], 2)
+    dispatch(root, "bluebird", ["inspect", "--unknown"], 2)
     image(root, "entry.bb", [])
+    invoke(["cp", root + "/entry.bbc", root + "/saved"], 0)
+    assert_equal(cli(root, ["run", "saved"]), "ran\n", "image magic without extension")
+    assert_equal(cli(root, ["disasm", "saved", "-o", "-"]), cli(root, ["disasm", "saved"]), "listing stdout")
+    streamed = dispatch(root, "bluebird", ["build", "entry.bb", "-o", "-"], 0)
+    assert_binary_fixture(root + "/entry.bbc", streamed["stdout"], 1048576)
+
     assert_equal(cli(root, ["run", "entry.bbc"]), "ran\n", "run bytecode")
     write_text(source, "panic \"never executed\"\n")
     assert_equal(cli(root, ["check", "entry.bb"]), "", "check panic source")
@@ -177,7 +204,7 @@ fn stack_traces(fixture)
     # Count frame lines with awk to avoid building tens of thousands of strings.
     write_text(root + "/trace.stderr", err)
     count = invoke(["awk", "/^  at / { count++ } END { print count }", root + "/trace.stderr"], 0)
-    assert_equal(string(count["stdout"]), "4096\n", "trace frame limit")
+    assert_equal(string(count["stdout"]), "64\n", "trace frame limit")
     contains(err, "  at <entry>", true)
 
 fn cast_locations(fixture)
@@ -212,6 +239,9 @@ fn numeric(fixture, expression, output, diagnostic)
             if status == 1 { compare_runtime_error(direct, result, expression, "numeric.bb") }
 
 fn numeric_grammar(fixture)
+    numeric(fixture, "1.0000000000000002", "1.0000000000000002\n", "")
+    numeric(fixture, "5e-324 > 0.0", "true\n", "")
+    numeric(fixture, "float32(3.4028235e38) > 0.0", "true\n", "")
     for item in [["Uint64(\" -1\")", "out of range"], ["Uint64(\"\\t-1\")", "out of range"],
         ["int64(\"4x\")", "invalid numeric conversion"], ["int64(\"\")", "invalid numeric conversion"],
         ["Uint64(\"18446744073709551616\")", "integer overflow"], ["int64(\"-9223372036854775809\")", "integer overflow"]]

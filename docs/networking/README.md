@@ -1,7 +1,7 @@
 # TCP sockets
 
 The optional `net` package supports synchronous TCP streams and listeners on
-Linux x86-64 and ARM64. Run `make net`, then copy `build/packages/net` beside
+Linux x86-64 and ARM64. Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `build/packages/net` beside
 your BlueBird source file. Import the functions you need from `net`. For a
 compiled `.bbc` file, pass the directory containing the `net` package as
 `--module-root` to either `bluebird` or `bbvm`. Native loading follows the
@@ -44,7 +44,7 @@ example with an ephemeral port and binary data. See the HTTP and TLS sections be
 
 ## HTTP/1.1 parser
 
-Run `make net` and copy `build/packages/http.bb` next to your source and import
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net` and copy `build/packages/http.bb` next to your source and import
 `parse_request` or `parse_response` from `http`. The parser is written in
 BlueBird and can run with `--no-native`.
 
@@ -85,7 +85,7 @@ separate stages.
 
 ## HTTP/1.1 client
 
-Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `http_client.bb`, `http.bb`, and the `net`
 directory from `build/packages` beside your source.
 
 ```text
@@ -119,7 +119,8 @@ The response adds a `reusable` flag. A close-delimited response or
 `Connection: close` retires the socket. A transfer or parser error also
 closes it and propagates to the caller. Call `close_session(session)`
 when done. The session performs one request at a time and never retries
-a failed request automatically.
+a failed request automatically. A request on a retired session raises
+`HTTPError("session closed")`. Open a new session before sending the next request.
 
 ### Streaming client bodies
 
@@ -141,7 +142,7 @@ timeout or premature EOF. Socket timeouts still apply per operation.
 
 ## HTTP/1.1 server adapter
 
-Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
+Install pkg-config and the OpenSSL development headers and libraries. Run `make net`, then copy `http_server.bb`, `http.bb`, and the `net`
 directory from `build/packages` beside your source. Pass a listener and a named
 function to `serve_once`.
 
@@ -177,8 +178,11 @@ For bounded HTTP/1.1 connection reuse, call
 one connection and handles up to 1,024 requests in arrival order. It uses
 the requested limit, preserves pipelined bytes between requests, and closes
 after the final response, a request with `Connection: close`, EOF, or an
-error. Each response is framed independently. Socket timeouts still apply
-per operation.
+error. Each response is framed independently. A positive timeout sets one
+monotonic read deadline per request, shared by headers and body, including
+streaming reads. Each keep-alive request starts a fresh budget. Zero polls
+without waiting. Deploy the `http_clock` package installed by `make net`
+alongside `net` for the server. Sends retain per-operation timeouts.
 
 Custom response headers, upgrades, and sending `100 Continue` remain
 outside the adapter's scope.

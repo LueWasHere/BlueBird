@@ -1,7 +1,7 @@
 #include "exports.h"
 #include <math.h>
 
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 
 static BBStatus bb_impl_dot_product(BBContext *ctx) {
     double v[4];

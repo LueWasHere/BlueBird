@@ -51,6 +51,7 @@ bool open_provider(BBImage *b, const char *path, const char *name, const char *v
         b->native->modules->library = handle;
         return true;
     } else snprintf(error, capacity, "%s@%s: %s", name, version, bb_native_error(b));
-    dlclose(handle);
+    // A failed initializer may have registered process-lifetime callbacks.
+    // Keep this reference until process exit so their code remains mapped.
     return false;
 }

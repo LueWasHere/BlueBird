@@ -1,6 +1,7 @@
 from testlib import test_case
 from testlib import assert_true
 from testlib import assert_equal
+from testlib import assert_close
 from testlib import assert_bytes_equal
 from testlib import expect_error
 from testlib import run_tests
@@ -9,7 +10,12 @@ from testlib import run_or_fail
 fn throws()
     throw ValueError("bad input")
 
+fn far()
+    assert_close(1.0, 1.5, 0.1, "outside tolerance")
+
 fn good()
+    assert_close(0.1 + 0.2, 0.3, 0.000001, "rounding")
+    expect_error("TestError", far)
     assert_true(true, "unexpected")
     assert_equal(2 + 3, 5, "integer addition")
     assert_bytes_equal(bytes([0, 255]), bytes([0, 255]), "packed bytes")

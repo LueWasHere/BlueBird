@@ -1,6 +1,8 @@
+#include "core/display.h"
 #include "bytecode/internal.h"
 #include "extensions/runtime.h"
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +43,10 @@ static void trace_name(const BBImage *b, Constant name) {
 
 void bb_print_trace(const BBImage *b) {
     for (Id i = b->trace_depth; i; i--) {
+        if (b->trace_depth > 64 && i == b->trace_depth - 32) {
+            fprintf(stderr, "  ... %u frames omitted ...\n", (unsigned)(b->trace_depth - 64));
+            i = 32;
+        }
         TraceSite site = b->trace[i-1];
         if (site.external_plus_one) {
             External e = b->external[site.external_plus_one-1];
@@ -78,9 +84,10 @@ static void describe_location(BBImage *b) {
         return;
     }
     size_t used = strlen(b->error);
-    snprintf(b->error+used, b->capacity-used, " [%.*s:%u:%u]", (int)path.length,
-             (const char *)b->bytes+path.start, (unsigned)debug_word(best+12),
-             (unsigned)debug_word(best+16));
+    char label[4096];
+    display_fragment(label, sizeof label, b->bytes + path.start, path.length);
+    snprintf(b->error+used, b->capacity-used, " [%s:%u:%u]", label,
+             (unsigned)debug_word(best+12), (unsigned)debug_word(best+16));
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {
@@ -139,6 +146,8 @@ void *bb_cache_alloc(BBImage *b, size_t count, size_t size) {
 void bb_free(BBImage *b) {
     if (!b) return;
     bb_native_shutdown(b);
+    // A foreign thread or active provider must leave the entire image alive.
+    if (b->native) return;
     for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
     free(b->runtime_errors);
     if (b->fn)
@@ -246,7 +255,9 @@ static void constants(BBImage *b) {
             c->start = take(b, &r, c->length);
             utf8(b, (Reader){c->start, r.pos});
         } else if (tag == 1 || tag == 14) {
-            if (read_le(b, &r, 1) > 1 && tag == 1) reject(b, "invalid boolean");
+            Id byte = read_le(b, &r, 1);
+            if (tag == 1 && byte > 1) reject(b, "invalid boolean");
+            if (tag == 14 && byte >= 128) reject(b, "char requires one ASCII byte");
         } else if (tag >= 2 && tag <= 9) {
             take(b, &r, 1u << ((tag - 2) % 4));
         } else if (tag >= 10 && tag <= 13) {
@@ -353,6 +364,11 @@ static void functions(BBImage *b) {
     b->functions = count(b, &r, 32);
     if (b->entry >= b->functions) reject(b, "invalid entry ID");
     b->fn = allocate(b, b->functions, sizeof(Function));
+    // Bucket on the owner and the name bytes, since distinct constant
+    // indices may represent the same name. Zero terminates each chain.
+    Id *heads = allocate(b, b->functions, sizeof *heads);
+    Id *links = allocate(b, b->functions, sizeof *links);
+    unsigned char *initializers = allocate(b, b->classes + 1, 1);
     size_t pos = 0, size = b->sections[6].end - b->sections[6].pos;
     for (Id i = 0; i < b->functions; i++) {
         Function *f = &b->fn[i];
@@ -379,12 +395,24 @@ static void functions(BBImage *b) {
             ((flags & 8) && f->arity) ||
             (f->owner != ABSENT && literal(b, f->name, "init") != !!(flags & 4)))
             reject(b, "invalid function flags or owner");
-        charge(b, i);
-        for (Id j = 0; j < i; j++) {
-            Function *g = &b->fn[j];
-            if (g->owner == f->owner && ((g->flags & flags & 12) || same(b, g->name, f->name)))
+        if (f->owner != ABSENT && (flags & 12)) {
+            if (initializers[f->owner] & flags) reject(b, "duplicate function or initializer");
+            initializers[f->owner] |= flags & 12;
+        }
+        Constant key = b->pool[f->name];
+        uint32_t hash = 2166136261u ^ f->owner;
+        charge(b, key.length);
+        for (Id k = 0; k < key.length; k++)
+            hash = (hash ^ b->bytes[key.start + k]) * 16777619u;
+        Id bucket = hash % b->functions;
+        for (Id link = heads[bucket]; link; link = links[link - 1]) {
+            Function *other = &b->fn[link - 1];
+            charge(b, 1);
+            if (other->owner == f->owner && same(b, other->name, f->name))
                 reject(b, "duplicate function or initializer");
         }
+        links[i] = heads[bucket];
+        heads[bucket] = i + 1;
         if (f->slots < f->arity + (flags & 1) || f->slots > MAX_SLOTS)
             reject(b, "invalid frame size");
         f->slot = allocate(b, f->slots, sizeof(Binding));
@@ -478,20 +506,34 @@ static bool parse_image(BBImage *b, size_t length) {
 }
 
 BBImage *bb_load(const char *path, char *error, size_t capacity) {
-    unsigned char *bytes = malloc(MAX_FILE + 1);
-    if (!bytes) {
-        snprintf(error, capacity, "out of memory");
-        return NULL;
-    }
     FILE *file = fopen(path, "rb");
-    size_t length = file ? fread(bytes, 1, MAX_FILE + 1, file) : 0;
-    bool failed = !file || ferror(file);
-    if (file) fclose(file);
-    if (failed) {
-        snprintf(error, capacity, "cannot read image");
-        free(bytes);
+    if (!file) {
+        snprintf(error, capacity, "cannot read image: %s", strerror(errno));
         return NULL;
     }
+    size_t length = 0, size = 4096;
+    unsigned char *bytes = NULL;
+    while (length <= MAX_FILE) {
+        unsigned char *next = realloc(bytes, size);
+        if (!next) {
+            snprintf(error, capacity, "out of memory");
+            free(bytes);
+            fclose(file);
+            return NULL;
+        }
+        bytes = next;
+        length += fread(bytes + length, 1, size - length, file);
+        if (ferror(file)) {
+            int reason = errno;
+            snprintf(error, capacity, "cannot read image: %s", strerror(reason));
+            free(bytes);
+            fclose(file);
+            return NULL;
+        }
+        if (feof(file)) break;
+        size = size > MAX_FILE / 2 ? MAX_FILE + 1 : size * 2;
+    }
+    fclose(file);
     return bb_load_owned(bytes, length, error, capacity);
 }
 

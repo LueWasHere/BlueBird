@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "core/display.h"
 #include <locale.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -12,12 +13,13 @@ static const char *path, *source;
 void diagnostic_source(const char *filename, const char *text) {
     path = filename;
     source = text;
-    if (!setlocale(LC_CTYPE, "C.UTF-8")) setlocale(LC_CTYPE, "");
 }
 
 // Count display cells, not bytes. Render tabs using the lexer's four spaces.
 // Replace nonprinting bytes rather than sending terminal controls to stderr.
 static int render(const char *p, const char *end, int print) {
+    locale_t utf = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    locale_t previous = utf ? uselocale(utf) : (locale_t)0;
     mbstate_t state = {0};
     int cells = 0;
     while (p < end) {
@@ -43,6 +45,10 @@ static int render(const char *p, const char *end, int print) {
         }
         p += bytes;
     }
+    if (utf) {
+        uselocale(previous);
+        freelocale(utf);
+    }
     return cells;
 }
 
@@ -59,10 +65,15 @@ static void report(int offset, const char *format, va_list args) {
         }
         end = begin + strcspn(begin, "\r\n");
         column += render(begin, at, 0);
-        fprintf(stderr, "%s:%d:%d: ", path, line, column);
+        char safe_path[8192];
+        display_fragment(safe_path, sizeof safe_path, (const unsigned char *)path, strlen(path));
+        fprintf(stderr, "%s:%d:%d: ", safe_path, line, column);
     }
     fputs("error: ", stderr);
-    vfprintf(stderr, format, args);
+    char message[8192], safe[8192];
+    vsnprintf(message, sizeof message, format, args);
+    display_fragment(safe, sizeof safe, (const unsigned char *)message, strlen(message));
+    fputs(safe, stderr);
     fputc('\n', stderr);
     if (end) {
         fprintf(stderr, "%5d | ", line);

@@ -16,6 +16,11 @@ bluebird sdk --target
 bluebird sdk --abi
 ```
 
+`make install` is an alias of `make install-sdk`. Run `make all` as your
+normal user first. To copy the already built SDK without rebuilding, use
+`make stage-sdk`. Use `make uninstall` with the same `PREFIX` and
+`DESTDIR` to remove the installed files. Shared directories are retained.
+
 To stage an installation for packaging, use
 `make install-sdk PREFIX=/usr/local DESTDIR="$PWD/build/stage"`.
 Move the complete prefix together. The tools locate headers and standard
@@ -98,8 +103,8 @@ Export the versioned initializer below. Use the common API through
 `table->base`. Keep per-runtime mutable state in the module.
 
 ```c
-static const BBApiV2 *resources;
-static const BBApi *api;
+static _Atomic(const BBApiV2 *) resources;
+static _Atomic(const BBApi *) api;
 
 BBStatus bb_module_init_v2(const BBApiV2 *table, BBModule *module) {
     if (!bb_compatible_v2(table)) return BB_PANIC;
@@ -174,3 +179,11 @@ registration helper accepts a `const BBApiV3 *`.
   keeps the view valid across callbacks and garbage collection. Copy the
   data for use beyond the invocation. Use the explicit size, including for
   buffers that contain zeros or invalid UTF-8.
+
+### Shared API pointers
+
+Images can initialize one shared provider concurrently. A provider using
+a process-wide API pointer must publish and read it atomically, including
+during shutdown. Use `static _Atomic(const BBApi *) api;` for a common
+immutable host table. For distinct host tables keep state per module instance.
+Each call still uses its own context.

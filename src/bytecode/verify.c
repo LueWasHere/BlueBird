@@ -1,79 +1,95 @@
+#include "bytecode/opcodes.h"
+#include <stdlib.h>
 #include "bytecode/internal.h"
 #include <string.h>
 
 /* D destination, Q discardable destination, L binding, S source.
    A is a slot window, V a service, all other letters are raw u32s. */
 const Opcode bb_opcodes[256] = {
-    [0x00] = {"NOP", ""},
-    [0x01] = {"RET_NONE", ""},
-    [0x02] = {"RET", "S"},
-    [0x03] = {"RET_REF", "L"},
-    [0x10] = {"RESET", "D"},
-    [0x11] = {"MOV", "DS"},
-    [0x12] = {"STORE_GLOBAL", "GS"},
-    [0x13] = {"LINK_GLOBAL", "GL"},
-    [0x20] = {"ADD", "DSS"},
-    [0x21] = {"SUB", "DSS"},
-    [0x22] = {"MUL", "DSS"},
-    [0x23] = {"DIV", "DSS"},
-    [0x24] = {"MOD", "DSS"},
-    [0x25] = {"NEG", "DS"},
-    [0x26] = {"POS", "DS"},
-    [0x27] = {"ADD_DYNAMIC", "DSS"},
-    [0x30] = {"EQ", "DSS"},
-    [0x31] = {"NE", "DSS"},
-    [0x32] = {"LT", "DSS"},
-    [0x33] = {"LE", "DSS"},
-    [0x34] = {"GT", "DSS"},
-    [0x35] = {"GE", "DSS"},
-    [0x36] = {"NOT", "DS"},
-    [0x40] = {"JMP", "J"},
-    [0x41] = {"JT", "SJ"},
-    [0x42] = {"JF", "SJ"},
-    [0x50] = {"CALL", "QFA"},
-    [0x51] = {"INVOKE", "QLMA"},
-    [0x60] = {"CLASS", "DC"},
-    [0x61] = {"NEW", "DSA"},
-    [0x62] = {"GET", "DSM"},
-    [0x63] = {"SET", "LMS"},
-    [0x64] = {"BASE", "BA"},
-    [0x65] = {"SUPER", "QBMA"},
-    [0x66] = {"BORROW_FIELD", "DLM"},
-    [0x67] = {"BORROW_RECEIVER", "DL"},
-    [0x70] = {"LIST", "DA"},
-    [0x71] = {"DICT", "DA"},
-    [0x72] = {"INDEX", "DSS"},
-    [0x73] = {"PUT", "LSS"},
-    [0x74] = {"APPEND", "LS"},
-    [0x75] = {"LEN", "DS"},
-    [0x76] = {"KEYS", "DS"},
-    [0x77] = {"SNAPSHOT", "DS"},
-    [0x78] = {"PUT_REF", "LSS"},
-    [0x79] = {"APPEND_REF", "LS"},
-    [0x80] = {"REF", "DL"},
-    [0x81] = {"WRITE", "LS"},
-    [0x82] = {"REBIND_REF", "DL"},
-    [0x90] = {"ERROR", "DTS"},
-    [0x91] = {"THROW", "S"},
-    [0x92] = {"PANIC", "S"},
-    [0xa0] = {"CAST", "DTS"},
-    [0xa1] = {"FORMAT", "DS"},
-    [0xa2] = {"CONCAT", "DSS"},
-    [0xb0] = {"LOAD_FUNCTION", "DKF"},
-    [0xb3] = {"PREP_ARG", "DS"},
-    [0xb2] = {"CALL_EXTERNAL", "QEA"},
-    [0xb1] = {"CALL_INDIRECT", "QSA"},
-    [0xc0] = {"SERVICE", "VA"},
-    [0xc1] = {"READ_FILE", "DS"},
-    [0xc2] = {"WRITE_FILE", "DSS"},
-    [0xc3] = {"APPEND_FILE", "DSS"},
-    [0xc4] = {"OPEN_FILE", "DTSS"},
+    [BB_OP_NOP] = {"NOP", ""},
+    [BB_OP_RET_NONE] = {"RET_NONE", ""},
+    [BB_OP_RET] = {"RET", "S"},
+    [BB_OP_RET_REF] = {"RET_REF", "L"},
+    [BB_OP_RESET] = {"RESET", "D"},
+    [BB_OP_MOV] = {"MOV", "DS"},
+    [BB_OP_STORE_GLOBAL] = {"STORE_GLOBAL", "GS"},
+    [BB_OP_LINK_GLOBAL] = {"LINK_GLOBAL", "GL"},
+    [BB_OP_ADD] = {"ADD", "DSS"},
+    [BB_OP_SUB] = {"SUB", "DSS"},
+    [BB_OP_MUL] = {"MUL", "DSS"},
+    [BB_OP_DIV] = {"DIV", "DSS"},
+    [BB_OP_MOD] = {"MOD", "DSS"},
+    [BB_OP_NEG] = {"NEG", "DS"},
+    [BB_OP_POS] = {"POS", "DS"},
+    [BB_OP_ADD_DYNAMIC] = {"ADD_DYNAMIC", "DSS"},
+    [BB_OP_EQ] = {"EQ", "DSS"},
+    [BB_OP_NE] = {"NE", "DSS"},
+    [BB_OP_LT] = {"LT", "DSS"},
+    [BB_OP_LE] = {"LE", "DSS"},
+    [BB_OP_GT] = {"GT", "DSS"},
+    [BB_OP_GE] = {"GE", "DSS"},
+    [BB_OP_NOT] = {"NOT", "DS"},
+    [BB_OP_JMP] = {"JMP", "J"},
+    [BB_OP_JT] = {"JT", "SJ"},
+    [BB_OP_JF] = {"JF", "SJ"},
+    [BB_OP_CALL] = {"CALL", "QFA"},
+    [BB_OP_INVOKE] = {"INVOKE", "QLMA"},
+    [BB_OP_CLASS] = {"CLASS", "DC"},
+    [BB_OP_NEW] = {"NEW", "DSA"},
+    [BB_OP_GET] = {"GET", "DSM"},
+    [BB_OP_SET] = {"SET", "LMS"},
+    [BB_OP_BASE] = {"BASE", "BA"},
+    [BB_OP_SUPER] = {"SUPER", "QBMA"},
+    [BB_OP_BORROW_FIELD] = {"BORROW_FIELD", "DLM"},
+    [BB_OP_BORROW_RECEIVER] = {"BORROW_RECEIVER", "DL"},
+    [BB_OP_LIST] = {"LIST", "DA"},
+    [BB_OP_DICT] = {"DICT", "DA"},
+    [BB_OP_INDEX] = {"INDEX", "DSS"},
+    [BB_OP_PUT] = {"PUT", "LSS"},
+    [BB_OP_APPEND] = {"APPEND", "LS"},
+    [BB_OP_LEN] = {"LEN", "DS"},
+    [BB_OP_KEYS] = {"KEYS", "DS"},
+    [BB_OP_SNAPSHOT] = {"SNAPSHOT", "DS"},
+    [BB_OP_PUT_REF] = {"PUT_REF", "LSS"},
+    [BB_OP_APPEND_REF] = {"APPEND_REF", "LS"},
+    [BB_OP_REF] = {"REF", "DL"},
+    [BB_OP_WRITE] = {"WRITE", "LS"},
+    [BB_OP_REBIND_REF] = {"REBIND_REF", "DL"},
+    [BB_OP_ERROR] = {"ERROR", "DTS"},
+    [BB_OP_THROW] = {"THROW", "S"},
+    [BB_OP_PANIC] = {"PANIC", "S"},
+    [BB_OP_CAST] = {"CAST", "DTS"},
+    [BB_OP_FORMAT] = {"FORMAT", "DS"},
+    [BB_OP_CONCAT] = {"CONCAT", "DSS"},
+    [BB_OP_LOAD_FUNCTION] = {"LOAD_FUNCTION", "DKF"},
+    [BB_OP_PREP_ARG] = {"PREP_ARG", "DS"},
+    [BB_OP_CALL_EXTERNAL] = {"CALL_EXTERNAL", "QEA"},
+    [BB_OP_CALL_INDIRECT] = {"CALL_INDIRECT", "QSA"},
+    [BB_OP_SERVICE] = {"SERVICE", "VA"},
+    [BB_OP_READ_FILE] = {"READ_FILE", "DS"},
+    [BB_OP_WRITE_FILE] = {"WRITE_FILE", "DSS"},
+    [BB_OP_APPEND_FILE] = {"APPEND_FILE", "DSS"},
+    [BB_OP_OPEN_FILE] = {"OPEN_FILE", "DTSS"},
 };
 
 typedef struct {
     Id pc, op, dest, jump, base, count, reads[3], nread;
+    Id state_index;
     bool reached, queued, join, scalar_move;
 } Instruction;
+
+// Check descriptor families only. Runtime values determine narrowing,
+// class ancestry, alias targets and the length of a char conversion.
+static bool compatible(BBImage *b, Id dest, Id src) {
+    if (!dest || !src || dest == src) return true;
+    if (dest >= BB_TYPE_I8 && dest <= BB_TYPE_U64) return src >= BB_TYPE_I8 && src <= BB_TYPE_U64;
+    if (dest >= BB_TYPE_F32 && dest <= BB_TYPE_UF64) return src >= BB_TYPE_F32 && src <= BB_TYPE_UF64;
+    if (dest == BB_TYPE_CHAR || dest == BB_TYPE_STRING)
+        return src == BB_TYPE_STRING || src == BB_TYPE_CHAR;
+    if (dest == BB_TYPE_ERROR) return is_error(b, src);
+    if (src == BB_TYPE_ERROR) return is_error(b, dest);
+    return dest >= BB_TYPE_NAMED && src >= BB_TYPE_NAMED;
+}
 
 static bool receiver(Function *f, Id slot) {
     return (f->flags & 1) && slot == f->arity;
@@ -83,10 +99,11 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if (!format || (b->minor < 2 && (op == 0xb0 || op == 0xb1 || op == 0xb2 || op == 0xb3 || op == 0xc4))) reject(b, "unknown opcode");
+    if (!format || (b->minor < 2 && (op == BB_OP_LOAD_FUNCTION || op == BB_OP_CALL_INDIRECT || op == BB_OP_CALL_EXTERNAL || op == BB_OP_PREP_ARG || op == BB_OP_OPEN_FILE))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;
     Function *callee = NULL;
     Signature *native = NULL;
+    Id operand = 0;
     Id external = 0;
     Id global = ABSENT;
     for (; *format; format++) {
@@ -95,7 +112,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         if (strchr("DQLS", kind)) {
             Id mode = modes & 3;
             modes >>= 2;
-            if (op == 0xb3 && kind == 'S' && mode > 1) reject(b, "expected argument binding");
+            if (op == BB_OP_PREP_ARG && kind == 'S' && mode > 1) reject(b, "expected argument binding");
             if (kind == 'D' || kind == 'Q') {
                 if (mode || (x >= f->slots && !(kind == 'Q' && x == ABSENT)) ||
                     receiver(f, x)) reject(b, "invalid destination");
@@ -105,7 +122,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                     reject(b, "invalid binding operand");
                 if ((!mode && x >= f->slots) || (mode == 1 && x >= b->globals) ||
                     (mode == 2 && x >= b->constants)) reject(b, "source out of bounds");
-                if (op == 0x13) {
+                if (op == BB_OP_LINK_GLOBAL) {
                     if (mode || b->current != b->entry || receiver(f, x))
                         reject(b, "expected entry local");
                     if (f->slot[x].type != b->global[global].type ||
@@ -113,27 +130,47 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
                         reject(b, "global binding mismatch");
                 }
                 if (!mode) {
-                    if ((op == 3 || op == 0x80 || op == 0x82) && receiver(f, x))
+                    if ((op == BB_OP_RET_REF || op == BB_OP_REF || op == BB_OP_REBIND_REF) && receiver(f, x))
                         reject(b, "receiver reference");
                     in->reads[in->nread++] = x;
                 }
                 Id type = mode == 0 ? f->slot[x].type : mode == 1 ? b->global[x].type :
                           mode == 2 ? b->pool[x].tag : 5;
-                if ((op == 0x41 || op == 0x42 || op == 0x36) && type && type != 1)
+                // A char literal becomes a one-byte string in the VM.
+                if (mode == 2 && type == BB_TYPE_CHAR) type = 15;
+                if ((op == BB_OP_JT || op == BB_OP_JF || op == BB_OP_NOT) && type && type != BB_TYPE_BOOL)
                     reject(b, "expected boolean");
-                if ((op == 0x91 || op == 0x92) && type && type != 15 && !is_error(b, type))
+                if ((op == BB_OP_THROW || op == BB_OP_PANIC) && type && type != BB_TYPE_STRING && !is_error(b, type))
                     reject(b, "invalid error operand");
-                if ((op == 0x90 || op == 0xa2 || (op >= 0xc1 && op <= 0xc4)) && type && type != 15)
+                if ((op == BB_OP_ERROR || op == BB_OP_CONCAT || (op >= BB_OP_READ_FILE && op <= BB_OP_OPEN_FILE)) && type && type != BB_TYPE_STRING)
                     reject(b, "expected string");
-                if (op == 0x11 && type && type != 19 && type != 20)
+                if (op == BB_OP_MOV && type) {
+                    if (!compatible(b, f->slot[in->dest].type, type))
+                        reject(b, "type mismatch: incompatible move");
+                }
+                if (op == BB_OP_STORE_GLOBAL && !compatible(b, b->global[global].type, type))
+                    reject(b, "type mismatch: incompatible global store");
+                if (op == BB_OP_RET && !compatible(b, f->result, type))
+                    reject(b, "type mismatch: incompatible return");
+                if (!operand++ && type) {
+                    if ((op == BB_OP_LEN || op == BB_OP_INDEX) &&
+                        type != BB_TYPE_LIST && type != BB_TYPE_DICT &&
+                        type != BB_TYPE_STRING && type != BB_TYPE_BYTES)
+                        reject(b, "expected collection");
+                    if (op == BB_OP_KEYS && type != BB_TYPE_DICT) reject(b, "expected dictionary");
+                    if ((op == BB_OP_GET || op == BB_OP_SET) &&
+                        type < BB_TYPE_NAMED && type != BB_TYPE_ERROR)
+                        reject(b, "expected instance");
+                }
+                if (op == BB_OP_MOV && type && type != BB_TYPE_CLASS && type != BB_TYPE_CALLABLE)
                     in->scalar_move = true;
-                if (op == 0xb1 && type && type != 20) reject(b, "expected callable");
-                if (op == 0x61 && type && type != 19) reject(b, "expected class object");
-                if (op == 0x77 && type && type != 16 && type != 17 && type != 26)
+                if (op == BB_OP_CALL_INDIRECT && type && type != BB_TYPE_CALLABLE) reject(b, "expected callable");
+                if (op == BB_OP_NEW && type && type != BB_TYPE_CLASS) reject(b, "expected class object");
+                if (op == BB_OP_SNAPSHOT && type && type != BB_TYPE_LIST && type != BB_TYPE_DICT && type != BB_TYPE_BYTES)
                     reject(b, "expected collection");
-                if (op == 0x27 && type && type != 26 && !(type >= 2 && type <= 15) && !is_error(b, type))
+                if (op == BB_OP_ADD_DYNAMIC && type && type != BB_TYPE_BYTES && !(type >= BB_TYPE_I8 && type <= BB_TYPE_STRING) && !is_error(b, type))
                     reject(b, "invalid addition operand");
-                if (op >= 0x20 && op <= 0x26 && type && (type < 2 || type > 13))
+                if (op >= BB_OP_ADD && op <= BB_OP_POS && type && (type < BB_TYPE_I8 || type > BB_TYPE_UF64))
                     reject(b, "expected numeric operand");
             }
             continue;
@@ -143,8 +180,14 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
             in->base = x;
             in->count = read_le(b, r, 2);
             if (x > f->slots || in->count > f->slots - x || (!in->count && x) ||
-                (op == 0x71 && in->count % 2)) reject(b, "invalid argument window");
+                (op == BB_OP_DICT && in->count % 2)) reject(b, "invalid argument window");
             if ((native && in->count != native->arity) || (callee && in->count != callee->arity)) reject(b, "wrong argument count");
+            if (callee || native) {
+                for (Id j = 0; j < in->count; j++) {
+                    Id expected = native ? native->params[j].type : callee->slot[j].type;
+                    if (!compatible(b, expected, f->slot[x+j].type)) reject(b, "type mismatch: call argument");
+                }
+            }
             break;
         case 'K':
             if (x > 1) reject(b, "unsupported callable kind");
@@ -158,15 +201,15 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'F':
             if (external) {
                 if (x >= b->externals) reject(b, "invalid external ID");
-                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+                if (f->slot[in->dest].type && f->slot[in->dest].type != BB_TYPE_CALLABLE)
                     reject(b, "expected callable destination");
                 in->base = b->functions + x;
                 break;
             }
             if (x >= b->functions || b->fn[x].owner != ABSENT) reject(b, "invalid callee");
-            if (op == 0xb0) {
-                if (x == b->entry) reject(b, "entry is not callable");
-                if (f->slot[in->dest].type && f->slot[in->dest].type != 20)
+            if (x == b->entry) reject(b, "entry is not callable");
+            if (op == BB_OP_LOAD_FUNCTION) {
+                if (f->slot[in->dest].type && f->slot[in->dest].type != BB_TYPE_CALLABLE)
                     reject(b, "expected callable destination");
                 in->base = x; // LOAD_FUNCTION has no argument window.
                 break;
@@ -178,7 +221,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
             if (x >= b->classes) reject(b, "invalid class ID");
             break;
         case 'B': {
-            if (!(f->flags & 1) || (op == 0x64 && !(f->flags & 4)))
+            if (!(f->flags & 1) || (op == BB_OP_BASE && !(f->flags & 4)))
                 reject(b, "invalid base operation");
             Class c = b->class[f->owner];
             charge(b, c.count);
@@ -189,15 +232,15 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         }
         case 'M': name_id(b, x); break;
         case 'T':
-            if (op == 0xc4) {
+            if (op == BB_OP_OPEN_FILE) {
                 if (x < 256 || !is_error(b, x)) reject(b, "expected IOError");
                 Constant name = b->pool[b->named[x-256].name];
                 if (name.length != 7 || memcmp(b->bytes + name.start, "IOError", 7))
                     reject(b, "expected IOError");
                 break;
             }
-            if (op == 0xa0 && b->minor == 2 && (x == 16 || x == 26)) break;
-            if (op == 0x90 ? !is_error(b, x) : (!x || x > 15))
+            if (op == BB_OP_CAST && b->minor == 2 && (x == 16 || x == 26)) break;
+            if (op == BB_OP_ERROR ? !is_error(b, x) : (!x || x > 15))
                 reject(b, "invalid type operand");
             break;
         case 'G':
@@ -210,21 +253,22 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
         case 'J': in->jump = x; break;
         }
     }
-    if ((op == 0x66 || op == 0x67 || op == 0xb3) && (f->slot[in->dest].type || f->slot[in->dest].flags))
-        reject(b, op == 0xb3 ? "expected unconstrained argument temporary" : "expected unconstrained receiver temporary");
-    if (op == 0x82) in->reads[in->nread++] = in->dest;
+    if ((op == BB_OP_BORROW_FIELD || op == BB_OP_BORROW_RECEIVER || op == BB_OP_PREP_ARG) && (f->slot[in->dest].type || f->slot[in->dest].flags))
+        reject(b, op == BB_OP_PREP_ARG ? "expected unconstrained argument temporary" : "expected unconstrained receiver temporary");
+    if (op == BB_OP_REBIND_REF) in->reads[in->nread++] = in->dest;
     if (modes) reject(b, "unused mode bits");
-    if ((op == 1 && f->result && f->result != NONE) ||
-        ((op == 2 || op == 3) && f->result == NONE) || (op == 3 && f->result))
+    if ((op == BB_OP_RET_NONE && f->result && f->result != NONE) ||
+        ((op == BB_OP_RET || op == BB_OP_RET_REF) && f->result == NONE) || (op == BB_OP_RET_REF && f->result))
         reject(b, "return contract mismatch");
-    if (op == 0x10 && in->dest < f->arity) reject(b, "reset of parameter");
-    if ((op == 0x80 || op == 0x82) && f->slot[in->dest].type) reject(b, "typed reference");
+    if (op == BB_OP_RESET && in->dest < f->arity) reject(b, "reset of parameter");
+    if ((op == BB_OP_REF || op == BB_OP_REBIND_REF) && f->slot[in->dest].type) reject(b, "typed reference");
 }
 
 typedef struct {
     Instruction *ins;
     Id *index, *queue, pending, n, width;
     uint64_t *states;
+    Id *handler_index, handler_count;
 } Flow;
 
 static uint64_t bit(Id slot) { return UINT64_C(1) << (slot % 64); }
@@ -235,7 +279,7 @@ static void merge(BBImage *b, Flow *flow, Id i, const uint64_t *state, Id caught
     if (i >= flow->n) reject(b, "reachable fallthrough");
     Instruction *in = &flow->ins[i];
     bool changed = !in->reached;
-    uint64_t *to = flow->states + (size_t)i * flow->width;
+    uint64_t *to = flow->states + (size_t)in->state_index * flow->width;
     charge(b, flow->width + 1);
     for (Id j = 0; j < flow->width; j++) {
         uint64_t incoming = state[j];
@@ -266,7 +310,7 @@ static void check_targets(BBImage *b, Function *f, Flow *flow) {
         if (in->join) epoch++;
         Id op = in->op;
         Fact src = in->nread ? known[in->reads[0]] : (Fact){0};
-        if (op == 0xb1 && src.epoch == epoch) {
+        if (op == BB_OP_CALL_INDIRECT && src.epoch == epoch) {
             b->offset = b->sections[6].pos + f->start + in->pc;
             if (src.target == ABSENT) reject(b, "expected callable");
             Signature *ext = src.target >= b->functions ?
@@ -274,21 +318,28 @@ static void check_targets(BBImage *b, Function *f, Flow *flow) {
             if ((ext ? ext->arity : b->fn[src.target].arity) != in->count) reject(b, "wrong argument count");
             if ((ext ? ext->result : b->fn[src.target].result) == NONE && in->dest != ABSENT) reject(b, "capture of none");
         }
-        if (op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 ||
-            op == 0x64 || op == 0x65 || op == 0x81 || op == 0x12 ||
-            op == 0x78 || op == 0x79 || op == 0x40) epoch++;
+        if (op == BB_OP_CALL_INDIRECT || op == BB_OP_CALL_EXTERNAL || op == BB_OP_CALL || op == BB_OP_INVOKE || op == BB_OP_NEW ||
+            op == BB_OP_BASE || op == BB_OP_SUPER || op == BB_OP_WRITE || op == BB_OP_STORE_GLOBAL ||
+            op == BB_OP_PUT_REF || op == BB_OP_APPEND_REF || op == BB_OP_JMP) epoch++;
         if (in->dest != ABSENT)
-            known[in->dest] = op == 0xb0 ? (Fact){epoch, in->base} :
+            known[in->dest] = op == BB_OP_LOAD_FUNCTION ? (Fact){epoch, in->base} :
                               in->scalar_move ? (Fact){epoch, ABSENT} :
-                              op == 0x11 ? src : (Fact){0};
+                              op == BB_OP_MOV ? src : (Fact){0};
     }
 }
 
 static void analyze(BBImage *b, Function *f, Flow *flow) {
     Id words = (f->slots + 63) / 64;
     flow->width = 2 * words;
-    flow->queue = allocate(b, flow->n, sizeof(Id));
-    flow->states = allocate(b, flow->n, flow->width ? flow->width * sizeof(uint64_t) : 1);
+    // Only the entry and branch/handler targets merge incoming facts.
+    // Straight-line code advances in the current state without a snapshot.
+    Id blocks = 0;
+    for (Id i = 0; i < flow->n; i++) {
+        if (!i || flow->ins[i].join) flow->ins[i].state_index = blocks++;
+        else flow->ins[i].state_index = ABSENT;
+    }
+    flow->queue = allocate(b, blocks, sizeof(Id));
+    flow->states = allocate(b, blocks, flow->width ? flow->width * sizeof(uint64_t) : 1);
     uint64_t state[2 * MAX_SLOTS / 64] = {0};
     for (Id i = 0; i < f->arity + (f->flags & 1); i++) state[i/64] |= bit(i);
     for (Id i = 0; i < words; i++) state[words + i] = ~state[i];
@@ -297,50 +348,67 @@ static void analyze(BBImage *b, Function *f, Flow *flow) {
         Id i = flow->queue[--flow->pending];
         Instruction *in = &flow->ins[i];
         in->queued = false;
-        b->offset = b->sections[6].pos + f->start + in->pc;
-        memcpy(state, flow->states + (size_t)i * flow->width, flow->width * sizeof *state);
-        charge(b, in->count);
-        for (Id j = 0; j < in->nread + in->count; j++) {
-            Id x = j < in->nread ? in->reads[j] : in->base + j - in->nread;
-            if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
-        }
-        Id op = in->op;
-        if (op == 0xc4 || op == 0x91 || op == 0xb1 || op == 0xb2 || op == 0x50 || op == 0x51 || op == 0x61 || op == 0x64 || op == 0x65) {
-            charge(b, b->handlers);
-            for (Id j = 0; j < b->handlers; j++) {
-                Handler *h = &b->handler[j];
-                if (h->fn != b->current || in->pc < h->start || in->pc >= h->end) continue;
-                merge(b, flow, flow->index[h->target], state, h->dest);
-                if (h->type == 18) break;
+        memcpy(state, flow->states + (size_t)in->state_index * flow->width, flow->width * sizeof *state);
+        for (;;) {
+            b->offset = b->sections[6].pos + f->start + in->pc;
+            charge(b, 1);
+            charge(b, in->count);
+            for (Id j = 0; j < in->nread + in->count; j++) {
+                Id x = j < in->nread ? in->reads[j] : in->base + j - in->nread;
+                if (!(state[x/64] & bit(x))) reject(b, "uninitialized slot read");
+            }
+            Id op = in->op;
+            if (op == BB_OP_OPEN_FILE || op == BB_OP_THROW || op == BB_OP_CALL_INDIRECT || op == BB_OP_CALL_EXTERNAL || op == BB_OP_CALL || op == BB_OP_INVOKE || op == BB_OP_NEW || op == BB_OP_BASE || op == BB_OP_SUPER) {
+                charge(b, flow->handler_count);
+                for (Id j = 0; j < flow->handler_count; j++) {
+                    Handler *h = &b->handler[flow->handler_index[j]];
+                    if (in->pc < h->start || in->pc >= h->end) continue;
+                    merge(b, flow, flow->index[h->target], state, h->dest);
+                    if (h->type == BB_TYPE_ERROR) break;
+                }
+            }
+            Id d = in->dest;
+            if (d != ABSENT) {
+                uint64_t *fresh = &state[words + d/64];
+                if (op == BB_OP_RESET) {
+                    state[d/64] &= ~bit(d);
+                    *fresh |= bit(d);
+                } else {
+                    if ((op == BB_OP_BORROW_FIELD || op == BB_OP_BORROW_RECEIVER || op == BB_OP_PREP_ARG) && !(*fresh & bit(d)))
+                        reject(b, op == BB_OP_PREP_ARG ? "argument temporary already initialized" : "receiver temporary already initialized");
+                    if (op == BB_OP_REF && !(*fresh & bit(d)))
+                        reject(b, "reference destination already initialized");
+                    if ((f->slot[d].flags & 2)) reject(b, "write through reference parameter with @");
+                    if (f->slot[d].flags && !(*fresh & bit(d)))
+                        reject(b, "write to initialized immutable slot");
+                    state[d/64] |= bit(d);
+                    *fresh &= ~bit(d);
+                }
+            }
+            if (op >= BB_OP_JMP && op <= BB_OP_JF)
+                merge(b, flow, flow->index[in->jump], state, ABSENT);
+            if ((op >= BB_OP_RET_NONE && op <= BB_OP_RET_REF) || op == BB_OP_JMP || op == BB_OP_THROW || op == BB_OP_PANIC) break;
+            if (++i >= flow->n) reject(b, "reachable fallthrough");
+            in++;
+            if (in->join) {
+                merge(b, flow, i, state, ABSENT);
+                break;
             }
         }
-        Id d = in->dest;
-        if (d != ABSENT) {
-            uint64_t *fresh = &state[words + d/64];
-            if (op == 0x10) {
-                state[d/64] &= ~bit(d);
-                *fresh |= bit(d);
-            } else {
-                if ((op == 0x66 || op == 0x67 || op == 0xb3) && !(*fresh & bit(d)))
-                    reject(b, op == 0xb3 ? "argument temporary already initialized" : "receiver temporary already initialized");
-                if (op == 0x80 && !(*fresh & bit(d)))
-                    reject(b, "reference destination already initialized");
-                if ((f->slot[d].flags & 2)) reject(b, "write through reference parameter with @");
-                if (f->slot[d].flags && !(*fresh & bit(d)))
-                    reject(b, "write to initialized immutable slot");
-                state[d/64] |= bit(d);
-                *fresh &= ~bit(d);
-            }
-        }
-        if (op >= 0x40 && op <= 0x42)
-            merge(b, flow, flow->index[in->jump], state, ABSENT);
-        if (!(op >= 1 && op <= 3) && op != 0x40 && op != 0x91 && op != 0x92)
-            merge(b, flow, i + 1, state, ABSENT);
     }
 }
 
 static bool boundary(BBImage *b, const unsigned char *starts, Id fn, Id pc) {
     return fn < b->functions && pc < b->fn[fn].length && starts[b->fn[fn].start + pc];
+}
+
+typedef struct { Id fn, slot, start, end; } Symbol;
+
+static int compare_symbols(const void *left, const void *right) {
+    const Symbol *a = left, *b = right;
+    if (a->fn != b->fn) return a->fn < b->fn ? -1 : 1;
+    if (a->slot != b->slot) return a->slot < b->slot ? -1 : 1;
+    return (a->start > b->start) - (a->start < b->start);
 }
 
 static void debug_info(BBImage *b, const unsigned char *starts) {
@@ -363,7 +431,6 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
         if (i && absolute <= last) reject(b, "unsorted debug locations");
         last = absolute;
     }
-    typedef struct { Id fn, slot, start, end; } Symbol;
     Id n = word(b, &r);
     if (n > (r.end - r.pos) / 20) reject(b, "invalid symbol count");
     Symbol *symbols = allocate(b, n, sizeof(Symbol));
@@ -377,11 +444,14 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
         if (!boundary(b, starts, s->fn, s->start) || s->slot >= b->fn[s->fn].slots ||
             s->start >= s->end || (s->end != b->fn[s->fn].length &&
             !boundary(b, starts, s->fn, s->end))) reject(b, "invalid symbol range");
-        charge(b, i);
-        for (Id j = 0; j < i; j++) {
-            Symbol t = symbols[j];
-            if (s->fn == t.fn && s->slot == t.slot && s->start < t.end && t.start < s->end)
-                reject(b, "overlapping debug symbols");
+    }
+    if (n > 1) {
+        for (Id size = n; size > 1; size >>= 1) charge(b, n);
+        qsort(symbols, n, sizeof(Symbol), compare_symbols);
+        for (Id i = 1; i < n; i++) {
+            Symbol previous = symbols[i - 1], current = symbols[i];
+            if (current.fn == previous.fn && current.slot == previous.slot &&
+                current.start < previous.end) reject(b, "overlapping debug symbols");
         }
     }
     if (r.pos != r.end) reject(b, "trailing debug data");
@@ -389,6 +459,12 @@ static void debug_info(BBImage *b, const unsigned char *starts) {
 
 void verify_code(BBImage *b) {
     Block *scratch = b->blocks;
+    // Preserve declaration order within each function, including catch-all.
+    Id *begin = allocate(b, b->functions + 1, sizeof(Id));
+    Id *by_function = allocate(b, b->handlers + 1, sizeof(Id));
+    for (Id i = 0; i < b->handlers; i++) begin[b->handler[i].fn]++;
+    for (Id i = 1; i <= b->functions; i++) begin[i] += begin[i-1];
+    for (Id i = b->handlers; i; i--) by_function[--begin[b->handler[i-1].fn]] = i-1;
     unsigned char *starts = allocate(b, b->sections[6].end - b->sections[6].pos, 1);
     for (Id id = 0; id < b->functions; id++) {
         Block *mark = b->blocks;
@@ -411,14 +487,16 @@ void verify_code(BBImage *b) {
         for (Id i = 0; i < flow.n; i++) {
             Instruction *in = flow.ins + i;
             b->offset = start + in->pc;
-            if (in->op >= 0x40 && in->op <= 0x42 && !boundary(b, starts, id, in->jump))
+            if (in->op >= BB_OP_JMP && in->op <= BB_OP_JF && !boundary(b, starts, id, in->jump))
                 reject(b, "invalid jump target");
             if (in->jump != ABSENT) flow.ins[flow.index[in->jump]].join = true;
         }
-        charge(b, b->handlers);
-        for (Id i = 0; i < b->handlers; i++) {
+        flow.handler_index = by_function + begin[id];
+        flow.handler_count = begin[id+1] - begin[id];
+        charge(b, flow.handler_count);
+        for (Id j = 0; j < flow.handler_count; j++) {
+            Id i = flow.handler_index[j];
             Handler h = b->handler[i];
-            if (h.fn != id) continue;
             b->current = ABSENT;
             b->offset = b->sections[7].pos + 4 + i * 24;
             if (h.start >= h.end || !boundary(b, starts, id, h.start) ||
@@ -497,7 +575,7 @@ void bb_cache_code(BBImage *b) {
             pc = bb_decode_verified(b, f, pc, f->ins + j);
         for (Id j = 0; j < f->nins; j++) {
             DecodedIns *in = f->ins + j;
-            if (in->op >= 0x40 && in->op <= 0x42)
+            if (in->op >= BB_OP_JMP && in->op <= BB_OP_JF)
                 in->jump = instruction_index(f, in->jump);
         }
     }

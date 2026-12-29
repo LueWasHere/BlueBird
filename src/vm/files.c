@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "vm/slots.h"
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -44,6 +46,18 @@ typedef struct {
 
 static Scalar failure(Id type, const char *message) {
     return (Scalar){.type=type, .text=(const unsigned char *)message, .length=strlen(message)};
+}
+
+static Scalar path_error(BBImage *b, Id type, Scalar path, const char *action, int code) {
+    char message[768];
+    int length = snprintf(message, sizeof message, "%s: %.*s: %s", action,
+                          (int)(path.length > 384 ? 384 : path.length), path.text,
+                          code ? strerror(code) : "operation failed");
+    if (length <= 0) return failure(type, action);
+    size_t size = (size_t)length < sizeof message ? (size_t)length : sizeof message - 1;
+    HeapObject *owner = bb_object(b, 0, size);
+    memcpy(owner->items, message, size);
+    return (Scalar){.type=type, .text=(const unsigned char *)owner->items, .length=size, .object=owner};
 }
 
 static bool close_file(OpenFile *file) {
@@ -104,7 +118,7 @@ Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar 
         owner = bb_object(b, 0, sizeof file);
         file.fd = open(name, flags, 0666);
     }
-    if (file.fd < 0) return failure(error, "cannot open file");
+    if (file.fd < 0) return path_error(b, error, path, "cannot open file", errno);
     if (fstat(file.fd, &info) || !S_ISREG(info.st_mode) ||
         (mode.text[0] == 'w' && resize_or_write(file.fd, NULL, 0, 0)) ||
         (mode.text[0] == 'a' && lseek(file.fd, 0, SEEK_END) < 0)) {
@@ -228,31 +242,88 @@ static Scalar write_chunk(BBImage *b, OpenFile *file, Scalar value) {
     return number(done);
 }
 
-// Keep the original bytecode results (empty/singleton list or boolean).
-// Opening can collect, so build the result only after descriptor recovery.
+static bool named(BBImage *b, Id id, const char *name) {
+    Constant c = b->pool[id];
+    return c.length == strlen(name) && !memcmp(b->bytes + c.start, name, c.length);
+}
+
+// Replace a file only once the entire new value has reached the sibling.
+// No VM calls while an unpublished descriptor is live, except the one
+// descriptor-recovery collection before retrying a failed open.
+static int replace_text(BBImage *b, Frame *frame, Scalar *globals, Scalar path, Scalar data) {
+    char name[4096];
+    if (!path.length || path.length >= sizeof name || memchr(path.text, 0, path.length)) return EINVAL;
+    memcpy(name, path.text, path.length);
+    name[path.length] = 0;
+    struct stat info;
+    bool exists = lstat(name, &info) == 0;
+    if (!exists && errno != ENOENT) return errno;
+    if (exists) {
+        if (!S_ISREG(info.st_mode)) return EINVAL;
+        if (access(name, W_OK)) return errno;
+    }
+    const char *slash = strrchr(name, '/');
+    size_t dir = slash ? (size_t)(slash + 1 - name) : 0;
+    char temp[sizeof name + sizeof ".bbwrite.XXXXXX"];
+    memcpy(temp, name, dir);
+    strcpy(temp + dir, ".bbwrite.XXXXXX");
+    int fd = mkstemp(temp);
+    if (fd < 0 && (errno == EMFILE || errno == ENFILE)) {
+        bb_collect(b, frame, globals);
+        strcpy(temp + dir, ".bbwrite.XXXXXX");
+        fd = mkstemp(temp);
+    }
+    if (fd < 0) return errno;
+    int error = 0;
+    for (Id done = 0; done < data.length;) {
+        ssize_t n = resize_or_write(fd, data.text + done, data.length - done, 0);
+        if (n <= 0) { error = n ? errno : EIO; break; }
+        done += (Id)n;
+    }
+    if (!error && exists && fchmod(fd, info.st_mode & 0777)) error = errno;
+    if (!error && fsync(fd)) error = errno;
+    if (close(fd) && !error) error = errno;
+    if (!error && rename(temp, name)) error = errno;
+    if (error) unlink(temp);
+    return error;
+}
+
 Scalar bb_file_op(BBImage *b, Frame *frame, Scalar *globals, Id op, Scalar path, Scalar data) {
     bool reading = op == 0xc1;
+    path = bb_constrain(b, STRING, path);
     if (!reading) data = bb_constrain(b, STRING, data);
-    const char *mode = reading ? "r" : op == 0xc2 ? "w" : "a";
-    Scalar handle = bb_open_file(b, frame, globals, 18, path,
+    // std.io declares the named effect. Keep legacy status values for
+    // functions without that effect, including standalone bytecode clients.
+    Id effect = b->fn[frame->fn].effect;
+    bool detailed = effect >= 256 && effect - 256 < b->types &&
+                    named(b, b->named[effect - 256].name, "IOError");
+    if (op == 0xc2) {
+        int reason = replace_text(b, frame, globals, path, data);
+        if (reason && detailed) return path_error(b, effect, path, "cannot write file", reason);
+        return (Scalar){.type=BOOLEAN, .i=!reason};
+    }
+    const char *mode = reading ? "r" : "a";
+    Scalar handle = bb_open_file(b, frame, globals, detailed ? effect : 18, path,
         (Scalar){.type=STRING, .text=(const unsigned char *)mode, .length=1});
-    Scalar value = {0};
+    Scalar value = handle;
     bool ok = false;
     if (handle.type == FILE_HANDLE) {
         OpenFile *file = (OpenFile *)handle.object->items;
+        errno = 0;
         value = reading ? read_chunk(b, file, false, false, 0, (Scalar){0}) : write_chunk(b, file, data);
-        ok = close_file(file) && value.type != 18;
-    }
+        int reason = errno;
+        bool closed = close_file(file);
+        ok = closed && value.type != file->error;
+        if (!ok && detailed)
+            return path_error(b, effect, path, reading ? "cannot read file" : "cannot append file",
+                              closed ? reason : errno);
+    } else if (detailed) return handle;
     if (!reading) return (Scalar){.type=BOOLEAN, .i=ok};
     HeapObject *items = bb_object(b, ok, 0);
     if (ok) items->items[0] = value;
     return (Scalar){.type=LIST, .object=items, .length=ok};
 }
 
-static bool named(BBImage *b, Id id, const char *name) {
-    Constant c = b->pool[id];
-    return c.length == strlen(name) && !memcmp(b->bytes + c.start, name, c.length);
-}
 
 Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count) {
     OpenFile *file = (OpenFile *)self.object->items;

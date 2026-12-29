@@ -1,6 +1,6 @@
 #include <bluebird.h>
 
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 
 static BBStatus first(BBContext *c) {
     BBHandle h;

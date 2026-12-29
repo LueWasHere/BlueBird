@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+#include "core/numeric.h"
 #include "cli/listing.h"
 #include "cli/output.h"
 #include "vm/slots.h"
@@ -50,7 +52,12 @@ static void constants(FILE *out, BBImage *b) {
         case SIGNED: fprintf(out, "%" PRId64, v.i); break;
         case UNSIGNED: fprintf(out, "%" PRIu64, v.u); break;
         case BOOLEAN: fputs(v.i ? "true" : "false", out); break;
-        case FLOATING: fprintf(out, "%.17g", v.real); break;
+        case FLOATING: {
+            char value[64];
+            if (render_decimal(value, sizeof value, 17, v.real) < 0) reject(b, "float formatting failed");
+            fputs(value, out);
+            break;
+        }
         case STRING: quoted(out, v.text, v.length); break;
         }
         fputc('\n', out);
@@ -73,6 +80,10 @@ static void directory(FILE *out, BBImage *b) {
             b->sections[8].pos ? "present" : "absent");
     fprintf(out, "Constants %u   Types %u   Globals %u   Functions %u   Classes %u   Handlers %u\n",
             b->constants, b->types, b->globals, b->functions, b->classes, b->handlers);
+    Id cached = 0;
+    for (Id i = 0; i < b->functions; i++) if (b->fn[i].ins) cached++;
+    fprintf(out, "Decoded cache: %u/%u functions, %zu/%u bytes including constants\n",
+            (unsigned)cached, (unsigned)b->functions, (size_t)b->cached_bytes, (unsigned)MAX_FILE);
     fputs("\nSection       ID   Offset     Bytes   Status\n", out);
     Reader r = {offset, offset+count*24};
     for (Id i = 0; i < count; i++) {
@@ -278,6 +289,7 @@ int list_image(const char *input, const char *output, bool assembly) {
     char error[256];
     BBImage *b = bb_load(input, error, sizeof error);
     if (!b) { fprintf(stderr, "%s: BBVM: %s\n", input, error); return 1; }
+    if (output && !strcmp(output, "-")) output = NULL;
     OutputFile file;
     if (output && !open_output(&file, input, output)) { bb_free(b); return 1; }
     FILE *stream = output ? file.stream : stdout;

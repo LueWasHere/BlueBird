@@ -17,6 +17,9 @@ import random
 import re
 import shutil
 import signal
+import math
+import select
+from importlib import metadata as packages
 import statistics
 import subprocess
 import sys
@@ -417,12 +420,14 @@ class RunResult:
     error: str | None = None
 
 
-class _Timeout(Exception):
-    pass
-
-
-def _alarm_handler(_signum, _frame):
-    raise _Timeout()
+def visualization_versions():
+    versions = {}
+    for name in ("matplotlib", "numpy", "plotly"):
+        try:
+            versions[name] = packages.version(name)
+        except packages.PackageNotFoundError:
+            versions[name] = None
+    return versions
 
 
 def run_once(command, timeout, expected=None):
@@ -441,31 +446,32 @@ def run_once(command, timeout, expected=None):
         err_file.close()
         return RunResult(None, perf_counter_ns() - start, None, b"", b"",
                          error=str(exc))
-    old_handler = signal.getsignal(signal.SIGALRM)
+    # Wait for readiness without reaping. Only wait4 consumes the child
+    # status, so a timeout cannot interrupt the handoff of resource usage.
     timed_out = False
     try:
-        signal.signal(signal.SIGALRM, _alarm_handler)
-        signal.setitimer(signal.ITIMER_REAL, timeout)
+        fd = os.pidfd_open(proc.pid)
+        try:
+            poller = select.poll()
+            poller.register(fd, select.POLLIN)
+            remaining = max(0, timeout - (perf_counter_ns() - start) / 1e9)
+            timed_out = not poller.poll(math.ceil(remaining * 1000))
+        finally:
+            os.close(fd)
+        if timed_out:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         _, status, rusage = os.wait4(proc.pid, 0)
         elapsed = perf_counter_ns() - start
         proc.returncode = os.waitstatus_to_exitcode(status)
-        exit_code = proc.returncode
-    except _Timeout:
-        timed_out = True
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            pass
-        try:
-            _, status, rusage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(status)
-        except OSError:
-            rusage = None
-        elapsed = perf_counter_ns() - start
-        exit_code = None
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, old_handler)
+        exit_code = None if timed_out else proc.returncode
+    except BaseException:
+        if proc.returncode is None:
+            proc.kill()
+            proc.wait()
+        raise
     out_file.seek(0)
     err_file.seek(0)
     stdout = out_file.read()
@@ -823,7 +829,7 @@ def generate_summary_rows(results, manifest, languages):
                                  "not_run")
             sstats = steady.get("stats") if steady_status == "ok" else None
             steady_relative_cpython = None
-            if (sstats and cpython_steady and sstats.get("median_ms")
+            if (lang not in ("lua", "luajit") and sstats and cpython_steady and sstats.get("median_ms")
                     and sstats["median_ms"] > 0):
                 steady_relative_cpython = cpython_steady / sstats["median_ms"]
             steady_per_param = None
@@ -1030,8 +1036,8 @@ def generate_markdown(prefix, results, summary_rows, metadata, startup_ms):
         if value:
             lines.append(f"- {key}: {value}")
     build = metadata.get("build", {})
-    lines.append(f"- BlueBird self-build: `{build.get('bluebird_cc')} "
-                 f"{build.get('bluebird_cflags')}`")
+    lines.append(f"- BlueBird build (user reported, unverified): `{build.get('bluebird_cc') or 'unknown'} "
+                 f"{build.get('bluebird_cflags') or 'unknown'}`")
     lines.append(f"- Warm-up launches per cell: {metadata['methodology']['warmups']}")
     lines.append(f"- Measured launches per cell: {metadata['methodology']['rounds']}")
     lines.append(f"- Child timeout: {metadata['methodology']['timeout_seconds']} s")
@@ -1103,6 +1109,8 @@ def generate_markdown(prefix, results, summary_rows, metadata, startup_ms):
 
     # Steady relative to CPython
     lines.append("## Relative steady-state performance against CPython")
+    lines.append("")
+    lines.append("Lua and LuaJIT measure process CPU time and are excluded from wall-clock ratios.")
     lines.append("")
     lines.append("`CPython steady median / implementation steady median`; "
                  "values above 1 mean faster than CPython's direct in-process "
@@ -1259,21 +1267,21 @@ def main():
     parser.add_argument("--size", action="append", default=[],
                         metavar="WORKLOAD=SIZE",
                         help="override workload size(s); may be repeated")
-    parser.add_argument("--rounds", type=int, default=9,
-                        help="measured fresh-process launches per cell (default 9)")
+    parser.add_argument("--rounds", type=int, default=21,
+                        help="measured fresh-process launches per cell (default 21)")
     parser.add_argument("--warmups", type=int, default=2,
                         help="unmeasured end-to-end warm-up launches per cell (default 2)")
     parser.add_argument("--timeout", type=float, default=120.0,
                         help="per-process timeout in seconds (default 120)")
-    parser.add_argument("--memory-runs", type=int, default=1,
-                        help="separate GNU-time-wrapped runs per cell for peak RSS (default 1)")
+    parser.add_argument("--memory-runs", type=int, default=3,
+                        help="separate GNU-time-wrapped runs per cell for peak RSS (default 3)")
     parser.add_argument("--seed", type=int, default=47,
                         help="fixed randomization seed (default 47)")
     parser.add_argument("--cpu", type=int, default=None,
                         help="optional logical CPU affinity for the harness and children")
     parser.add_argument("--steady-warmups", type=int, default=6,
                         help="in-process timed warm-up iterations per steady cell (default 6)")
-    parser.add_argument("--steady-reps", type=int, default=9,
+    parser.add_argument("--steady-reps", type=int, default=21,
                         help="in-process measured repetitions per steady cell (default 9)")
     parser.add_argument("--steady-target-ms", type=float, default=30.0,
                         help="target amortized duration per steady batch in ms (default 30)")
@@ -1281,12 +1289,12 @@ def main():
                         help="maximum workload calls per steady batch (default 100000)")
     parser.add_argument("--skip-steady", action="store_true",
                         help="skip direct steady-state measurements")
-    parser.add_argument("--bluebird-cc", default="cc",
-                        help="C compiler used to build BlueBird itself (metadata only)")
-    parser.add_argument("--bluebird-cflags", default="-O3 -DNDEBUG",
-                        help="CFLAGS used to build BlueBird itself (metadata only)")
+    parser.add_argument("--bluebird-cc", default=None,
+                        help="user-reported BlueBird compiler (unverified)")
+    parser.add_argument("--bluebird-cflags", default=None,
+                        help="user-reported BlueBird flags (unverified)")
     parser.add_argument("--output-prefix", type=Path,
-                        default=ROOT / "benchmarks" / "results" /
+                        default=ROOT / "build" / "benchmarks" /
                         "cross-language-expanded-linux-x86_64",
                         help="output path prefix for JSON/CSV/Markdown")
     parser.add_argument("--list", action="store_true",
@@ -1365,6 +1373,9 @@ def main():
         prefix = args.output_prefix.with_suffix("")
     else:
         prefix = args.output_prefix
+    _, _, dirty = bluebird_git_info()
+    if dirty is not False and ROOT.resolve() in prefix.resolve().parents:
+        parser.error("in-tree results require a clean Git checkout; use an external output prefix for experiments")
     prefix.parent.mkdir(parents=True, exist_ok=True)
     json_path = prefix.with_suffix(".json")
 
@@ -1688,6 +1699,7 @@ def main():
             steady_counts[steady_status] = steady_counts.get(steady_status, 0) + 1
 
     metadata = {
+        "visualization_packages": visualization_versions(),
         "schema": 2,
         "dataset_id": prefix.name,
         "methodology_version": "phase2-in-process-steady-v1",
@@ -1696,6 +1708,7 @@ def main():
         "versions": versions,
         "toolchains": toolchains,
         "build": {
+            "bluebird_build_verified": False,
             "bluebird_cc": args.bluebird_cc,
             "bluebird_cflags": args.bluebird_cflags,
             "c_flags": FLAGS["c"],
@@ -1768,6 +1781,16 @@ def main():
     (sample_path, memory_path, summary_path,
      steady_path, warmup_path) = write_csvs(prefix, results, summary_rows)
     md_path = generate_markdown(prefix, results, summary_rows, metadata, startup_ms)
+
+    # Publish portable paths consistently across raw results and derived reports.
+    for artifact in (json_path, sample_path, memory_path, summary_path,
+                     steady_path, warmup_path, md_path):
+        content = artifact.read_text()
+        for directory, label in ((str(ROOT), "<repo>"), (tmp_name, "<build>"),
+                                 (str(Path.home()), "<home>")):
+            if directory != "/":
+                content = content.replace(directory + "/", label + "/")
+        artifact.write_text(content)
 
     def display(path):
         try:
