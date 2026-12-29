@@ -307,3 +307,36 @@ Completed the audit-reproduction items that were not covered by Optimizations 6-
   - Aggregate across all 60 non-startup cells vs baseline (`95f569d`): geomean speedup **23.05x** (median **25.67x**, range **2.41x to 55.34x**, zero regressions). BlueBird source (30 cells): geomean **21.67x** (median 24.90x). Standalone BBVM (30 cells): geomean **24.52x** (median 26.65x).
   - Aggregate vs CPython 3.14.4 across all 30 non-startup cells: BlueBird source is **9.47x faster** end-to-end (geomean; range 4.20x–20.92x) and **4.62x faster** than CPython in-process steady-state (geomean); standalone BBVM is **10.32x faster** end-to-end (geomean; range 4.65x–23.32x) and **5.03x faster** than CPython in-process steady-state (geomean).
   - Peak RSS delta vs baseline: median `+120 KB`, range `-488 KB` to `+260 KB`.
+
+## Optimization 9: Escape analysis SRA, inline string append, lean startup/exit, and fusion
+
+- Baseline commit (Optimization 8): `afbc181c7c16b7ca1987747ba021b33a7d999843`
+- Candidate commit: `62466c68f4dfe75bb3fd610952e370305388387c`
+- Goal: implement general-purpose startup/memory hygiene (#1) and intraprocedural escape analysis with scalar replacement of aggregates (#2) to reduce heap allocation pressure, string concatenation overhead, and process footprint across all workloads, and beat `rustc -O3` on compute workloads without changing benchmark implementations or `.bbc` wire format.
+- Changes:
+  - **Lean image loading, startup footprint & CLI fast exit (`src/bytecode/image.c`, `src/bytecode/internal.h`, `src/cli/image.c`, `src/vm/slots.c`, `src/vm/files.c`, `src/extensions/runtime.c`)**:
+    - Replaced stdio `fopen`/`realloc`/`fread` in `bb_load` with direct POSIX `open`/`fstat`/exact-sized `read` (with streaming fallback for non-regular files).
+    - Moved `TraceSite trace[MAX_DEPTH]` (48 KiB) to the tail of `BBImage` and zeroed only `offsetof(BBImage, trace)` in `bb_load_owned`, eliminating 12 eager page faults per launch while preserving OOM-safe stack tracing.
+    - Shrunk initial `FrameSlab` from 128 KiB to 4 KiB (`FRAME_SLAB_INIT_BYTES`), expanding to 128 KiB slabs only when deeper call stacks need them.
+    - Tracked active file/native finalizers (`BBImage.has_finalizers`) so successful CLI runs (`bb_file`) with zero finalizers, no native providers, and no GC tracing/stress/sanitizers skip redundant exit-time mark-and-sweep and per-block `free()` before OS process exit (library API and sanitizer builds continue to perform full teardown).
+  - **Inline COW string append (`src/vm/slots.c`)**:
+    - Added inline unique-owner capacity fast paths directly in `FOP_ADD_DYN_STR_S` and `FOP_ADD_DYN_SS`, avoiding `COLD_NOINLINE` helper calls and cross-TU `bb_concat_cow` dispatch when capacity is already available.
+  - **Intraprocedural Escape Analysis + Scalar Replacement of Aggregates (SRA) & General Fusion (`src/bytecode/verify.c`, `src/vm/slots.c`, `src/vm/objects.c`, `src/bytecode/internal.h`)**:
+    - Added basic-block-local intraprocedural escape analysis during `FastIns` lowering for non-escaping `NEW` instances (with `inline_init`) and fixed-size `LIST` literals (1–8 elements) in handler-free functions, replacing heap allocations with dedicated frame slots (`Function.fast_slots`, GC-traced in `bb_collect`) via `FOP_SRA_NEW` / `FOP_SRA_LIST`.
+    - For single-def read-only SRA aggregates with zero intervening heap mutations/calls before their reads, aliased reads directly to initializer slots, eliding the aggregate copy and dead argument `MOV`s / `CLASS` loads.
+    - Added general peephole copy-forwarding from scalar-replaced `GET`/`INDEX` into subsequent binary ops, 3-term addition chain fusion (`FOP_ADD3_SSS`, preserving left-to-right overflow and float finiteness checks), and indexed equality-branch fusion (`FOP_INDEX_EQ_SI_JF`).
+- Build-flag note: tested `-flto=auto` vs plain `-O3 -DNDEBUG`; consistent with Optimizations 5 and 7, GCC LTO degraded computed-goto dispatch loops (e.g., `float_arith`, `iter_fib`, `array_ops`, `slot_pressure`), so the recorded benchmark uses plain `gcc -O3 -DNDEBUG` matching `cross-language-expanded`.
+- Correctness validation:
+  - Extended `tests/programs/vm_fastpath_semantics.bb` with SRA point/list loops, nested value-copy and COW isolation checks, escaping return/`@ref`/`append`/dynamic-index fallbacks, and multi-growth string COW aliasing checks.
+  - `make test`: 28/28 selftest suites and 6/6 C unit tests passed.
+  - `make sanitize` (ASan + UBSan): 28/28 selftest suites and 6/6 C unit tests passed with zero errors or leaks.
+  - `make test-cross-compiler`: 336/336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles.
+  - `BBVM_GC_STRESS=1`: passed on `vm_fastpath_semantics.bb`.
+- Benchmark artifacts (full 11-language suite, GCC 15.2.0 `-O3 -DNDEBUG`, CPU affinity `4`, 9 rounds + 2 warmups + 3 memory runs, steady-state 6 warmups + 9 reps):
+  - `benchmarks/optimization/opt9-sra-cross-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results:
+  - Versus Optimization 8 (same `gcc -O3 -DNDEBUG` flags, 30 compute cells): standalone BBVM geomean **1.13x** faster (**1.16x** on large 15, up to **2.53x** on `object_alloc(200000)` and **2.28x** on `gc_pressure(300000)`); BlueBird source geomean **1.14x** faster (**1.18x** on large 15, up to **2.83x** on `object_alloc(200000)`).
+  - Cumulative versus Dec 22 cross-language baseline (`7d82234`): BBVM geomean **78.89x** across all 30 compute cells and **99.18x** across the 15 large workloads (max **204.23x**); BlueBird source **73.97x** / **94.13x** (max **233.34x**).
+  - Full 11-language E2E standings (all 30 compute cells geomean, ms): C `0.916`, Rust `1.168`, C++ `1.532`, LuaJIT `1.687`, Go `1.704`, **BBVM `2.154`** (#6 overall, #1 non-JIT interpreter), **BlueBird source `2.315`**, Lua 5.4 `4.533`, Java 25 `24.263`, CPython 3.14 `27.760`, Node.js 22 `74.172`.
+  - Direct E2E wins for BBVM: **2/30 compute cells vs C** (`object_alloc` 100k & 200k), **4/30 compute cells + startup vs Rust** (`object_alloc` 100k/200k, `gc_pressure` 150k/300k, `startup`; BlueBird source also wins all 4 compute cells and ranks #1/11 overall on `object_alloc(100000)` at `1.225 ms`), **9/30 vs C++**, **9/30 vs Go** (plus 4/30 vs Go steady-state), **10/30 vs LuaJIT**, **30/30 vs Lua 5.4** (`2.10x` E2E / `1.45x` vs large-15 steady), **30/30 vs Java/CPython/Node.js** (`12.89x` vs CPython E2E / `7.25x` vs large-15 steady).
+  - Peak RSS: BBVM median dropped from `1,956 KB` to **`1,800 KB`** (matching C's `1,800 KB` and lighter than Rust's `1,964 KB` and Go's `2,012 KB`); BlueBird source dropped from `2,332 KB` to **`2,176 KB`**.
