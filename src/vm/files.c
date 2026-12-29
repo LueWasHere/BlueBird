@@ -127,6 +127,7 @@ Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar 
     }
     memcpy(owner->items, &file, sizeof file);
     owner->finalizer = FINALIZE_FILE;
+    b->has_finalizers = true;
     return (Scalar){.type=FILE_HANDLE, .object=owner};
 }
 

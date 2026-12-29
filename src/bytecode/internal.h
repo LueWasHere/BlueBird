@@ -87,6 +87,8 @@ typedef enum {
     FOP_MADD_SSS,
     FOP_MUL_SI_ADD_S,
     FOP_MUL_SI_ADD_I,
+    FOP_ADD3_SSS,
+    FOP_INDEX_EQ_SI_JF,
     FOP_CALL_FAST,
     FOP_CALL_FAST_1,
     FOP_SUB_CALL_1,
@@ -106,6 +108,8 @@ typedef enum {
     FOP_CAST_I64,
     FOP_CLASS,
     FOP_NEW_FAST,
+    FOP_SRA_NEW,
+    FOP_SRA_LIST,
     FOP_GET_IC,
     FOP_SET_IC,
     FOP_COUNT
@@ -154,7 +158,7 @@ enum {
 };
 
 typedef struct {
-    Id name, owner, flags, arity, slots, result, effect, start, length;
+    Id name, owner, flags, arity, slots, fast_slots, result, effect, start, length;
     Binding *slot;
     DecodedIns *ins;
     FastIns *fast;
@@ -221,16 +225,17 @@ struct BBImage {
     bool stress, trace_gc;
     size_t allocated, offset, budget;
     Id current;
-    // Survives frame unwinding, including allocation failures at the depth limit.
-    TraceSite trace[MAX_DEPTH];
     Id trace_depth;
-    bool verified, native_disabled;
+    bool verified, native_disabled, has_finalizers, cli_fast_exit;
     BBSource *source;
     char *error;
     size_t capacity;
     struct NativeRuntime *native;
     jmp_buf *native_trap;
     jmp_buf failure;
+    // Survives frame unwinding, including allocation failures at the depth limit.
+    // Kept last so bb_load_owned can skip zeroing this 48 KiB tail on startup.
+    TraceSite trace[MAX_DEPTH];
 };
 
 _Noreturn void reject(BBImage *b, const char *message);

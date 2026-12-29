@@ -3,8 +3,12 @@
 #include "extensions/runtime.h"
 #include <stdio.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 struct Block { Block *previous; size_t bytes; max_align_t alignment; };
 
@@ -516,10 +520,41 @@ static bool parse_image(BBImage *b, size_t length) {
 }
 
 BBImage *bb_load(const char *path, char *error, size_t capacity) {
-    FILE *file = fopen(path, "rb");
-    if (!file) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) {
         snprintf(error, capacity, "cannot read image: %s", strerror(errno));
         return NULL;
+    }
+    struct stat st;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 0) {
+        if ((uint64_t)st.st_size > MAX_FILE) {
+            close(fd);
+            snprintf(error, capacity, "image exceeds 16 MiB");
+            return NULL;
+        }
+        size_t total = (size_t)st.st_size;
+        unsigned char *bytes = malloc(total ? total : 1);
+        if (!bytes) {
+            close(fd);
+            snprintf(error, capacity, "out of memory");
+            return NULL;
+        }
+        size_t length = 0;
+        while (length < total) {
+            ssize_t n = read(fd, bytes + length, total - length);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                int reason = errno;
+                free(bytes);
+                close(fd);
+                snprintf(error, capacity, "cannot read image: %s", strerror(reason));
+                return NULL;
+            }
+            if (n == 0) break;
+            length += (size_t)n;
+        }
+        close(fd);
+        return bb_load_owned(bytes, length, error, capacity);
     }
     size_t length = 0, size = 4096;
     unsigned char *bytes = NULL;
@@ -528,33 +563,40 @@ BBImage *bb_load(const char *path, char *error, size_t capacity) {
         if (!next) {
             snprintf(error, capacity, "out of memory");
             free(bytes);
-            fclose(file);
+            close(fd);
             return NULL;
         }
         bytes = next;
-        length += fread(bytes + length, 1, size - length, file);
-        if (ferror(file)) {
+        ssize_t n = read(fd, bytes + length, size - length);
+        if (n < 0) {
+            if (errno == EINTR) continue;
             int reason = errno;
             snprintf(error, capacity, "cannot read image: %s", strerror(reason));
             free(bytes);
-            fclose(file);
+            close(fd);
             return NULL;
         }
-        if (feof(file)) break;
-        size = size > MAX_FILE / 2 ? MAX_FILE + 1 : size * 2;
+        if (n == 0) break;
+        length += (size_t)n;
+        if (length == size) size = size > MAX_FILE / 2 ? MAX_FILE + 1 : size * 2;
     }
-    fclose(file);
+    close(fd);
     return bb_load_owned(bytes, length, error, capacity);
 }
 
 BBImage *bb_load_owned(unsigned char *bytes, size_t length, char *error, size_t capacity) {
-    BBImage *b = calloc(1, sizeof *b);
-    if (!b || length > MAX_FILE) {
-        snprintf(error, capacity, "%s", !b ? "out of memory" : "image exceeds 16 MiB");
+    if (length > MAX_FILE) {
+        snprintf(error, capacity, "image exceeds 16 MiB");
         free(bytes);
-        free(b);
         return NULL;
     }
+    BBImage *b = malloc(sizeof *b);
+    if (!b) {
+        snprintf(error, capacity, "out of memory");
+        free(bytes);
+        return NULL;
+    }
+    memset(b, 0, offsetof(BBImage, trace));
     b->bytes = bytes;
     b->error = error;
     b->capacity = capacity;

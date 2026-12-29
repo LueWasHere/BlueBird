@@ -777,8 +777,65 @@ static void prepare_class_metadata(BBImage *b) {
     }
 }
 
+static Id find_class_field(BBImage *b, Id cid, Id name_const) {
+    const Class *c = b->class + cid;
+    for (Id fi = 0; fi < c->fields; fi++)
+        if (same_const_bytes(b, c->names[fi], name_const)) return fi;
+    return ABSENT;
+}
+
+static bool sra_val_mode_ok(BBImage *b, uint8_t mode, Id x) {
+    int64_t imm;
+    double fimm;
+    return mode == 0 || mode == 2 || get_int_const(b, mode, x, &imm) || get_float_const(b, mode, x, &fimm);
+}
+
+static bool ins_has_heap_effect_or_call(Id op) {
+    switch (op) {
+    case BB_OP_CALL: case BB_OP_INVOKE: case BB_OP_CALL_EXTERNAL: case BB_OP_CALL_INDIRECT:
+    case BB_OP_SERVICE: case BB_OP_READ_FILE: case BB_OP_WRITE_FILE: case BB_OP_APPEND_FILE:
+    case BB_OP_OPEN_FILE: case BB_OP_SET: case BB_OP_PUT: case BB_OP_APPEND:
+    case BB_OP_PUT_REF: case BB_OP_APPEND_REF: case BB_OP_REF: case BB_OP_WRITE:
+    case BB_OP_REBIND_REF: case BB_OP_BORROW_FIELD: case BB_OP_BORROW_RECEIVER:
+    case BB_OP_STORE_GLOBAL: case BB_OP_LINK_GLOBAL:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool ins_writes_slot(const DecodedIns *in, Id s) {
+    const char *layout = bb_opcodes[in->op].layout;
+    if ((layout[0] == 'D' || layout[0] == 'Q') && in->fields[0] == s) return true;
+    if (in->has_link && !in->lmode && in->link == s) return true;
+    if (in->op == BB_OP_REBIND_REF && in->fields[0] == s) return true;
+    return false;
+}
+
+/* Try to fuse the just-emitted FOP_ADD_SS/FOP_ADD_DYN_SS at fast[out-1] with
+   the immediately preceding FOP_ADD_SS/FOP_ADD_DYN_SS at fast[out-2]. */
+static Id try_fuse_add3(const Function *f, FastIns *fast, const uint8_t *fast_bar, Id out,
+                        Id next_wire, bool has_handlers) {
+    if (out < 2 || fast_bar[out - 1]) return out;
+    FastIns *p = fast + out - 2;
+    FastIns *c = fast + out - 1;
+    if ((p->op != FOP_ADD_SS && p->op != FOP_ADD_DYN_SS) ||
+        (c->op != FOP_ADD_SS && c->op != FOP_ADD_DYN_SS))
+        return out;
+    if (p->flags != DEST_PLAIN || c->flags > DEST_F64) return out;
+    if (c->b != p->a || c->c == p->a) return out;
+    if (p->a != c->a && !slot_dead_after(f, next_wire, f->nins, p->a, has_handlers)) return out;
+    uint8_t fl = (uint8_t)(c->flags | (p->op == FOP_ADD_DYN_SS ? 4 : 0) | (c->op == FOP_ADD_DYN_SS ? 8 : 0));
+    p->op = FOP_ADD3_SSS;
+    p->flags = fl;
+    p->a = c->a;
+    p->aux.u.u0 = c->c;
+    return out - 1;
+}
+
 static void compile_fast_function(BBImage *b, Id fid) {
     Function *f = b->fn + fid;
+    f->fast_slots = f->slots;
     if (!f->ins || !f->nins) return;
     bool has_handlers = false;
     uint8_t *barrier = calloc(f->nins, 1);
@@ -799,6 +856,270 @@ static void compile_fast_function(BBImage *b, Id fid) {
         if (e < f->nins) barrier[e] = 1;
         if (h->target_ip < f->nins) barrier[h->target_ip] = 1;
     }
+
+    // Intraprocedural Escape Analysis for Scalar Replacement of Aggregates (SRA).
+    // Proves non-escaping local NEW instances (with inline_init) and fixed-size LISTs
+    // so their fields/elements can live directly in frame slots without heap allocation.
+    enum { SRA_NONE = 0, SRA_CLASS = 1, SRA_LIST = 2 };
+    uint8_t *sra_kind = NULL, *sra_escaped = NULL, *def_in_blk = NULL;
+    uint8_t *sra_mutated = NULL, *sra_ro = NULL, *dead_ins = NULL, *fast_bar = NULL;
+    Id *sra_meta = NULL, *sra_base = NULL, *known_cls = NULL;
+    Id (*sra_alias)[8] = NULL;
+    if (!has_handlers && f->slots > 0 && f->slots <= MAX_SLOTS) {
+        sra_kind = calloc(f->slots, 1);
+        sra_escaped = calloc(f->slots, 1);
+        def_in_blk = calloc(f->slots, 1);
+        sra_mutated = calloc(f->slots, 1);
+        sra_ro = calloc(f->slots, 1);
+        dead_ins = calloc(f->nins, 1);
+        sra_meta = malloc((size_t)f->slots * sizeof *sra_meta);
+        sra_base = malloc((size_t)f->slots * sizeof *sra_base);
+        known_cls = malloc((size_t)f->slots * sizeof *known_cls);
+        sra_alias = malloc((size_t)f->slots * sizeof *sra_alias);
+        if (sra_kind && sra_escaped && def_in_blk && sra_mutated && sra_ro &&
+            dead_ins && sra_meta && sra_base && known_cls && sra_alias) {
+            Id param_end = f->arity + ((f->flags & 1) ? 1 : 0);
+            for (Id s = 0; s < f->slots; s++) {
+                sra_meta[s] = ABSENT;
+                sra_base[s] = ABSENT;
+                known_cls[s] = ABSENT;
+                if (s < param_end || f->slot[s].type || f->slot[s].flags)
+                    sra_escaped[s] = 1;
+            }
+            // Pass A: classify definitions and mark any escaping uses.
+            for (Id j = 0; j < f->nins; j++) {
+                const DecodedIns *in = f->ins + j;
+                Id op = in->op;
+                if (barrier[j])
+                    for (Id s = 0; s < f->slots; s++) known_cls[s] = ABSENT;
+                const char *layout = bb_opcodes[op].layout;
+                // Any slot inside an argument range escapes.
+                if (in->count) {
+                    for (Id k = 0; layout[k]; k++) {
+                        if (layout[k] == 'A') {
+                            Id base = in->fields[k];
+                            for (Id a = 0; a < in->count && base + a < f->slots; a++)
+                                sra_escaped[base + a] = 1;
+                            break;
+                        }
+                    }
+                }
+                if (op == BB_OP_REBIND_REF && in->fields[0] < f->slots) sra_escaped[in->fields[0]] = 1;
+                if ((op == BB_OP_SUPER || op == BB_OP_BASE) && (f->flags & 1)) sra_escaped[f->arity] = 1;
+                // Linked mutation target.
+                if (in->has_link && !in->lmode && in->link < f->slots) {
+                    Id ls = in->link;
+                    if (op == BB_OP_SET) {
+                        if (in->src_mode[0] == 0 && in->src[0] == ls) sra_escaped[ls] = 1;
+                    } else if (op == BB_OP_PUT) {
+                        if ((in->src_mode[0] == 0 && in->src[0] == ls) ||
+                            (in->src_mode[1] == 0 && in->src[1] == ls))
+                            sra_escaped[ls] = 1;
+                    } else {
+                        sra_escaped[ls] = 1;
+                    }
+                }
+                // Source operands.
+                for (uint8_t k = 0; k < in->nsrc; k++) {
+                    if (in->src_mode[k]) continue;
+                    Id ss = in->src[k];
+                    if (ss >= f->slots) continue;
+                    bool ok_read = (k == 0 && op == BB_OP_GET && in->fields[0] != ss) ||
+                                   (k == 0 && op == BB_OP_INDEX && in->fields[0] != ss);
+                    if (!ok_read) sra_escaped[ss] = 1;
+                }
+                // Destination writes.
+                if ((layout[0] == 'D' || layout[0] == 'Q') && in->fields[0] < f->slots) {
+                    Id d = in->fields[0];
+                    if (op == BB_OP_NEW) {
+                        Id cid = (in->src_mode[0] == 0 && in->src[0] < f->slots && in->src[0] != d)
+                                     ? known_cls[in->src[0]] : ABSENT;
+                        if (cid != ABSENT && b->class[cid].inline_init &&
+                            b->class[cid].fields >= 1 && b->class[cid].fields <= 8 &&
+                            in->count == b->class[cid].init_arity &&
+                            b->class[cid].init_arity == b->class[cid].fields) {
+                            if (sra_kind[d] == SRA_NONE) { sra_kind[d] = SRA_CLASS; sra_meta[d] = cid; }
+                            else if (sra_kind[d] != SRA_CLASS || sra_meta[d] != cid) sra_escaped[d] = 1;
+                        } else {
+                            sra_escaped[d] = 1;
+                        }
+                    } else if (op == BB_OP_LIST) {
+                        if (in->count >= 1 && in->count <= 8) {
+                            if (sra_kind[d] == SRA_NONE) { sra_kind[d] = SRA_LIST; sra_meta[d] = in->count; }
+                            else if (sra_kind[d] != SRA_LIST || sra_meta[d] != in->count) sra_escaped[d] = 1;
+                        } else {
+                            sra_escaped[d] = 1;
+                        }
+                    } else {
+                        sra_escaped[d] = 1;
+                    }
+                    known_cls[d] = (op == BB_OP_CLASS) ? in->fields[1] : ABSENT;
+                }
+                if (op == BB_OP_REF || op == BB_OP_WRITE || op == BB_OP_REBIND_REF)
+                    for (Id s = 0; s < f->slots; s++) known_cls[s] = ABSENT;
+                if (op == BB_OP_JMP || op == BB_OP_JT || op == BB_OP_JF)
+                    for (Id s = 0; s < f->slots; s++) known_cls[s] = ABSENT;
+            }
+            // Pass B: validate all GET/SET/INDEX/PUT against resolved kind/class/length.
+            for (Id j = 0; j < f->nins; j++) {
+                const DecodedIns *in = f->ins + j;
+                Id op = in->op;
+                if (barrier[j]) memset(def_in_blk, 0, f->slots);
+                if (op == BB_OP_NEW && in->fields[0] < f->slots &&
+                    !sra_escaped[in->fields[0]] && sra_kind[in->fields[0]] == SRA_CLASS)
+                    def_in_blk[in->fields[0]] = 1;
+                else if (op == BB_OP_LIST && in->fields[0] < f->slots &&
+                         !sra_escaped[in->fields[0]] && sra_kind[in->fields[0]] == SRA_LIST)
+                    def_in_blk[in->fields[0]] = 1;
+                if (op == BB_OP_GET && !in->src_mode[0] && in->src[0] < f->slots) {
+                    Id s = in->src[0];
+                    if (!sra_escaped[s] && sra_kind[s] != SRA_NONE) {
+                        if (sra_kind[s] != SRA_CLASS || !def_in_blk[s] ||
+                            find_class_field(b, sra_meta[s], in->fields[2]) == ABSENT)
+                            sra_escaped[s] = 1;
+                    }
+                } else if (op == BB_OP_SET && !in->lmode && in->link < f->slots) {
+                    Id s = in->link;
+                    sra_mutated[s] = 1;
+                    if (!sra_escaped[s] && sra_kind[s] != SRA_NONE) {
+                        if (sra_kind[s] != SRA_CLASS || !def_in_blk[s] ||
+                            find_class_field(b, sra_meta[s], in->fields[1]) == ABSENT ||
+                            !sra_val_mode_ok(b, in->src_mode[0], in->src[0]))
+                            sra_escaped[s] = 1;
+                    }
+                } else if (op == BB_OP_INDEX && !in->src_mode[0] && in->src[0] < f->slots) {
+                    Id s = in->src[0];
+                    if (!sra_escaped[s] && sra_kind[s] != SRA_NONE) {
+                        int64_t idx = -1;
+                        if (sra_kind[s] != SRA_LIST || !def_in_blk[s] ||
+                            !get_int_const(b, in->src_mode[1], in->src[1], &idx) ||
+                            idx < 0 || (uint64_t)idx >= sra_meta[s])
+                            sra_escaped[s] = 1;
+                    }
+                } else if (op == BB_OP_PUT && !in->lmode && in->link < f->slots) {
+                    Id s = in->link;
+                    sra_mutated[s] = 1;
+                    if (!sra_escaped[s] && sra_kind[s] != SRA_NONE) {
+                        int64_t idx = -1;
+                        if (sra_kind[s] != SRA_LIST || !def_in_blk[s] ||
+                            !get_int_const(b, in->src_mode[0], in->src[0], &idx) ||
+                            idx < 0 || (uint64_t)idx >= sra_meta[s] ||
+                            !sra_val_mode_ok(b, in->src_mode[1], in->src[1]))
+                            sra_escaped[s] = 1;
+                    }
+                }
+                if (op == BB_OP_JMP || op == BB_OP_JT || op == BB_OP_JF)
+                    memset(def_in_blk, 0, f->slots);
+            }
+            // Pass C: for single-def read-only basic-block-local SRA slots with zero
+            // intervening mutations/calls before their reads, alias fields directly to
+            // initializer source slots and elide the copy + dead arg-MOVs.
+            for (Id s = 0; s < f->slots; s++) {
+                if (sra_escaped[s] || sra_kind[s] == SRA_NONE || sra_mutated[s]) continue;
+                Id def_cnt = 0, j_def = ABSENT, last_use = 0;
+                uint32_t read_mask = 0;
+                for (Id j = 0; j < f->nins; j++) {
+                    const DecodedIns *in = f->ins + j;
+                    if ((in->op == BB_OP_NEW || in->op == BB_OP_LIST) && in->fields[0] == s) {
+                        def_cnt++; j_def = j;
+                    } else if (in->op == BB_OP_GET && !in->src_mode[0] && in->src[0] == s) {
+                        Id fi = find_class_field(b, sra_meta[s], in->fields[2]);
+                        read_mask |= 1u << fi;
+                        last_use = j;
+                    } else if (in->op == BB_OP_INDEX && !in->src_mode[0] && in->src[0] == s) {
+                        int64_t idx = 0;
+                        get_int_const(b, in->src_mode[1], in->src[1], &idx);
+                        read_mask |= 1u << (Id)idx;
+                        last_use = j;
+                    }
+                }
+                if (def_cnt != 1 || j_def == ABSENT || j_def + 1 >= f->nins) continue;
+                if (last_use <= j_def) last_use = j_def;
+                bool clean = true;
+                for (Id k = j_def + 1; k <= last_use; k++) {
+                    if (barrier[k] || ins_has_heap_effect_or_call(f->ins[k].op) ||
+                        (f->ins[k].op >= BB_OP_JMP && f->ins[k].op <= BB_OP_JF)) {
+                        clean = false; break;
+                    }
+                }
+                if (!clean) continue;
+                // Find start of j_def's basic block.
+                Id blk_start = j_def;
+                while (blk_start > 0 && !barrier[blk_start]) {
+                    Id pop = f->ins[blk_start - 1].op;
+                    if ((pop >= BB_OP_JMP && pop <= BB_OP_JF) || pop == BB_OP_RET ||
+                        pop == BB_OP_RET_NONE || pop == BB_OP_RET_REF ||
+                        pop == BB_OP_THROW || pop == BB_OP_PANIC)
+                        break;
+                    blk_start--;
+                }
+                const DecodedIns *din = f->ins + j_def;
+                Id nf = sra_kind[s] == SRA_CLASS ? b->class[sra_meta[s]].fields : sra_meta[s];
+                Id arg_base = sra_kind[s] == SRA_CLASS ? din->fields[2] : din->fields[1];
+                Id tmp_alias[8], mov_to_kill[8];
+                Id nkill = 0;
+                bool ok_ro = true;
+                for (Id fi = 0; fi < nf; fi++) {
+                    Id aidx = sra_kind[s] == SRA_CLASS ? b->class[sra_meta[s]].init_map[fi] : fi;
+                    Id aslot = arg_base + aidx;
+                    Id j_arg = ABSENT;
+                    for (Id k = j_def; k > blk_start; k--) {
+                        if (ins_writes_slot(f->ins + k - 1, aslot)) { j_arg = k - 1; break; }
+                    }
+                    if (j_arg == ABSENT) { ok_ro = false; break; }
+                    if (!(read_mask & (1u << fi))) { tmp_alias[fi] = aslot; continue; }
+                    const DecodedIns *ain = f->ins + j_arg;
+                    Id src = aslot, check_from = j_def;
+                    bool can_kill_mov = false;
+                    if (ain->op == BB_OP_MOV && ain->fields[0] == aslot && ain->src_mode[0] == 0 &&
+                        dest_kind(f, aslot) == DEST_PLAIN) {
+                        Id orig = ain->src[0];
+                        bool orig_clob = false;
+                        for (Id k = j_arg + 1; k <= last_use; k++) {
+                            if (ins_writes_slot(f->ins + k, orig)) { orig_clob = true; break; }
+                        }
+                        if (!orig_clob) {
+                            src = orig;
+                            check_from = j_arg;
+                            // Check if aslot is dead except at j_def.
+                            bool aslot_used = false;
+                            for (Id k = j_arg + 1; k < j_def; k++)
+                                if (ins_reads_slot(f, f->ins + k, aslot)) { aslot_used = true; break; }
+                            if (!aslot_used && slot_dead_after(f, j_def + 1, f->nins, aslot, has_handlers))
+                                can_kill_mov = true;
+                        }
+                    }
+                    if (src == aslot) {
+                        for (Id k = check_from + 1; k <= last_use; k++) {
+                            if (ins_writes_slot(f->ins + k, src)) { ok_ro = false; break; }
+                        }
+                        if (!ok_ro) break;
+                    }
+                    tmp_alias[fi] = src;
+                    if (can_kill_mov) mov_to_kill[nkill++] = j_arg;
+                }
+                if (ok_ro) {
+                    sra_ro[s] = 1;
+                    for (Id fi = 0; fi < nf; fi++) sra_alias[s][fi] = tmp_alias[fi];
+                    dead_ins[j_def] = 1;
+                    for (Id k = 0; k < nkill; k++) dead_ins[mov_to_kill[k]] = 1;
+                }
+            }
+            Id total_slots = f->slots;
+            for (Id s = 0; s < f->slots; s++) {
+                if (sra_escaped[s] || sra_kind[s] == SRA_NONE || sra_ro[s]) continue;
+                Id nf = sra_kind[s] == SRA_CLASS ? b->class[sra_meta[s]].fields : sra_meta[s];
+                if (total_slots + nf <= MAX_SLOTS) {
+                    sra_base[s] = total_slots;
+                    total_slots += nf;
+                } else {
+                    sra_escaped[s] = 1;
+                }
+            }
+            f->fast_slots = total_slots;
+        }
+    }
+
     Id ic_count = 0;
     for (Id j = 0; j < f->nins; j++) {
         Id op = f->ins[j].op;
@@ -807,8 +1128,13 @@ static void compile_fast_function(BBImage *b, Id fid) {
     FastIns *fast = bb_cache_alloc(b, f->nins, sizeof *fast);
     Id *fast_pc = bb_cache_alloc(b, f->nins, sizeof *fast_pc);
     FieldIC *ics = ic_count ? bb_cache_alloc(b, ic_count, sizeof *ics) : NULL;
-    if (!fast || !fast_pc || (ic_count && !ics)) {
+    fast_bar = calloc(f->nins + 1, 1);
+    if (!fast || !fast_pc || !fast_bar || (ic_count && !ics)) {
+        free(sra_kind); free(sra_escaped); free(def_in_blk);
+        free(sra_mutated); free(sra_ro); free(dead_ins); free(fast_bar);
+        free(sra_meta); free(sra_base); free(known_cls); free(sra_alias);
         free(barrier); free(map);
+        f->fast_slots = f->slots;
         return;
     }
     if (ics) memset(ics, 0, ic_count * sizeof *ics);
@@ -818,6 +1144,8 @@ static void compile_fast_function(BBImage *b, Id fid) {
     for (Id j = 0; j < f->nins; j++) {
         const DecodedIns *in = f->ins + j;
         map[j] = out;
+        if (barrier[j]) fast_bar[out] = 1;
+        if (dead_ins && dead_ins[j]) continue;
         fast_pc[out] = in->pc;
         FastIns fi = {0};
         Id op = in->op;
@@ -825,6 +1153,40 @@ static void compile_fast_function(BBImage *b, Id fid) {
         uint8_t dk = dest_kind(f, d);
         int64_t imm = 0;
         double fimm = 0.0;
+
+        // Pattern 0b: Fused `INDEX @t, @col, @idx; EQ @c, @t, #K; JF @c, :target` (when @t,@c dead).
+        if (op == BB_OP_INDEX && dk == DEST_PLAIN && in->src_mode[0] == 0 && in->src_mode[1] == 0 &&
+            !(sra_base && in->src[0] < f->slots && (sra_base[in->src[0]] != ABSENT || (sra_ro && sra_ro[in->src[0]]))) &&
+            j + 2 < f->nins && !barrier[j + 1] && !barrier[j + 2] &&
+            f->ins[j + 1].op == BB_OP_EQ && f->ins[j + 2].op == BB_OP_JF) {
+            const DecodedIns *in1 = f->ins + j + 1;
+            const DecodedIns *in2 = f->ins + j + 2;
+            Id d1 = in1->fields[0];
+            int64_t kval = 0;
+            bool k_ok = false;
+            if (in1->src_mode[0] == 0 && in1->src[0] == d &&
+                get_int_const(b, in1->src_mode[1], in1->src[1], &kval) && kval >= INT8_MIN && kval <= INT8_MAX)
+                k_ok = true;
+            else if (in1->src_mode[1] == 0 && in1->src[1] == d &&
+                get_int_const(b, in1->src_mode[0], in1->src[0], &kval) && kval >= INT8_MIN && kval <= INT8_MAX)
+                k_ok = true;
+            if (k_ok && dest_kind(f, d1) == DEST_PLAIN &&
+                in2->src_mode[0] == 0 && in2->src[0] == d1 &&
+                slot_dead_after(f, j + 3, in2->jump, d1, has_handlers) &&
+                (d == d1 || slot_dead_after(f, j + 3, in2->jump, d, has_handlers))) {
+                fi.op = FOP_INDEX_EQ_SI_JF;
+                fi.flags = (uint8_t)(int8_t)kval;
+                fi.a = (uint16_t)in->src[0];
+                fi.b = (uint16_t)in->src[1];
+                fi.aux.u.u0 = in2->jump;
+                fi.aux.u.u1 = j;
+                fast[out++] = fi;
+                map[j + 1] = out - 1;
+                map[j + 2] = out - 1;
+                j += 2;
+                continue;
+            }
+        }
 
         // Pattern 0: Fused `MOD @t, @x, #2; EQ @c, @t, #(0|1); JF @c, :target` (mod2 parity branch).
         if (op == BB_OP_MOD && dk == DEST_PLAIN && in->src_mode[0] == 0 &&
@@ -1301,6 +1663,45 @@ static void compile_fast_function(BBImage *b, Id fid) {
             fi.op = FOP_RET_NONE_FAST; fi.aux.u.u0 = j;
             break;
         case BB_OP_INDEX:
+            if (sra_base && !in->src_mode[0] && in->src[0] < f->slots &&
+                (sra_base[in->src[0]] != ABSENT || (sra_ro && sra_ro[in->src[0]]))) {
+                int64_t idx = 0;
+                get_int_const(b, in->src_mode[1], in->src[1], &idx);
+                Id es = (sra_ro && sra_ro[in->src[0]])
+                            ? sra_alias[in->src[0]][(Id)idx]
+                            : sra_base[in->src[0]] + (Id)idx;
+                // General peephole: forward scalar-replaced read directly into a binary op if temp d is dead.
+                if (dk == DEST_PLAIN && j + 1 < f->nins && !barrier[j + 1]) {
+                    const DecodedIns *in2 = f->ins + j + 1;
+                    Id op2 = in2->op, d2 = in2->fields[0];
+                    uint8_t dk2 = dest_kind(f, d2);
+                    if ((op2 == BB_OP_ADD || op2 == BB_OP_ADD_DYNAMIC || op2 == BB_OP_SUB ||
+                         op2 == BB_OP_MUL || op2 == BB_OP_DIV || op2 == BB_OP_MOD) &&
+                        dk2 <= DEST_F64 && in2->src_mode[0] == 0 && in2->src_mode[1] == 0 &&
+                        (in2->src[0] == d || in2->src[1] == d) &&
+                        (d == d2 || slot_dead_after(f, j + 2, f->nins, d, has_handlers))) {
+                        fi.op = op2 == BB_OP_ADD ? FOP_ADD_SS :
+                                op2 == BB_OP_ADD_DYNAMIC ? FOP_ADD_DYN_SS :
+                                op2 == BB_OP_SUB ? FOP_SUB_SS :
+                                op2 == BB_OP_MUL ? FOP_MUL_SS :
+                                op2 == BB_OP_DIV ? FOP_DIV_SS : FOP_MOD_SS;
+                        fi.flags = dk2;
+                        fi.a = (uint16_t)d2;
+                        fi.b = (uint16_t)(in2->src[0] == d ? es : in2->src[0]);
+                        fi.c = (uint16_t)(in2->src[1] == d ? es : in2->src[1]);
+                        fi.aux.u.u0 = j + 1;
+                        fast_pc[out] = in2->pc;
+                        fast[out++] = fi;
+                        out = try_fuse_add3(f, fast, fast_bar, out, j + 2, has_handlers);
+                        map[j] = out - 1;
+                        map[j + 1] = out - 1;
+                        j++;
+                        continue;
+                    }
+                }
+                fi.op = FOP_MOV_SS; fi.flags = dk; fi.a = (uint16_t)d; fi.b = (uint16_t)es; fi.aux.u.u0 = j;
+                break;
+            }
             if (dk <= DEST_F64 && in->src_mode[0] == 0) {
                 if (in->src_mode[1] == 0) {
                     fi.op = FOP_INDEX_SS; fi.flags = dk; fi.a = (uint16_t)d;
@@ -1317,6 +1718,21 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_PUT:
+            if (sra_base && !in->lmode && in->link < f->slots && sra_base[in->link] != ABSENT) {
+                int64_t idx = 0;
+                get_int_const(b, in->src_mode[0], in->src[0], &idx);
+                Id es = sra_base[in->link] + (Id)idx;
+                if (in->src_mode[1] == 0) {
+                    fi.op = FOP_MOV_SS; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.b = (uint16_t)in->src[1]; fi.aux.u.u0 = j;
+                } else if (get_int_const(b, in->src_mode[1], in->src[1], &imm)) {
+                    fi.op = FOP_MOV_SI; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.imm = imm;
+                } else if (get_float_const(b, in->src_mode[1], in->src[1], &fimm)) {
+                    fi.op = FOP_MOV_SF; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.fimm = fimm;
+                } else {
+                    fi.op = FOP_MOV_SC; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.u.u0 = in->src[1];
+                }
+                break;
+            }
             if (!in->lmode && dest_kind(f, in->link) == DEST_PLAIN && in->src_mode[0] == 0) {
                 if (in->src_mode[1] == 0) {
                     fi.op = FOP_PUT_SS; fi.a = (uint16_t)in->link;
@@ -1348,7 +1764,10 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_LIST:
-            if (dk == DEST_PLAIN && in->count <= 8) {
+            if (sra_base && d < f->slots && sra_base[d] != ABSENT) {
+                fi.op = FOP_SRA_LIST; fi.a = (uint16_t)sra_base[d];
+                fi.b = (uint16_t)in->fields[1]; fi.c = (uint16_t)in->count; fi.aux.u.u0 = j;
+            } else if (dk == DEST_PLAIN && in->count <= 8) {
                 fi.op = FOP_LIST_FAST; fi.a = (uint16_t)d;
                 fi.b = (uint16_t)in->fields[1]; fi.c = (uint16_t)in->count; fi.aux.u.u0 = j;
             } else {
@@ -1373,6 +1792,26 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_CLASS:
+            if (sra_base && dk == DEST_PLAIN && j + 1 < f->nins) {
+                // Elide CLASS load when only consumed by scalar-replaced NEWs before overwrite/return.
+                bool dead_cls = false;
+                for (Id k = j + 1; k < f->nins && !barrier[k]; k++) {
+                    const DecodedIns *ik = f->ins + k;
+                    if (ik->op == BB_OP_NEW && ik->fields[0] < f->slots &&
+                        (sra_base[ik->fields[0]] != ABSENT || (sra_ro && sra_ro[ik->fields[0]]))) {
+                        if (ik->count && d >= ik->fields[2] && d < ik->fields[2] + ik->count) break;
+                        continue;
+                    }
+                    if (ins_reads_slot(f, ik, d)) break;
+                    if (ins_overwrites_slot_only(f, ik, d) || ik->op == BB_OP_RET_NONE ||
+                        ik->op == BB_OP_RET || ik->op == BB_OP_RET_REF) {
+                        dead_cls = true;
+                        break;
+                    }
+                    if (ik->op == BB_OP_JMP || ik->op == BB_OP_JT || ik->op == BB_OP_JF) break;
+                }
+                if (dead_cls) continue;
+            }
             if (dk == DEST_PLAIN) {
                 fi.op = FOP_CLASS; fi.a = (uint16_t)d; fi.aux.u.u0 = in->fields[1]; fi.aux.u.u1 = j;
             } else {
@@ -1380,7 +1819,10 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_NEW:
-            if (dk == DEST_PLAIN && in->src_mode[0] == 0 && in->count <= 16) {
+            if (sra_base && d < f->slots && sra_base[d] != ABSENT) {
+                fi.op = FOP_SRA_NEW; fi.a = (uint16_t)sra_base[d];
+                fi.b = (uint16_t)in->fields[2]; fi.c = (uint16_t)sra_meta[d]; fi.aux.u.u0 = j;
+            } else if (dk == DEST_PLAIN && in->src_mode[0] == 0 && in->count <= 16) {
                 fi.op = FOP_NEW_FAST; fi.a = (uint16_t)d; fi.b = (uint16_t)in->src[0];
                 fi.c = (uint16_t)in->fields[2]; fi.flags = (uint8_t)in->count;
                 fi.aux.u.u0 = j;
@@ -1389,6 +1831,43 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_GET:
+            if (sra_base && !in->src_mode[0] && in->src[0] < f->slots &&
+                (sra_base[in->src[0]] != ABSENT || (sra_ro && sra_ro[in->src[0]]))) {
+                Id fidx = find_class_field(b, sra_meta[in->src[0]], in->fields[2]);
+                Id es = (sra_ro && sra_ro[in->src[0]])
+                            ? sra_alias[in->src[0]][fidx]
+                            : sra_base[in->src[0]] + fidx;
+                if (dk == DEST_PLAIN && j + 1 < f->nins && !barrier[j + 1]) {
+                    const DecodedIns *in2 = f->ins + j + 1;
+                    Id op2 = in2->op, d2 = in2->fields[0];
+                    uint8_t dk2 = dest_kind(f, d2);
+                    if ((op2 == BB_OP_ADD || op2 == BB_OP_ADD_DYNAMIC || op2 == BB_OP_SUB ||
+                         op2 == BB_OP_MUL || op2 == BB_OP_DIV || op2 == BB_OP_MOD) &&
+                        dk2 <= DEST_F64 && in2->src_mode[0] == 0 && in2->src_mode[1] == 0 &&
+                        (in2->src[0] == d || in2->src[1] == d) &&
+                        (d == d2 || slot_dead_after(f, j + 2, f->nins, d, has_handlers))) {
+                        fi.op = op2 == BB_OP_ADD ? FOP_ADD_SS :
+                                op2 == BB_OP_ADD_DYNAMIC ? FOP_ADD_DYN_SS :
+                                op2 == BB_OP_SUB ? FOP_SUB_SS :
+                                op2 == BB_OP_MUL ? FOP_MUL_SS :
+                                op2 == BB_OP_DIV ? FOP_DIV_SS : FOP_MOD_SS;
+                        fi.flags = dk2;
+                        fi.a = (uint16_t)d2;
+                        fi.b = (uint16_t)(in2->src[0] == d ? es : in2->src[0]);
+                        fi.c = (uint16_t)(in2->src[1] == d ? es : in2->src[1]);
+                        fi.aux.u.u0 = j + 1;
+                        fast_pc[out] = in2->pc;
+                        fast[out++] = fi;
+                        out = try_fuse_add3(f, fast, fast_bar, out, j + 2, has_handlers);
+                        map[j] = out - 1;
+                        map[j + 1] = out - 1;
+                        j++;
+                        continue;
+                    }
+                }
+                fi.op = FOP_MOV_SS; fi.flags = dk; fi.a = (uint16_t)d; fi.b = (uint16_t)es; fi.aux.u.u0 = j;
+                break;
+            }
             if (dk == DEST_PLAIN && in->src_mode[0] == 0 && ic_next < 65535) {
                 fi.op = FOP_GET_IC; fi.a = (uint16_t)d; fi.b = (uint16_t)in->src[0];
                 fi.c = (uint16_t)ic_next++; fi.aux.u.u0 = in->fields[2]; fi.aux.u.u1 = j;
@@ -1397,6 +1876,20 @@ static void compile_fast_function(BBImage *b, Id fid) {
             }
             break;
         case BB_OP_SET:
+            if (sra_base && !in->lmode && in->link < f->slots && sra_base[in->link] != ABSENT) {
+                Id fidx = find_class_field(b, sra_meta[in->link], in->fields[1]);
+                Id es = sra_base[in->link] + fidx;
+                if (in->src_mode[0] == 0) {
+                    fi.op = FOP_MOV_SS; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.b = (uint16_t)in->src[0]; fi.aux.u.u0 = j;
+                } else if (get_int_const(b, in->src_mode[0], in->src[0], &imm)) {
+                    fi.op = FOP_MOV_SI; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.imm = imm;
+                } else if (get_float_const(b, in->src_mode[0], in->src[0], &fimm)) {
+                    fi.op = FOP_MOV_SF; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.fimm = fimm;
+                } else {
+                    fi.op = FOP_MOV_SC; fi.flags = DEST_PLAIN; fi.a = (uint16_t)es; fi.aux.u.u0 = in->src[0];
+                }
+                break;
+            }
             if (!in->lmode && in->src_mode[0] == 0 && ic_next < 65535) {
                 fi.op = FOP_SET_IC; fi.a = (uint16_t)in->link; fi.b = (uint16_t)in->src[0];
                 fi.c = (uint16_t)ic_next++; fi.aux.u.u0 = in->fields[1]; fi.aux.u.u1 = j;
@@ -1409,6 +1902,11 @@ static void compile_fast_function(BBImage *b, Id fid) {
             break;
         }
         fast[out++] = fi;
+        if (fi.op == FOP_ADD_SS || fi.op == FOP_ADD_DYN_SS) {
+            Id prev_out = out;
+            out = try_fuse_add3(f, fast, fast_bar, out, j + 1, has_handlers);
+            if (out < prev_out) map[j] = out - 1;
+        }
     }
 
     // Pass 2: remap wire instruction jump targets to FastIns indices.
@@ -1416,7 +1914,7 @@ static void compile_fast_function(BBImage *b, Id fid) {
         FastIns *fi = fast + k;
         switch (fi->op) {
         case FOP_JMP: case FOP_JF: case FOP_JT:
-        case FOP_MOD2_EQ_JF:
+        case FOP_MOD2_EQ_JF: case FOP_INDEX_EQ_SI_JF:
         case FOP_LT_SS_JF: case FOP_LE_SS_JF: case FOP_GT_SS_JF:
         case FOP_GE_SS_JF: case FOP_EQ_SS_JF: case FOP_NE_SS_JF:
             fi->aux.u.u0 = map[fi->aux.u.u0];
@@ -1449,12 +1947,17 @@ static void compile_fast_function(BBImage *b, Id fid) {
         FastOp fo = (FastOp)fast[k].op;
         if (fo == FOP_FALLBACK || fo == FOP_CALL_FAST || fo == FOP_CALL_FAST_1 ||
             fo == FOP_SUB_CALL_1 || fo == FOP_CALL_FAST_2 || fo == FOP_LIST_FAST || fo == FOP_NEW_FAST ||
+            fo == FOP_SRA_NEW || fo == FOP_SRA_LIST ||
             fo == FOP_PUT_SS || fo == FOP_PUT_SI || fo == FOP_APPEND_S ||
-            fo == FOP_APPEND_I || fo == FOP_ADD_DYN_STR_S || fo == FOP_ADD_DYN_SS) {
+            fo == FOP_APPEND_I || fo == FOP_ADD_DYN_STR_S || fo == FOP_ADD_DYN_SS ||
+            (fo == FOP_ADD3_SSS && (fast[k].flags & 12))) {
             no_alloc = false; break;
         }
     }
     if (no_alloc) f->fast_flags |= FN_NO_ALLOC;
+    free(sra_kind); free(sra_escaped); free(def_in_blk);
+    free(sra_mutated); free(sra_ro); free(dead_ins); free(fast_bar);
+    free(sra_meta); free(sra_base); free(known_cls); free(sra_alias);
     free(barrier);
     free(map);
 }
@@ -1481,8 +1984,7 @@ void bb_cache_code(BBImage *b) {
     // Precompute function fast-call flags and class metadata, then lower to FastIns.
     for (Id i = 0; i < b->functions; i++) {
         Function *f = b->fn + i;
-        f->frame_bytes = (sizeof(Frame) + (size_t)f->slots * sizeof(Scalar) + sizeof(max_align_t) - 1) &
-                         ~(sizeof(max_align_t) - 1);
+        f->fast_slots = f->slots;
         uint8_t ff = 0;
         bool fast_call = !(f->flags & 1) && f->ins != NULL &&
                          (f->result == 0 || f->result == NONE);
@@ -1493,5 +1995,11 @@ void bb_cache_code(BBImage *b) {
         f->fast_flags = ff;
     }
     prepare_class_metadata(b);
-    for (Id i = 0; i < b->functions; i++) compile_fast_function(b, i);
+    for (Id i = 0; i < b->functions; i++) {
+        compile_fast_function(b, i);
+        Function *f = b->fn + i;
+        Id nslots = f->fast_slots ? f->fast_slots : f->slots;
+        f->frame_bytes = (sizeof(Frame) + (size_t)nslots * sizeof(Scalar) + sizeof(max_align_t) - 1) &
+                         ~(sizeof(max_align_t) - 1);
+    }
 }

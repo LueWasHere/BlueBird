@@ -113,7 +113,8 @@ size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals) {
         for (Id i = 0; i < b->globals; i++) mark(&gray, globals[i]);
     for (Frame *f = frame; f; f = f->caller) {
         mark(&gray, f->pending);
-        for (Id i = 0; i < b->fn[f->fn].slots; i++) mark(&gray, f->slots[i]);
+        Id nslots = b->fn[f->fn].fast_slots ? b->fn[f->fn].fast_slots : b->fn[f->fn].slots;
+        for (Id i = 0; i < nslots; i++) mark(&gray, f->slots[i]);
     }
     if (b->native) bb_native_mark(b, &gray, mark);
     while (gray) {

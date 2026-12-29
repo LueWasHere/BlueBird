@@ -8,6 +8,7 @@
 # out: 15 63 5
 # out: 21 6
 # out: 11 22
+# out: 35 8 64 11 59 80081
 
 # Short-circuit boolean control flow preserves side-effect order.
 hits = 0
@@ -92,3 +93,52 @@ print(tri(6), add2(2, 4))
 # Read-only instance and boxed slot fast-path fallbacks.
 imut frozen = Pair(11, 22)
 print(frozen.x, frozen.y)
+
+# Escape analysis + scalar replacement (SRA), nested value/COW semantics, and string COW growth.
+fn sra_point_loop(n)
+    acc = 0
+    for i in 0..n
+        pt = Pair(i, i + 1)
+        pt.x = pt.x + 2
+        pt = Pair(pt.y, pt.x)
+        acc = acc + pt.x + pt.y
+    return acc
+
+fn sra_nested_cow()
+    inner = Pair(7, 8)
+    arr = [1, 2]
+    wrap = Pair(inner, arr)
+    inner.x = 99
+    arr[0] = 88
+    return wrap.x.x + wrap.y[0]
+
+fn sra_list_loop(n)
+    acc = 0
+    for i in 0..n
+        v = [i, i + 1, i + 2, i + 3]
+        v[1] = 10
+        acc = acc + v[0] + v[1] + v[3]
+    return acc
+
+fn make_escaped(a, b)
+    pt = Pair(a, b)
+    return pt
+
+fn escaped_list_checks()
+    xs = [1, 2, 3]
+    append(xs, 4)
+    idx = 2
+    ys = [10, 20, 30]
+    r = ref ys
+    @r[1] = 25
+    return xs[3] + ys[idx] + ys[1]
+
+fn str_growth_cow()
+    buf = ""
+    for i in 0..40 { buf = buf + "ab" }
+    snap = buf
+    buf = buf + "Z"
+    return len(snap) * 1000 + len(buf)
+
+ep = make_escaped(5, 6)
+print(sra_point_loop(5), sra_nested_cow(), sra_list_loop(4), ep.x + ep.y, escaped_list_checks(), str_growth_cow())

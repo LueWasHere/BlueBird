@@ -115,6 +115,7 @@ static BBStatus native_resource_adopt(BBContext *c, Id kind, void *payload, BBSh
     Resource resource = {.owner=c->module, .payload=payload, .destroy=destroy, .kind=kind};
     memcpy(object->items, &resource, sizeof resource);
     object->finalizer = FINALIZE_RESOURCE;
+    c->image->has_finalizers = true;
     return BB_OK;
 }
 

@@ -7,6 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__SANITIZE_ADDRESS__)
+#define BB_VM_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(memory_sanitizer)
+#define BB_VM_SANITIZED 1
+#endif
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
@@ -38,7 +46,15 @@ static inline bool MUL_OVERFLOW(int64_t a, int64_t b, int64_t *r) {
 }
 #endif
 
-enum { FRAME_SLAB_BYTES = 131072 };
+enum { FRAME_SLAB_INIT_BYTES = 4096, FRAME_SLAB_BYTES = 131072 };
+
+static inline Binding slot_binding(const Function *f, Id idx) {
+    return idx < f->slots ? f->slot[idx] : (Binding){0};
+}
+
+static inline Id fn_total_slots(const Function *f) {
+    return f->fast_slots ? f->fast_slots : f->slots;
+}
 
 struct FrameSlab {
     struct FrameSlab *prev, *next;
@@ -71,7 +87,8 @@ static COLD_NOINLINE Frame *alloc_frame_slow(BBImage *b, size_t need) {
         fr->saved_pos = 0;
         return fr;
     }
-    size_t cap = need > FRAME_SLAB_BYTES ? need : FRAME_SLAB_BYTES;
+    size_t target = s ? FRAME_SLAB_BYTES : FRAME_SLAB_INIT_BYTES;
+    size_t cap = need > target ? need : target;
     size_t bytes = sizeof(FrameSlab) + cap;
     if (bytes > MAX_MEMORY - b->allocated) reject(b, "image memory limit exceeded");
     FrameSlab *ns = malloc(bytes);
@@ -157,7 +174,7 @@ static Frame *push_args(BBImage *b, Frame *caller, Id fn, Id dest, const Scalar 
     if (caller && caller->depth >= MAX_DEPTH) reject(b, "call stack overflow");
     Function *f = b->fn + fn;
     size_t need = f->frame_bytes ? f->frame_bytes :
-        ((sizeof(Frame) + (size_t)f->slots * sizeof(Scalar) + sizeof(max_align_t) - 1) &
+        ((sizeof(Frame) + (size_t)fn_total_slots(f) * sizeof(Scalar) + sizeof(max_align_t) - 1) &
          ~(sizeof(max_align_t) - 1));
     Frame *frame = alloc_frame_bytes(b, need);
     frame->caller = caller;
@@ -179,7 +196,7 @@ static Frame *push_args(BBImage *b, Frame *caller, Id fn, Id dest, const Scalar 
     frame->saved_fast = NULL;
     frame->pending = (Scalar){0};
     frame->stage = 0;
-    zero_slots(frame->slots, 0, f->slots);
+    zero_slots(frame->slots, 0, fn_total_slots(f));
     for (Id i = 0; i < f->arity; i++) {
         if (b->source) {
             b->source->declaration = true;
@@ -222,7 +239,7 @@ static Frame *pop(BBImage *b, Frame *frame) {
 static void assign(BBImage *b, Frame *frame, Id dest, Scalar value) {
     if (dest == ABSENT) return;
     if (!value.type) reject(b, "missing return value");
-    bb_store_fast(b, frame->slots + dest, b->fn[frame->fn].slot[dest], value);
+    bb_store_fast(b, frame->slots + dest, slot_binding(b->fn + frame->fn, dest), value);
 }
 
 static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x, Id offset) {
@@ -580,19 +597,19 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
 static COLD_NOINLINE void slow_store_i64(BBImage *b, Frame *frame, const FastIns *pc, Id d, int64_t val) {
     frame->saved_fast = pc;
     b->active_frame = frame;
-    bb_store(b, frame->slots + d, frame->func->slot[d], (Scalar){.type=SIGNED, .i=val});
+    bb_store(b, frame->slots + d, slot_binding(frame->func, d), (Scalar){.type=SIGNED, .i=val});
 }
 
 static COLD_NOINLINE void slow_store_f64(BBImage *b, Frame *frame, const FastIns *pc, Id d, double val) {
     frame->saved_fast = pc;
     b->active_frame = frame;
-    bb_store(b, frame->slots + d, frame->func->slot[d], (Scalar){.type=FLOATING, .real=val});
+    bb_store(b, frame->slots + d, slot_binding(frame->func, d), (Scalar){.type=FLOATING, .real=val});
 }
 
 static COLD_NOINLINE void slow_store_bool(BBImage *b, Frame *frame, const FastIns *pc, Id d, int64_t val) {
     frame->saved_fast = pc;
     b->active_frame = frame;
-    bb_store(b, frame->slots + d, frame->func->slot[d], (Scalar){.type=BOOLEAN, .i=val});
+    bb_store(b, frame->slots + d, slot_binding(frame->func, d), (Scalar){.type=BOOLEAN, .i=val});
 }
 
 static COLD_NOINLINE _Noreturn void slow_reject(BBImage *b, Frame *frame, const FastIns *pc, const char *msg) {
@@ -606,7 +623,64 @@ static COLD_NOINLINE void slow_mov_ss(BBImage *b, Frame *frame, const FastIns *p
     b->active_frame = frame;
     Scalar r = bb_read(frame->slots[pc->b]);
     if (!r.type) reject(b, "uninitialized local");
-    bb_store_fast(b, frame->slots + pc->a, frame->func->slot[pc->a], r);
+    bb_store_fast(b, frame->slots + pc->a, slot_binding(frame->func, pc->a), r);
+}
+
+static COLD_NOINLINE void slow_add3_sss(BBImage *b, Frame *frame, Scalar *globals, const FastIns *pc) {
+    frame->saved_fast = pc;
+    b->active_frame = frame;
+    Id op1 = (pc->flags & 4) ? BB_OP_ADD_DYNAMIC : BB_OP_ADD;
+    Id op2 = (pc->flags & 8) ? BB_OP_ADD_DYNAMIC : BB_OP_ADD;
+    if ((op1 == BB_OP_ADD_DYNAMIC || op2 == BB_OP_ADD_DYNAMIC) &&
+        (b->live >= b->threshold || b->stress))
+        bb_collect(b, frame, globals);
+    Scalar rx = bb_read(frame->slots[pc->b]);
+    Scalar ry = bb_read(frame->slots[pc->c]);
+    Scalar rz = bb_read(frame->slots[pc->aux.u.u0]);
+    if (!rx.type || !ry.type || !rz.type) reject(b, "uninitialized local");
+    Scalar t = bb_operation(b, op1, rx, ry);
+    Scalar r = bb_operation(b, op2, t, rz);
+    assign(b, frame, pc->a, r);
+}
+
+static COLD_NOINLINE bool slow_index_eq_si_jf(BBImage *b, Frame *frame, const FastIns *pc) {
+    frame->saved_fast = pc;
+    b->active_frame = frame;
+    Scalar rcol = bb_read(frame->slots[pc->a]);
+    Scalar ridx = bb_read(frame->slots[pc->b]);
+    if (!rcol.type || !ridx.type) reject(b, "uninitialized local");
+    Scalar item = bb_collection(b, BB_OP_INDEX, NULL, 0, rcol, ridx, rcol);
+    Scalar cmp = bb_operation(b, BB_OP_EQ, item, (Scalar){.type=SIGNED, .i=(int8_t)pc->flags});
+    return cmp.i == 0;
+}
+
+static COLD_NOINLINE void slow_sra_new(BBImage *b, Frame *frame, Scalar *globals, const FastIns *pc) {
+    frame->saved_fast = pc;
+    b->active_frame = frame;
+    if (b->live >= b->threshold || b->stress) bb_collect(b, frame, globals);
+    const Class *c = b->class + pc->c;
+    const Scalar *args = frame->slots + pc->b;
+    Scalar *dst = frame->slots + pc->a;
+    for (Id fi = 0; fi < c->fields; fi++) {
+        Scalar r = bb_read(args[c->init_map[fi]]);
+        if (!r.type) reject(b, "uninitialized local");
+        if (r.type >= 256) r = bb_copy(b, r);
+        bb_slot_set(dst + fi, r);
+    }
+}
+
+static COLD_NOINLINE void slow_sra_list(BBImage *b, Frame *frame, Scalar *globals, const FastIns *pc) {
+    frame->saved_fast = pc;
+    b->active_frame = frame;
+    if (b->live >= b->threshold || b->stress) bb_collect(b, frame, globals);
+    const Scalar *args = frame->slots + pc->b;
+    Scalar *dst = frame->slots + pc->a;
+    for (Id i = 0; i < pc->c; i++) {
+        Scalar r = bb_read(args[i]);
+        if (!r.type) reject(b, "uninitialized local");
+        if (r.type >= 256) r = bb_copy(b, r);
+        bb_slot_set(dst + i, r);
+    }
 }
 
 static COLD_NOINLINE void slow_binop_ss(BBImage *b, Frame *frame, Scalar *globals, const FastIns *pc, Id wop) {
@@ -964,6 +1038,8 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         [FOP_MADD_SSS] = &&L_FOP_MADD_SSS,
         [FOP_MUL_SI_ADD_S] = &&L_FOP_MUL_SI_ADD_S,
         [FOP_MUL_SI_ADD_I] = &&L_FOP_MUL_SI_ADD_I,
+        [FOP_ADD3_SSS] = &&L_FOP_ADD3_SSS,
+        [FOP_INDEX_EQ_SI_JF] = &&L_FOP_INDEX_EQ_SI_JF,
         [FOP_CALL_FAST] = &&L_FOP_CALL_FAST,
         [FOP_CALL_FAST_1] = &&L_FOP_CALL_FAST_1,
         [FOP_SUB_CALL_1] = &&L_FOP_SUB_CALL_1,
@@ -983,6 +1059,8 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         [FOP_CAST_I64] = &&L_FOP_CAST_I64,
         [FOP_CLASS] = &&L_FOP_CLASS,
         [FOP_NEW_FAST] = &&L_FOP_NEW_FAST,
+        [FOP_SRA_NEW] = &&L_FOP_SRA_NEW,
+        [FOP_SRA_LIST] = &&L_FOP_SRA_LIST,
         [FOP_GET_IC] = &&L_FOP_GET_IC,
         [FOP_SET_IC] = &&L_FOP_SET_IC,
     };
@@ -1066,7 +1144,7 @@ vm_dispatch_switch:
             bb_slot_set(dst, *v);
         } else {
             frame->saved_fast = pc; b->active_frame = frame;
-            bb_store(b, dst, f->slot[pc->a], *v);
+            bb_store(b, dst, slot_binding(f, pc->a), *v);
         }
         VM_NEXT();
     }
@@ -1104,6 +1182,17 @@ vm_dispatch_switch:
             double r = x->real + y->real;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
             slow_reject(b, frame, pc, "float overflow");
+        }
+        if (pc->op == FOP_ADD_DYN_SS && pc->a == pc->b && pc->flags == DEST_PLAIN &&
+            x->type == STRING && y->type == STRING && x->object && x->object->refs == 1 &&
+            !x->object->count && x->text == (const unsigned char *)x->object->items && !b->stress) {
+            size_t cur = x->length, rlen = y->length, need = cur + rlen;
+            size_t cap = x->object->bytes - sizeof(HeapObject);
+            if (LIKELY(need <= cap)) {
+                if (rlen) memmove((unsigned char *)x->object->items + cur, y->text, rlen);
+                slots[pc->a].length = (Id)need;
+                VM_NEXT();
+            }
         }
         slow_binop_ss(b, frame, globals, pc, pc->op == FOP_ADD_SS ? BB_OP_ADD : BB_OP_ADD_DYNAMIC);
         VM_NEXT();
@@ -1196,9 +1285,25 @@ vm_dispatch_switch:
         VM_NEXT();
     }
 
-    VM_CASE(FOP_ADD_DYN_STR_S):
+    VM_CASE(FOP_ADD_DYN_STR_S): {
+        if (LIKELY(pc->a == pc->b && pc->flags == DEST_PLAIN && !b->stress)) {
+            Scalar *dst = slots + pc->a;
+            const Scalar *rhs = b->constant_values + pc->aux.u.u0;
+            if (LIKELY(dst->type == STRING && dst->object && dst->object->refs == 1 &&
+                       !dst->object->count &&
+                       dst->text == (const unsigned char *)dst->object->items)) {
+                size_t cur = dst->length, rlen = rhs->length, need = cur + rlen;
+                size_t cap = dst->object->bytes - sizeof(HeapObject);
+                if (LIKELY(need <= cap)) {
+                    if (rlen) memcpy((unsigned char *)dst->object->items + cur, rhs->text, rlen);
+                    dst->length = (Id)need;
+                    VM_NEXT();
+                }
+            }
+        }
         slow_add_str(b, frame, globals, pc);
         VM_NEXT();
+    }
 
     VM_CASE(FOP_SUB_SI): {
         const Scalar *x = slots + pc->b;
@@ -1367,6 +1472,42 @@ vm_dispatch_switch:
             slow_reject(b, frame, pc, "integer overflow");
         }
         slow_mul_si_add_i(b, frame, pc);
+        VM_NEXT();
+    }
+
+    VM_CASE(FOP_ADD3_SSS): {
+        const Scalar *x = slots + pc->b, *y = slots + pc->c, *z = slots + pc->aux.u.u0;
+        if (LIKELY(x->type == SIGNED && y->type == SIGNED && z->type == SIGNED)) {
+            int64_t t, r;
+            if (LIKELY(!ADD_OVERFLOW(x->i, y->i, &t) && !ADD_OVERFLOW(t, z->i, &r))) {
+                STORE_I64(pc->a, pc->flags & 3, r);
+                VM_NEXT();
+            }
+            slow_reject(b, frame, pc, "integer overflow");
+        }
+        if (LIKELY(x->type == FLOATING && y->type == FLOATING && z->type == FLOATING)) {
+            double t = x->real + y->real;
+            double r = t + z->real;
+            if (LIKELY(isfinite(t) && isfinite(r))) {
+                STORE_F64(pc->a, pc->flags & 3, r);
+                VM_NEXT();
+            }
+            slow_reject(b, frame, pc, "float overflow");
+        }
+        slow_add3_sss(b, frame, globals, pc);
+        VM_NEXT();
+    }
+
+    VM_CASE(FOP_INDEX_EQ_SI_JF): {
+        const Scalar *col = slots + pc->a, *idx = slots + pc->b;
+        if (LIKELY(col->type == LIST && idx->type == SIGNED && (uint64_t)idx->i < col->length)) {
+            const Scalar *item = col->object->items + idx->i;
+            if (LIKELY(item->type == SIGNED)) {
+                if (item->i != (int8_t)pc->flags) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
+                VM_NEXT();
+            }
+        }
+        if (slow_index_eq_si_jf(b, frame, pc)) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
         VM_NEXT();
     }
 
@@ -1652,7 +1793,7 @@ vm_dispatch_switch:
             } else {
                 child->slots[0] = *a0;
             }
-            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, callee->slots);
+            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, fn_total_slots(callee));
             frame = child;
             f = callee;
             slots = child->slots;
@@ -1688,7 +1829,7 @@ vm_dispatch_switch:
             child->slots[0].object = NULL;
             child->slots[0].readonly = false;
             child->slots[0].i = arg_val;
-            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, callee->slots);
+            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, fn_total_slots(callee));
             frame = child;
             f = callee;
             slots = child->slots;
@@ -1735,7 +1876,7 @@ vm_dispatch_switch:
                 child->slots[0] = *a0;
                 child->slots[1] = *a1;
             }
-            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 2, callee->slots);
+            if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 2, fn_total_slots(callee));
             frame = child;
             f = callee;
             slots = child->slots;
@@ -1772,7 +1913,7 @@ vm_dispatch_switch:
                 child->pending.object = NULL;
                 child->stage = 0;
                 for (Id i = 0; i < arity; i++) child->slots[i] = slots[pc->b + i];
-                if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, arity, callee->slots);
+                if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, arity, fn_total_slots(callee));
                 frame = child;
                 f = callee;
                 slots = child->slots;
@@ -1819,7 +1960,7 @@ vm_dispatch_switch:
             }
             slow_reject(b, frame, pc, "integer overflow");
         }
-        if (f->fast_flags & FN_NO_ALLOC) zero_slots(slots, f->arity, f->slots);
+        if (f->fast_flags & FN_NO_ALLOC) zero_slots(slots, f->arity, fn_total_slots(f));
         MAYBE_GC();
         frame->saved_fast = pc; b->active_frame = frame;
         Scalar rx = bb_read(*x), ry = bb_read(*y);
@@ -2160,6 +2301,37 @@ vm_dispatch_switch:
         VM_NEXT();
     }
 
+    VM_CASE(FOP_SRA_NEW): {
+        const Class *c = b->class + pc->c;
+        const Scalar *args = slots + pc->b;
+        Scalar *dst = slots + pc->a;
+        Id nf = c->fields;
+        bool all_prim = true;
+        for (Id fi = 0; fi < nf; fi++) {
+            const Scalar *a = args + c->init_map[fi];
+            if (UNLIKELY(!a->type || a->type >= LIST)) { all_prim = false; break; }
+            dst[fi] = *a;
+        }
+        if (LIKELY(all_prim)) VM_NEXT();
+        slow_sra_new(b, frame, globals, pc);
+        VM_NEXT();
+    }
+
+    VM_CASE(FOP_SRA_LIST): {
+        Id cnt = pc->c;
+        const Scalar *args = slots + pc->b;
+        Scalar *dst = slots + pc->a;
+        bool all_prim = true;
+        for (Id i = 0; i < cnt; i++) {
+            Id t = args[i].type;
+            if (UNLIKELY(!t || t >= LIST)) { all_prim = false; break; }
+            dst[i] = args[i];
+        }
+        if (LIKELY(all_prim)) VM_NEXT();
+        slow_sra_list(b, frame, globals, pc);
+        VM_NEXT();
+    }
+
     VM_CASE(FOP_GET_IC): {
         const Scalar *obj = slots + pc->b;
         const FieldIC *ic = f->ics + pc->c;
@@ -2285,6 +2457,14 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     }
     b->active_frame = NULL;
     b->offset_delta = 0;
+#ifndef BB_VM_SANITIZED
+    if (success && b->cli_fast_exit && !b->has_finalizers &&
+        !b->native && !b->trace_gc && !b->stress) {
+        b->current = ABSENT;
+        b->error = NULL;
+        return true;
+    }
+#endif
     bb_collect(b, NULL, NULL);
     bb_free_frames(b);
     release_until(b, mark);
