@@ -15,6 +15,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="#the-language">Language</a> ·
+  <a href="#package-management">Packages</a> ·
   <a href="#portable-bytecode">Bytecode</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#roadmap">Roadmap</a>
@@ -44,15 +45,15 @@ Value: 20
 The reference keeps `local` alive after `make` returns. The `int32` constraint
 travels with it. An out-of-range write still fails.
 
-> **Phase 3 complete** · The C17 compiler and portable VM run on Linux x86-64
-> and ARM64. BBVM is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules)
-> and the [standard library](bluebird/std/). Call functions like `trim()`,
+> **Phase 3 complete** · The C17 compiler, portable VM and [`bbpkg`](docs/bbpkg/README.md) package manager run on Linux x86-64
+> and ARM64. BBVM is experimental. [Phase 4](#roadmap) now supports [local imports](docs/language/README.md#local-modules),
+> the [standard library](bluebird/std/) and reproducible dependency management with [`bbpkg`](docs/bbpkg/README.md). Call functions like `trim()`,
 > `gcd()` and `read_text()` directly without imports.
 
 ## Quick start
 
-On Linux, install GNU Make and a C17 compiler such as GCC. The clone command
-uses Git and GitHub CLI. Building the network provider and running `make test` or `make docs-test` requires pkg-config and OpenSSL development headers and libraries (on Ubuntu, `pkg-config` and `libssl-dev`).
+On Linux, install GNU Make, a C17 compiler such as GCC, `pkg-config` and OpenSSL development headers and libraries (on Ubuntu, `build-essential pkg-config libssl-dev`). The clone command
+uses Git and GitHub CLI. OpenSSL is used by `bbpkg` for HTTPS downloads and by the network provider and test suite.
 
 ```sh
 gh repo clone LueWasHere/BlueBird
@@ -71,10 +72,11 @@ project root. The default branch is `master`. For development, clone with
 | `./build/bluebird run main.bb` | Explicit form of the same command. |
 | `./build/bluebird check main.bb` | Compile and verify without executing or saving an image. |
 | `./build/bluebird build main.bb` | Write a verified `main.bbc` beside the source. |
+| `./build/bbpkg install` | Install and lock dependencies declared in `bbpkg.toml` into `.bbpkg/modules`. |
 
 ## Documentation
 
-[Start here](docs/README.md) · [Tutorial](docs/tutorial/README.md) · [CLI](docs/cli/README.md) · [Built-ins](docs/builtins/README.md) · [Standard library](docs/stdlib/README.md)
+[Start here](docs/README.md) · [Tutorial](docs/tutorial/README.md) · [CLI](docs/cli/README.md) · [Packages (`bbpkg`)](docs/bbpkg/README.md) · [Built-ins](docs/builtins/README.md) · [Standard library](docs/stdlib/README.md)
 
 For example, see [file I/O](docs/stdlib/io.md) for text and binary modes, streaming, in-place edits and error handling.
 
@@ -203,6 +205,31 @@ make -C bluebird/examples/vector BLUEBIRD="$PWD/build/bluebird"
 Use `make install-sdk PREFIX="$HOME/.local/bluebird"` for a standalone
 installation. Native libraries run with host permissions. Use
 `--no-native` to reject native dependencies before initialization.
+
+## Package management
+
+[`bbpkg`](docs/bbpkg/README.md) manages reproducible project dependencies in
+`bbpkg.toml`, pins SHA-256 digests in `bbpkg.lock`, packs and inspects
+deterministic `.bbpkg` ZIP bundles, and materializes verified pure-BlueBird
+or mixed C/BlueBird modules into a local module root (`.bbpkg/modules` by
+default).
+
+```sh
+./build/bbpkg init
+./build/bbpkg add --path ../vendor/mathx
+./build/bbpkg add --archive vendor/geom-1.2.0.bbpkg
+./build/bbpkg add --url https://example.test/mod-1.0.0.bbpkg
+./build/bbpkg verify
+./build/bluebird --module-root .bbpkg/modules main.bb
+./build/bluebird build --module-root .bbpkg/modules main.bb -o main.bbc
+./build/bbvm --module-root .bbpkg/modules main.bbc
+```
+
+Use `bbpkg install --frozen` in CI to require an exact lockfile match and
+`bbpkg install --offline` to prohibit network requests. `bluebird` and `bbvm`
+never read `bbpkg.toml`, fetch URLs, or search `.bbpkg/modules` implicitly;
+pass `--module-root DIR` explicitly when running or building with installed
+packages.
 
 ## Portable bytecode
 
@@ -390,6 +417,7 @@ The verifier is silent and each runner prints `42`.
 │   ├── bytecode/        # Instructions, BBVM loader and verifier
 │   ├── vm/              # Slot execution, call frames and managed heap
 │   ├── runtime/         # Source types, literals and class metadata
+│   ├── bbpkg/           # Package manager, .bbpkg archives and lockfiles
 │   └── diagnostics/     # Error reporting
 ├── bluebird/
 │   ├── examples/        # Runnable examples and language sketches
@@ -411,6 +439,7 @@ The verifier is silent and each runner prints `42`.
     ├── builtins/        # Statements and conversions
     ├── stdlib/          # Public functions by module
     ├── cli/             # Compiler and VM commands
+    ├── bbpkg/           # Package manager reference and bundle specification
     ├── extensions/      # C ABI, native modules and SDK
     ├── bytecode/        # Experimental BBVM file and instruction specification
     ├── language/        # Supported syntax and planned semantics
