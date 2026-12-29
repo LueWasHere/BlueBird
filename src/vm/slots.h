@@ -134,6 +134,12 @@ static inline void bb_slot_set(Scalar *slot, Scalar value) {
     *slot = value;
 }
 
+struct FrameSlab {
+    struct FrameSlab *prev, *next;
+    size_t cap;
+    max_align_t data[];
+};
+
 struct Frame {
     struct Frame *caller;
     Function *func;

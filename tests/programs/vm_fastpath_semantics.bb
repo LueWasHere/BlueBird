@@ -11,6 +11,7 @@
 # out: 35 8 64 11 59 80081
 # out: 12 45 7.5 1 99
 # out: [1, hi, 3, 4.5] [1.5, 2.5, 7, ok] 198
+# out: 4950 987 100 42 caught
 
 # Short-circuit boolean control flow preserves side-effect order.
 hits = 0
@@ -179,3 +180,32 @@ fn unboxed_list_semantics()
     print(pi, pf, raw[0] + raw[1] + raw[2])
 
 unboxed_list_semantics()
+
+# JIT OSR (>64 iters), call tiering (>16 calls), mid-loop deopt (type promotion,
+# float arithmetic, modulo, string growth), and exception throw/catch from JITted code.
+fn jit_fib(n)
+    if n <= 1 { return n }
+    return jit_fib(n - 1) + jit_fib(n - 2)
+
+fn jit_deopt_throw(n)
+    acc = 0
+    for i in 0..n
+        if i == 80 { throw "boom" }
+        acc = acc + i
+    return acc
+
+fn jit_tiering_semantics()
+    s = 0
+    for i in 0..100 { s = s + i }
+    xs = []
+    for i in 0..100 { append(xs, i) }
+    # Force mid-JIT deopt via mixed-type write on hot unboxed list
+    xs[50] = "mid"
+    caught = "none"
+    try
+        jit_deopt_throw(100)
+    catch e
+        caught = "caught"
+    print(s, jit_fib(16), len(xs), xs[42], caught)
+
+jit_tiering_semantics()

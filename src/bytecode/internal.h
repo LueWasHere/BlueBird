@@ -167,7 +167,11 @@ typedef struct {
     FieldIC *ics;
     Id nins, nfast, nics;
     size_t frame_bytes;
+    void *jit_entry;
+    void **jit_pc_map;
+    uint32_t hot_count;
     uint8_t fast_flags;
+    uint8_t jit_failed;
     bool listed;
 } Function;
 typedef struct { Id fn, start, end, target, target_ip, target_fast, type, dest; } Handler;
@@ -185,6 +189,7 @@ typedef struct Block Block;
 typedef struct PoolSlab PoolSlab;
 typedef struct FrameSlab FrameSlab;
 typedef struct Frame Frame;
+typedef struct JitArena JitArena;
 
 typedef struct { Id fn, pc, external_plus_one; } TraceSite;
 
@@ -221,9 +226,10 @@ struct BBImage {
     FrameSlab *frame_slab;
     size_t frame_pos;
     Frame *active_frame;
+    JitArena *jit_arena;
     Id offset_delta;
     size_t live, threshold;
-    bool stress, trace_gc;
+    bool stress, trace_gc, no_jit;
     size_t allocated, offset, budget;
     Id current;
     Id trace_depth;
@@ -243,6 +249,7 @@ _Noreturn void reject(BBImage *b, const char *message);
 void bb_sync_frame(BBImage *b);
 void bb_free_pools(BBImage *b);
 void bb_free_frames(BBImage *b);
+void bb_jit_free(BBImage *b);
 void charge(BBImage *b, size_t work);
 void *allocate(BBImage *b, size_t count, size_t size);
 void release_until(BBImage *b, Block *mark);

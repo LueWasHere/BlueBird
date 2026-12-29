@@ -165,6 +165,7 @@ void bb_free(BBImage *b) {
     }
     free(b->mod_consts);
     free(b->constant_values);
+    bb_jit_free(b);
     bb_free_frames(b);
     bb_free_pools(b);
     release_until(b, NULL);

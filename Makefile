@@ -3,7 +3,7 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
 override CPPFLAGS += -Isrc -Iinclude
 objects := $(filter-out build/cli/bbvm.o build/bbpkg/%,$(patsubst src/%.c,build/%.o,$(wildcard src/*/*.c)))
 bbpkg_objs := build/bbpkg_obj/main.o build/bbpkg_obj/sha256.o build/bbpkg_obj/zip.o build/bbpkg_obj/project.o build/bbpkg_obj/fetch.o build/bbpkg_obj/package.o
-engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o
+engine := build/bytecode/linkage.o build/extensions/runtime.o build/extensions/registry.o build/bytecode/image.o build/bytecode/verify.o build/vm/files.o build/vm/slots.o build/vm/scalar.o build/vm/objects.o build/vm/members.o build/vm/jit_x86_64.o
 metadata := build/compiler/manifest.o build/parser/parser.o build/lexer/lexer.o build/runtime/class.o build/runtime/value.o build/core/storage.o build/diagnostics/error.o
 runner := build/cli/bbvm.o build/cli/image.o build/cli/loader.o build/extensions/library.o $(metadata) $(engine)
 .PHONY: all test clean sanitize docs-test

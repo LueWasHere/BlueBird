@@ -1,6 +1,7 @@
 #include "bytecode/opcodes.h"
 #include "core/display.h"
 #include "extensions/runtime.h"
+#include "vm/jit.h"
 #include "vm/slots.h"
 #include <math.h>
 #include <stdio.h>
@@ -55,12 +56,6 @@ static inline Binding slot_binding(const Function *f, Id idx) {
 static inline Id fn_total_slots(const Function *f) {
     return f->fast_slots ? f->fast_slots : f->slots;
 }
-
-struct FrameSlab {
-    struct FrameSlab *prev, *next;
-    size_t cap;
-    max_align_t data[];
-};
 
 void bb_free_frames(BBImage *b) {
     FrameSlab *s = b->frame_slab;
@@ -977,6 +972,48 @@ static inline HeapObject *alloc_bytes_fast(BBImage *b, size_t bytes) {
     if (UNLIKELY(b->live >= b->threshold || b->stress)) slow_gc(b, frame, globals, pc); \
 } while (0)
 
+#if BB_HAS_JIT
+enum { JIT_CALL_THRESHOLD = 16, JIT_LOOP_THRESHOLD = 64 };
+
+static COLD_NOINLINE const FastIns *jit_try_enter(BBImage *b, Frame **io_frame, Frame *stop,
+                                                  Function *f, Id entry_idx, bool *returned) {
+    if (UNLIKELY(b->no_jit || f->jit_failed)) return NULL;
+    if (!f->jit_entry && !bb_jit_compile(b, f)) return NULL;
+    JitCtx ctx = { .b = b, .frame = *io_frame, .stop = stop };
+    bb_jit_run(&ctx, f->jit_pc_map[entry_idx]);
+    *io_frame = ctx.frame;
+    if (ctx.status == JIT_RETURNED) {
+        *returned = true;
+        return NULL;
+    }
+    return ctx.resume_pc;
+}
+
+#define MAYBE_JIT_AT(entry_idx, thresh) do { \
+    if (UNLIKELY(!b->no_jit && !f->jit_failed && \
+                 (f->jit_entry != NULL || ++f->hot_count >= (thresh)))) { \
+        bool jit_ret_ = false; \
+        const FastIns *resume_ = jit_try_enter(b, &frame, stop, f, (entry_idx), &jit_ret_); \
+        if (jit_ret_) { \
+            f = frame->func; slots = frame->slots; \
+            if (LIKELY(f->fast != NULL)) { \
+                base_pc = f->fast; \
+                pc = frame->stage ? frame->saved_fast : frame->saved_fast + 1; \
+                VM_DISPATCH(); \
+            } \
+            goto enter_frame; \
+        } \
+        if (resume_) { \
+            f = frame->func; slots = frame->slots; base_pc = f->fast; \
+            pc = resume_; \
+            VM_DISPATCH(); \
+        } \
+    } \
+} while (0)
+#else
+#define MAYBE_JIT_AT(entry_idx, thresh) ((void)0)
+#endif
+
 #if USE_THREADED
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
@@ -1612,9 +1649,12 @@ vm_dispatch_switch:
     CMP_SI_CASE(FOP_GE_SI, BB_OP_GE, >=)
 #undef CMP_SI_CASE
 
-    VM_CASE(FOP_JMP):
-        pc = base_pc + pc->aux.u.u0;
+    VM_CASE(FOP_JMP): {
+        Id tgt = pc->aux.u.u0;
+        if (UNLIKELY(base_pc + tgt <= pc)) MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+        pc = base_pc + tgt;
         VM_DISPATCH();
+    }
 
     VM_CASE(FOP_JF): {
         if (LIKELY(pc->flags == 0)) {
@@ -1697,7 +1737,13 @@ vm_dispatch_switch:
             int64_t next;
             if (LIKELY(!ADD_OVERFLOW(idx->i, 1, &next))) {
                 idx->i = next;
-                pc = base_pc + (LIKELY(next < lim->i) ? pc->aux.u.u0 : pc->aux.u.u1);
+                if (LIKELY(next < lim->i)) {
+                    Id tgt = pc->aux.u.u0;
+                    MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+                    pc = base_pc + tgt;
+                } else {
+                    pc = base_pc + pc->aux.u.u1;
+                }
                 VM_DISPATCH();
             }
             slow_reject(b, frame, pc, "integer overflow");
@@ -1714,7 +1760,13 @@ vm_dispatch_switch:
             int64_t next;
             if (LIKELY(!ADD_OVERFLOW(idx->i, 1, &next))) {
                 idx->i = next;
-                pc = base_pc + (LIKELY(next <= lim->i) ? pc->aux.u.u0 : pc->aux.u.u1);
+                if (LIKELY(next <= lim->i)) {
+                    Id tgt = pc->aux.u.u0;
+                    MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+                    pc = base_pc + tgt;
+                } else {
+                    pc = base_pc + pc->aux.u.u1;
+                }
                 VM_DISPATCH();
             }
             slow_reject(b, frame, pc, "integer overflow");
@@ -1731,7 +1783,13 @@ vm_dispatch_switch:
             int64_t next;
             if (LIKELY(!ADD_OVERFLOW(idx->i, step->i, &next))) {
                 idx->i = next;
-                pc = base_pc + (LIKELY(next < lim->i) ? pc->aux.u.u0 : pc->aux.u.u1);
+                if (LIKELY(next < lim->i)) {
+                    Id tgt = pc->aux.u.u0;
+                    MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+                    pc = base_pc + tgt;
+                } else {
+                    pc = base_pc + pc->aux.u.u1;
+                }
                 VM_DISPATCH();
             }
             slow_reject(b, frame, pc, "integer overflow");
@@ -1751,7 +1809,13 @@ vm_dispatch_switch:
             int64_t next;
             if (LIKELY(!ADD_OVERFLOW(idx->i, step->i, &next))) {
                 idx->i = next;
-                pc = base_pc + (LIKELY(next <= lim->i) ? pc->aux.u.u0 : pc->aux.u.u1);
+                if (LIKELY(next <= lim->i)) {
+                    Id tgt = pc->aux.u.u0;
+                    MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+                    pc = base_pc + tgt;
+                } else {
+                    pc = base_pc + pc->aux.u.u1;
+                }
                 VM_DISPATCH();
             }
             slow_reject(b, frame, pc, "integer overflow");
@@ -1770,7 +1834,13 @@ vm_dispatch_switch:
             int64_t next;
             if (LIKELY(!SUB_OVERFLOW(idx->i, 1, &next))) {
                 idx->i = next;
-                pc = base_pc + (LIKELY(next > 0) ? pc->aux.u.u0 : pc->aux.u.u1);
+                if (LIKELY(next > 0)) {
+                    Id tgt = pc->aux.u.u0;
+                    MAYBE_JIT_AT(tgt, JIT_LOOP_THRESHOLD);
+                    pc = base_pc + tgt;
+                } else {
+                    pc = base_pc + pc->aux.u.u1;
+                }
                 VM_DISPATCH();
             }
             slow_reject(b, frame, pc, "integer overflow");
@@ -1806,6 +1876,7 @@ vm_dispatch_switch:
             slots = child->slots;
             base_pc = callee->fast;
             pc = base_pc;
+            MAYBE_JIT_AT(0, JIT_CALL_THRESHOLD);
             VM_DISPATCH();
         }
         frame->saved_fast = pc; b->active_frame = frame;
@@ -1838,6 +1909,7 @@ vm_dispatch_switch:
             slots = child->slots;
             base_pc = callee->fast;
             pc = base_pc;
+            MAYBE_JIT_AT(0, JIT_CALL_THRESHOLD);
             VM_DISPATCH();
         }
         frame->saved_fast = pc; b->active_frame = frame;
@@ -1873,6 +1945,7 @@ vm_dispatch_switch:
             slots = child->slots;
             base_pc = callee->fast;
             pc = base_pc;
+            MAYBE_JIT_AT(0, JIT_CALL_THRESHOLD);
             VM_DISPATCH();
         }
         frame->saved_fast = pc; b->active_frame = frame;
@@ -1909,6 +1982,7 @@ vm_dispatch_switch:
                 slots = child->slots;
                 base_pc = callee->fast;
                 pc = base_pc;
+                MAYBE_JIT_AT(0, JIT_CALL_THRESHOLD);
                 VM_DISPATCH();
             }
         }
@@ -2507,6 +2581,7 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     b->trace_depth = 0;
     b->active_frame = NULL;
     b->offset_delta = 0;
+    b->no_jit = getenv("BBVM_NO_JIT") != NULL;
     bool success;
     if (setjmp(b->failure)) success = false;
     else {
