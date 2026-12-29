@@ -488,10 +488,12 @@ fn shared_targets_partial_targets_and_abs_paths(fixture)
     assert_equal(string(run_cmd(proj_arc, [bluebird, "--module-root", ".bbpkg/modules", "dual_main.bb"], 0)["stdout"]),
         "dual=18\n", "partial multi-target run")
 
-    # 4. Native module with zero target .so files present must still be rejected.
+    # 4. Native module with zero target .so files present must still be rejected
+    # with the module name and checked target paths in the diagnostic.
     invoke(["rm", "-f", dual_dir + "/native/" + target + "/dual.so"], 0)
     no_so = run_cmd(root, [bbpkg, "pack", dual_dir, "-o", root + "/empty_native.bbpkg"], 1)
-    contains(string(no_so["stderr"]), "native library", true)
+    contains(string(no_so["stderr"]), "module 'dual' has no built native library", true)
+    contains(string(no_so["stderr"]), "native/linux-x86_64/dual.so", true)
 
     # 5. Absolute --ca-bundle on add --url is relativized cleanly.
     cert = run_cmd(root, ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
