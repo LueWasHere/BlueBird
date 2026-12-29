@@ -1,0 +1,5771 @@
+{
+  "visualization_packages": {
+    "matplotlib": null,
+    "numpy": null,
+    "plotly": null
+  },
+  "schema": 2,
+  "dataset_id": "opt8-base-linux-x86_64",
+  "methodology_version": "phase2-in-process-steady-v1",
+  "timestamp_utc": "2026-12-29T01:11:08.553030+00:00",
+  "environment": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "ram_total_kb": 15525768,
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-56-generic",
+    "machine": "x86_64",
+    "affinity": [
+      4
+    ],
+    "affinity_details": {
+      "4": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      }
+    },
+    "cpu_max_mhz": 4700000,
+    "cpu_class": "performance",
+    "cpu_topology": {
+      "0": {
+        "max_khz": 4600000,
+        "core_id": 0,
+        "class": "performance"
+      },
+      "1": {
+        "max_khz": 4600000,
+        "core_id": 0,
+        "class": "performance"
+      },
+      "2": {
+        "max_khz": 4600000,
+        "core_id": 4,
+        "class": "performance"
+      },
+      "3": {
+        "max_khz": 4600000,
+        "core_id": 4,
+        "class": "performance"
+      },
+      "4": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      },
+      "5": {
+        "max_khz": 4700000,
+        "core_id": 8,
+        "class": "performance"
+      },
+      "6": {
+        "max_khz": 4700000,
+        "core_id": 12,
+        "class": "performance"
+      },
+      "7": {
+        "max_khz": 4700000,
+        "core_id": 12,
+        "class": "performance"
+      },
+      "8": {
+        "max_khz": 4600000,
+        "core_id": 16,
+        "class": "performance"
+      },
+      "9": {
+        "max_khz": 4600000,
+        "core_id": 16,
+        "class": "performance"
+      },
+      "10": {
+        "max_khz": 4600000,
+        "core_id": 20,
+        "class": "performance"
+      },
+      "11": {
+        "max_khz": 4600000,
+        "core_id": 20,
+        "class": "performance"
+      },
+      "12": {
+        "max_khz": 3500000,
+        "core_id": 24,
+        "class": "efficiency"
+      },
+      "13": {
+        "max_khz": 3500000,
+        "core_id": 25,
+        "class": "efficiency"
+      },
+      "14": {
+        "max_khz": 3500000,
+        "core_id": 26,
+        "class": "efficiency"
+      },
+      "15": {
+        "max_khz": 3500000,
+        "core_id": 27,
+        "class": "efficiency"
+      },
+      "16": {
+        "max_khz": 3500000,
+        "core_id": 28,
+        "class": "efficiency"
+      },
+      "17": {
+        "max_khz": 3500000,
+        "core_id": 29,
+        "class": "efficiency"
+      },
+      "18": {
+        "max_khz": 3500000,
+        "core_id": 30,
+        "class": "efficiency"
+      },
+      "19": {
+        "max_khz": 3500000,
+        "core_id": 31,
+        "class": "efficiency"
+      }
+    }
+  },
+  "versions": {
+    "bluebird_git_commit": "95f569d2eca41b10264f5ded6047715c0ad398c7",
+    "bluebird_git_branch": "HEAD",
+    "bluebird_git_dirty_before_run": false,
+    "c": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "cpp": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v22.22.1",
+    "python": "Python 3.14.4",
+    "go": "go version go1.26.8 linux/amd64",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17",
+    "lua": "Lua 5.4.8  Copyright (C) 1994-2025 Lua.org, PUC-Rio",
+    "luajit": "LuaJIT 2.1.1761786044 -- Copyright (C) 2005-2025 Mike Pall. https://luajit.org/",
+    "python_runtime": "CPython 3.14.4",
+    "python_executable": "/usr/bin/python3",
+    "javac": "javac 25.0.5.1"
+  },
+  "toolchains": {
+    "bluebird": {
+      "available": true,
+      "path": "<repo>/build/bluebird",
+      "reason": null
+    },
+    "bbvm": {
+      "available": true,
+      "path": "<repo>/build/bbvm",
+      "reason": null
+    },
+    "c": {
+      "available": true,
+      "path": "/usr/bin/gcc",
+      "reason": null
+    },
+    "cpp": {
+      "available": true,
+      "path": "/usr/bin/g++",
+      "reason": null
+    },
+    "rust": {
+      "available": true,
+      "path": "/usr/bin/rustc",
+      "reason": null
+    },
+    "node": {
+      "available": true,
+      "path": "/usr/bin/node",
+      "reason": null
+    },
+    "python": {
+      "available": true,
+      "path": "/usr/bin/python3",
+      "reason": null
+    },
+    "go": {
+      "available": true,
+      "path": "/usr/bin/go",
+      "reason": null
+    },
+    "java": {
+      "available": true,
+      "path": "/usr/bin/java",
+      "reason": null
+    },
+    "lua": {
+      "available": true,
+      "path": "/usr/bin/lua5.4",
+      "reason": null
+    },
+    "luajit": {
+      "available": true,
+      "path": "/usr/bin/luajit",
+      "reason": null
+    }
+  },
+  "build": {
+    "bluebird_build_verified": false,
+    "bluebird_cc": null,
+    "bluebird_cflags": "-O2 -DNDEBUG",
+    "c_flags": [
+      "-O3",
+      "-std=c17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "cpp_flags": [
+      "-O3",
+      "-std=c++17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "rust_flags": [
+      "-C",
+      "opt-level=3",
+      "-C",
+      "debuginfo=0"
+    ],
+    "go_build": "env CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o BIN FILE.go",
+    "java_build": "javac -d CLASSES FILE.java; run java -cp CLASSES CLASS",
+    "bluebird_bbvm_build": "build/bluebird build FILE.bb --release --strip -o IMAGE.bbc"
+  },
+  "methodology": {
+    "warmups": 2,
+    "rounds": 5,
+    "memory_runs": 1,
+    "timeout_seconds": 120.0,
+    "seed": 47,
+    "memory_measurement": "GNU time -f %M on separate validated end-to-end launches; fallback direct wait4",
+    "language_order_randomized_per_round": true,
+    "c_flags": [
+      "-O3",
+      "-std=c17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "cpp_flags": [
+      "-O3",
+      "-std=c++17",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra"
+    ],
+    "rust_flags": [
+      "-C",
+      "opt-level=3",
+      "-C",
+      "debuginfo=0"
+    ],
+    "bluebird_bbvm_build": "build/bluebird build FILE.bb --release --strip -o IMAGE.bbc",
+    "timing_boundary": "fresh child process from launch through exit, including runtime init/compilation and output capture; ahead-of-time compilation measured separately",
+    "steady_state": {
+      "enabled": true,
+      "protocol": "warm-up iterations and measured batch repetitions execute inside one process; warm-up and each measured repetition emit BENCH_WARMUP_NS/BENCH_REP_NS on stderr",
+      "warmup_iterations": 6,
+      "measured_reps": 9,
+      "target_batch_ms": 30.0,
+      "batch_cap": 100000,
+      "warmup_same_process": true,
+      "batch_normalization": "reported steady-state time is raw batch duration divided by batch size; raw batch totals are preserved in JSON/CSV",
+      "clock_sources": {
+        "c": "clock_gettime(CLOCK_MONOTONIC)",
+        "cpp": "std::chrono::steady_clock",
+        "rust": "std::time::Instant",
+        "go": "time.Now()/time.Since",
+        "java": "System.nanoTime()",
+        "node": "process.hrtime.bigint()",
+        "lua": "os.clock() (process CPU time)",
+        "luajit": "os.clock() (process CPU time)",
+        "python": "time.perf_counter_ns()"
+      },
+      "unsupported": {
+        "bluebird": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope",
+        "bbvm": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+      }
+    },
+    "statistics": {
+      "central_tendency": "median",
+      "dispersion": "sample standard deviation (n-1); min/max preserved",
+      "outliers": "none removed; all raw samples retained",
+      "confidence_intervals": "not computed in runner; see methodology"
+    },
+    "old_dataset_preserved": "benchmarks/results/cross-language-linux-x86_64.json (Phase I; methodologically distinct)"
+  },
+  "counts": {
+    "end_to_end": {
+      "ok": 93
+    },
+    "steady": {
+      "not_applicable": 3,
+      "unsupported": 60,
+      "ok": 30
+    }
+  },
+  "manifest": {
+    "startup": {
+      "description": "Print a fixed token to measure process/interpreter startup and teardown.",
+      "param": null,
+      "sizes": [
+        null
+      ],
+      "unit": "process"
+    },
+    "int_arith": {
+      "description": "Park-Miller LCG integer arithmetic with modular accumulation.",
+      "param": "N",
+      "sizes": [
+        250000,
+        500000
+      ],
+      "unit": "iterations"
+    },
+    "float_arith": {
+      "description": "Dependent double-precision arithmetic and reciprocal accumulation.",
+      "param": "N",
+      "sizes": [
+        100000,
+        200000
+      ],
+      "unit": "iterations"
+    },
+    "iter_fib": {
+      "description": "Repeated iterative Fibonacci F(47) with modular checksum.",
+      "param": "REPS",
+      "sizes": [
+        10000,
+        20000
+      ],
+      "unit": "repetitions"
+    },
+    "rec_fib": {
+      "description": "Naive recursive Fibonacci without memoization.",
+      "param": "N",
+      "sizes": [
+        24,
+        26
+      ],
+      "unit": "fibonacci index"
+    },
+    "sieve": {
+      "description": "Sieve of Eratosthenes over an integer array, counting primes through N.",
+      "param": "N",
+      "sizes": [
+        2000,
+        5000
+      ],
+      "unit": "upper bound"
+    },
+    "array_ops": {
+      "description": "Build an array, filter odds, reverse a copy, and repeatedly traverse both arrays.",
+      "param": "ROUNDS",
+      "sizes": [
+        400,
+        800
+      ],
+      "unit": "traversal rounds"
+    },
+    "matmul": {
+      "description": "Flat-array dense square matrix multiplication with checksum.",
+      "param": "N",
+      "sizes": [
+        32,
+        48
+      ],
+      "unit": "matrix dimension"
+    },
+    "call_overhead": {
+      "description": "Loop calling a trivial two-argument add function.",
+      "param": "N",
+      "sizes": [
+        250000,
+        500000
+      ],
+      "unit": "calls"
+    },
+    "string_build": {
+      "description": "Append a two-digit string N times, then scan the resulting digits.",
+      "param": "N",
+      "sizes": [
+        8000,
+        20000
+      ],
+      "unit": "appends"
+    },
+    "object_alloc": {
+      "description": "Allocate two-field Point objects/aggregates in a loop and consume their fields.",
+      "param": "N",
+      "sizes": [
+        100000,
+        200000
+      ],
+      "unit": "objects"
+    },
+    "gc_pressure": {
+      "description": "Allocate and discard four-element lists/arrays in a loop; exercises GC in managed runtimes.",
+      "param": "N",
+      "sizes": [
+        150000,
+        300000
+      ],
+      "unit": "allocations"
+    },
+    "insertion_sort": {
+      "description": "Insertion sort of a deterministic pseudo-random integer sequence with checksum.",
+      "param": "N",
+      "sizes": [
+        512,
+        768
+      ],
+      "unit": "elements"
+    },
+    "collatz": {
+      "description": "Collatz sequence step search for starts 1 through N-1 (branch-heavy).",
+      "param": "N",
+      "sizes": [
+        2000,
+        4000
+      ],
+      "unit": "starts"
+    },
+    "nested_loops": {
+      "description": "N x N nested arithmetic loop with modular accumulation.",
+      "param": "N",
+      "sizes": [
+        400,
+        600
+      ],
+      "unit": "inner-outer dimension"
+    },
+    "slot_pressure": {
+      "description": "Eight chained temporaries updated per iteration in a function; stresses local slots/registers.",
+      "param": "N",
+      "sizes": [
+        50000,
+        100000
+      ],
+      "unit": "iterations"
+    }
+  },
+  "results": [
+    {
+      "workload": "startup",
+      "size": null,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1012379,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/startup_default.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/startup_default.bb"
+          ],
+          "samples_ns": [
+            868835,
+            693026,
+            768751,
+            800937,
+            808506
+          ],
+          "rss_kb": [
+            1824
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 0.800937,
+            "mean_ms": 0.788011,
+            "min_ms": 0.693026,
+            "max_ms": 0.868835,
+            "stdev_ms": 0.06425095972434963,
+            "rss_peak_kb": 1824,
+            "rss_median_kb": 1824
+          },
+          "steady": {
+            "status": "not_applicable",
+            "reason": "startup workload has no in-process compute phase"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 861009,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/startup_default.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/startup_None_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/startup_None_bbvm.bbc"
+          ],
+          "samples_ns": [
+            615776,
+            766045,
+            552053,
+            718672,
+            655801
+          ],
+          "rss_kb": [
+            1668
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 0.655801,
+            "mean_ms": 0.6616694,
+            "min_ms": 0.552053,
+            "max_ms": 0.766045,
+            "stdev_ms": 0.0841129593362402,
+            "rss_peak_kb": 1668,
+            "rss_median_kb": 1668
+          },
+          "steady": {
+            "status": "not_applicable",
+            "reason": "startup workload has no in-process compute phase"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/startup/startup.py"
+          ],
+          "samples_ns": [
+            10980635,
+            11049742,
+            10645379,
+            10289373,
+            10754229
+          ],
+          "rss_kb": [
+            9504
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 10.754229,
+            "mean_ms": 10.7438716,
+            "min_ms": 10.289373,
+            "max_ms": 11.049742,
+            "stdev_ms": 0.302485807339452,
+            "rss_peak_kb": 9504,
+            "rss_median_kb": 9504
+          },
+          "steady": {
+            "status": "not_applicable",
+            "reason": "startup workload has no in-process compute phase"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "int_arith",
+      "size": 250000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1332473,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/int_arith_250000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/int_arith_250000.bb"
+          ],
+          "samples_ns": [
+            100421996,
+            97275513,
+            96440763,
+            97825793,
+            96550557
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 97.275513,
+            "mean_ms": 97.7029244,
+            "min_ms": 96.440763,
+            "max_ms": 100.421996,
+            "stdev_ms": 1.6211207225153803,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1106739,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/int_arith_250000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/int_arith_250000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/int_arith_250000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            103884987,
+            103670411,
+            104244438,
+            104401138,
+            106116692
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 104.244438,
+            "mean_ms": 104.4635332,
+            "min_ms": 103.670411,
+            "max_ms": 106.116692,
+            "stdev_ms": 0.9680635846021174,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/int_arith/int_arith.py",
+            "250000"
+          ],
+          "samples_ns": [
+            48324894,
+            52896496,
+            50591407,
+            50602797,
+            48888723
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 50.591407,
+            "mean_ms": 50.2608634,
+            "min_ms": 48.324894,
+            "max_ms": 52.896496,
+            "stdev_ms": 1.7890977932704795,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/int_arith/int_arith.py",
+              "250000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              36878861,
+              38034700,
+              37565224,
+              36430751,
+              36517893,
+              36677597
+            ],
+            "samples_ns": [
+              36407234,
+              36599740,
+              38270378,
+              38128366,
+              37380447,
+              36942476,
+              36549238,
+              36174600,
+              35925809
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 40235019,
+            "calibration_rep_ns": 39114657,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 36.59974,
+              "mean_ms": 36.93092088888889,
+              "min_ms": 35.925809,
+              "max_ms": 38.270378,
+              "stdev_ms": 0.8323242422862384,
+              "warmup_n": 6,
+              "warmup_median_ms": 36.778228999999996
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "int_arith",
+      "size": 500000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1481336,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/int_arith_500000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/int_arith_500000.bb"
+          ],
+          "samples_ns": [
+            195705552,
+            192686288,
+            202412337,
+            195300032,
+            199845999
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 195.705552,
+            "mean_ms": 197.1900416,
+            "min_ms": 192.686288,
+            "max_ms": 202.412337,
+            "stdev_ms": 3.885425366211189,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1236258,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/int_arith_500000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/int_arith_500000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/int_arith_500000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            208594641,
+            204230523,
+            214235187,
+            213533321,
+            207360090
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 208.594641,
+            "mean_ms": 209.5907524,
+            "min_ms": 204.230523,
+            "max_ms": 214.235187,
+            "stdev_ms": 4.237179834630313,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/int_arith/int_arith.py",
+            "500000"
+          ],
+          "samples_ns": [
+            90825825,
+            91723673,
+            91889195,
+            89602750,
+            98352467
+          ],
+          "rss_kb": [
+            9724
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 91.723673,
+            "mean_ms": 92.478782,
+            "min_ms": 89.60275,
+            "max_ms": 98.352467,
+            "stdev_ms": 3.406677443659293,
+            "rss_peak_kb": 9724,
+            "rss_median_kb": 9724
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/int_arith/int_arith.py",
+              "500000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              73001297,
+              73669906,
+              72870811,
+              75734404,
+              74846675,
+              79881489
+            ],
+            "samples_ns": [
+              78153203,
+              78124591,
+              76558502,
+              74528275,
+              72889552,
+              72639890,
+              72223933,
+              74163122,
+              73689614
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 76486039,
+            "calibration_rep_ns": 75261530,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 74.163122,
+              "mean_ms": 74.77452022222222,
+              "min_ms": 72.223933,
+              "max_ms": 78.153203,
+              "stdev_ms": 2.2925906492877113,
+              "warmup_n": 6,
+              "warmup_median_ms": 74.2582905
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "float_arith",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1412138,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/float_arith_100000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/float_arith_100000.bb"
+          ],
+          "samples_ns": [
+            58893808,
+            59397894,
+            69538309,
+            57088080,
+            54427232
+          ],
+          "rss_kb": [
+            2152
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 58.893808,
+            "mean_ms": 59.8690646,
+            "min_ms": 54.427232,
+            "max_ms": 69.538309,
+            "stdev_ms": 5.744885373724597,
+            "rss_peak_kb": 2152,
+            "rss_median_kb": 2152
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1089168,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/float_arith_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/float_arith_100000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/float_arith_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            58482726,
+            57876115,
+            61985186,
+            61269290,
+            57145801
+          ],
+          "rss_kb": [
+            1804
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 58.482726,
+            "mean_ms": 59.3518236,
+            "min_ms": 57.145801,
+            "max_ms": 61.985186,
+            "stdev_ms": 2.145393736998712,
+            "rss_peak_kb": 1804,
+            "rss_median_kb": 1804
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/float_arith/float_arith.py",
+            "100000"
+          ],
+          "samples_ns": [
+            25229681,
+            27923024,
+            56906119,
+            32324917,
+            26876360
+          ],
+          "rss_kb": [
+            10044
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 27.923024,
+            "mean_ms": 33.8520202,
+            "min_ms": 25.229681,
+            "max_ms": 56.906119,
+            "stdev_ms": 13.152766630151874,
+            "rss_peak_kb": 10044,
+            "rss_median_kb": 10044
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/float_arith/float_arith.py",
+              "100000",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              39865409,
+              40755024,
+              41895888,
+              41310344,
+              40868793,
+              40525505
+            ],
+            "samples_ns": [
+              39995318,
+              39933873,
+              38938278,
+              38577868,
+              40171597,
+              39771278,
+              38735624,
+              38250519,
+              38565809
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 14742466,
+            "calibration_rep_ns": 14874732,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 12.979426,
+              "mean_ms": 13.071857925925926,
+              "min_ms": 12.750173,
+              "max_ms": 13.390532333333335,
+              "stdev_ms": 0.2476046578913528,
+              "warmup_n": 6,
+              "warmup_median_ms": 13.6039695
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "float_arith",
+      "size": 200000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1097398,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/float_arith_200000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/float_arith_200000.bb"
+          ],
+          "samples_ns": [
+            102731396,
+            102159739,
+            105694344,
+            103438653,
+            104949925
+          ],
+          "rss_kb": [
+            2160
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 103.438653,
+            "mean_ms": 103.7948114,
+            "min_ms": 102.159739,
+            "max_ms": 105.694344,
+            "stdev_ms": 1.4894356648960347,
+            "rss_peak_kb": 2160,
+            "rss_median_kb": 2160
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1001263,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/float_arith_200000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/float_arith_200000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/float_arith_200000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            104121891,
+            108595580,
+            108945611,
+            104532172,
+            105469951
+          ],
+          "rss_kb": [
+            1868
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 105.469951,
+            "mean_ms": 106.33304100000001,
+            "min_ms": 104.121891,
+            "max_ms": 108.945611,
+            "stdev_ms": 2.2815478603999284,
+            "rss_peak_kb": 1868,
+            "rss_median_kb": 1868
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/float_arith/float_arith.py",
+            "200000"
+          ],
+          "samples_ns": [
+            39447234,
+            38959987,
+            40732449,
+            39743162,
+            37478010
+          ],
+          "rss_kb": [
+            9920
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 39.447234,
+            "mean_ms": 39.2721684,
+            "min_ms": 37.47801,
+            "max_ms": 40.732449,
+            "stdev_ms": 1.1938764547763323,
+            "rss_peak_kb": 9920,
+            "rss_median_kb": 9920
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/float_arith/float_arith.py",
+              "200000",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              54160507,
+              54672725,
+              54827459,
+              53267924,
+              53525775,
+              53258633
+            ],
+            "samples_ns": [
+              53597422,
+              53119440,
+              54274899,
+              53351186,
+              52805706,
+              53852540,
+              54089041,
+              52950235,
+              52400641
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 26752233,
+            "calibration_rep_ns": 26088455,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 26.675593,
+              "mean_ms": 26.691172777777776,
+              "min_ms": 26.2003205,
+              "max_ms": 27.1374495,
+              "stdev_ms": 0.31207358845842653,
+              "warmup_n": 6,
+              "warmup_median_ms": 26.9215705
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "iter_fib",
+      "size": 10000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1098303,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/iter_fib_10000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/iter_fib_10000.bb"
+          ],
+          "samples_ns": [
+            98325910,
+            99634106,
+            118163205,
+            99834451,
+            98265016
+          ],
+          "rss_kb": [
+            2244
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 99.634106,
+            "mean_ms": 102.84453760000001,
+            "min_ms": 98.265016,
+            "max_ms": 118.163205,
+            "stdev_ms": 8.593879752212462,
+            "rss_peak_kb": 2244,
+            "rss_median_kb": 2244
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1206964,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/iter_fib_10000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/iter_fib_10000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/iter_fib_10000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            100924938,
+            101590723,
+            103690453,
+            100533830,
+            104940681
+          ],
+          "rss_kb": [
+            1868
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 101.590723,
+            "mean_ms": 102.336125,
+            "min_ms": 100.53383,
+            "max_ms": 104.940681,
+            "stdev_ms": 1.898239740280323,
+            "rss_peak_kb": 1868,
+            "rss_median_kb": 1868
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/iter_fib/iter_fib.py",
+            "10000"
+          ],
+          "samples_ns": [
+            41105118,
+            43328233,
+            40334868,
+            41380765,
+            41535880
+          ],
+          "rss_kb": [
+            9692
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 41.380765,
+            "mean_ms": 41.5369728,
+            "min_ms": 40.334868,
+            "max_ms": 43.328233,
+            "stdev_ms": 1.1027884762685445,
+            "rss_peak_kb": 9692,
+            "rss_median_kb": 9692
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/iter_fib/iter_fib.py",
+              "10000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              32306885,
+              33577283,
+              32547785,
+              32077215,
+              32289974,
+              31834384
+            ],
+            "samples_ns": [
+              33149759,
+              35473100,
+              32410877,
+              33788325,
+              66341056,
+              63403498,
+              67032063,
+              61008262,
+              66672038
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 68028325,
+            "calibration_rep_ns": 36030295,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 61.008262,
+              "mean_ms": 51.03099755555556,
+              "min_ms": 32.410877,
+              "max_ms": 67.032063,
+              "stdev_ms": 16.55862395833353,
+              "warmup_n": 6,
+              "warmup_median_ms": 32.2984295
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "iter_fib",
+      "size": 20000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1455773,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/iter_fib_20000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/iter_fib_20000.bb"
+          ],
+          "samples_ns": [
+            198340609,
+            200281489,
+            206394363,
+            203257189,
+            204933930
+          ],
+          "rss_kb": [
+            2224
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 203.257189,
+            "mean_ms": 202.641516,
+            "min_ms": 198.340609,
+            "max_ms": 206.394363,
+            "stdev_ms": 3.3085345796557744,
+            "rss_peak_kb": 2224,
+            "rss_median_kb": 2224
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1312691,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/iter_fib_20000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/iter_fib_20000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/iter_fib_20000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            261602341,
+            229591375,
+            206687305,
+            208168021,
+            221222307
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 221.222307,
+            "mean_ms": 225.45426980000002,
+            "min_ms": 206.687305,
+            "max_ms": 261.602341,
+            "stdev_ms": 22.319955003520178,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/iter_fib/iter_fib.py",
+            "20000"
+          ],
+          "samples_ns": [
+            68931370,
+            81510932,
+            92836394,
+            79320117,
+            76718340
+          ],
+          "rss_kb": [
+            9620
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 79.320117,
+            "mean_ms": 79.86343059999999,
+            "min_ms": 68.93137,
+            "max_ms": 92.836394,
+            "stdev_ms": 8.670478270444011,
+            "rss_peak_kb": 9620,
+            "rss_median_kb": 9620
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/iter_fib/iter_fib.py",
+              "20000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              61882949,
+              61016942,
+              60571682,
+              60154006,
+              59735091,
+              59484970
+            ],
+            "samples_ns": [
+              59075718,
+              60899528,
+              59674380,
+              59446903,
+              58819371,
+              60182588,
+              60169486,
+              60516092,
+              59905500
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 64929947,
+            "calibration_rep_ns": 63998984,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 59.9055,
+              "mean_ms": 59.85439622222222,
+              "min_ms": 58.819371,
+              "max_ms": 60.899528,
+              "stdev_ms": 0.6722925603144768,
+              "warmup_n": 6,
+              "warmup_median_ms": 60.362844
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "rec_fib",
+      "size": 24,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1122859,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/rec_fib_24.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/rec_fib_24.bb"
+          ],
+          "samples_ns": [
+            50974755,
+            40024553,
+            40247704,
+            39692676,
+            38924712
+          ],
+          "rss_kb": [
+            2192
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 40.024553,
+            "mean_ms": 41.972879999999996,
+            "min_ms": 38.924712,
+            "max_ms": 50.974755,
+            "stdev_ms": 5.0570896344481095,
+            "rss_peak_kb": 2192,
+            "rss_median_kb": 2192
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 2192251,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/rec_fib_24.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/rec_fib_24_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/rec_fib_24_bbvm.bbc"
+          ],
+          "samples_ns": [
+            40973074,
+            40571601,
+            49140589,
+            62961528,
+            42064339
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 42.064339,
+            "mean_ms": 47.142226199999996,
+            "min_ms": 40.571601,
+            "max_ms": 62.961528,
+            "stdev_ms": 9.503423805680125,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/rec_fib/rec_fib.py",
+            "24"
+          ],
+          "samples_ns": [
+            15916391,
+            16515983,
+            15633748,
+            16754665,
+            22415892
+          ],
+          "rss_kb": [
+            9568
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 16.515983,
+            "mean_ms": 17.447335799999998,
+            "min_ms": 15.633748,
+            "max_ms": 22.415892,
+            "stdev_ms": 2.8136566189193553,
+            "rss_peak_kb": 9568,
+            "rss_median_kb": 9568
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/rec_fib/rec_fib.py",
+              "24",
+              "6",
+              "9",
+              "6"
+            ],
+            "batch": 6,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              22941560,
+              23524344,
+              23313391,
+              23562752,
+              23652016,
+              23388365
+            ],
+            "samples_ns": [
+              23453859,
+              23270254,
+              22902672,
+              22330585,
+              22388942,
+              22128079,
+              21914013,
+              22136816,
+              22709052
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 3534974,
+            "calibration_rep_ns": 5145953,
+            "stats": {
+              "n": 9,
+              "batch": 6,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 3.7314903333333334,
+              "mean_ms": 3.763597629629629,
+              "min_ms": 3.6523355,
+              "max_ms": 3.9089765,
+              "stdev_ms": 0.0894373515279371,
+              "warmup_n": 6,
+              "warmup_median_ms": 3.909392416666667
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "rec_fib",
+      "size": 26,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1039316,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/rec_fib_26.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/rec_fib_26.bb"
+          ],
+          "samples_ns": [
+            111353078,
+            96886088,
+            101706988,
+            94987685,
+            92864321
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 96.886088,
+            "mean_ms": 99.559632,
+            "min_ms": 92.864321,
+            "max_ms": 111.353078,
+            "stdev_ms": 7.358230640295224,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 803443,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/rec_fib_26.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/rec_fib_26_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/rec_fib_26_bbvm.bbc"
+          ],
+          "samples_ns": [
+            99511589,
+            97591858,
+            98634783,
+            98809992,
+            96860930
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 98.634783,
+            "mean_ms": 98.2818304,
+            "min_ms": 96.86093,
+            "max_ms": 99.511589,
+            "stdev_ms": 1.0501019340184554,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/rec_fib/rec_fib.py",
+            "26"
+          ],
+          "samples_ns": [
+            20623662,
+            19438080,
+            20627973,
+            19472677,
+            19530686
+          ],
+          "rss_kb": [
+            9752
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 19.530686,
+            "mean_ms": 19.9386156,
+            "min_ms": 19.43808,
+            "max_ms": 20.627973,
+            "stdev_ms": 0.6282004893903699,
+            "rss_peak_kb": 9752,
+            "rss_median_kb": 9752
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/rec_fib/rec_fib.py",
+              "26",
+              "6",
+              "9",
+              "4"
+            ],
+            "batch": 4,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              37859889,
+              37536174,
+              36788470,
+              36063424,
+              36006742,
+              35950977
+            ],
+            "samples_ns": [
+              36018126,
+              36068211,
+              35936826,
+              35935854,
+              35894812,
+              35846395,
+              35854200,
+              36200625,
+              36864655
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 8871917,
+            "calibration_rep_ns": 9904045,
+            "stats": {
+              "n": 9,
+              "batch": 4,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 8.9842065,
+              "mean_ms": 9.017214000000001,
+              "min_ms": 8.96159875,
+              "max_ms": 9.21616375,
+              "stdev_ms": 0.0797560699288774,
+              "warmup_n": 6,
+              "warmup_median_ms": 9.106486749999998
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "sieve",
+      "size": 2000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1181685,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/sieve_2000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/sieve_2000.bb"
+          ],
+          "samples_ns": [
+            2453993,
+            2454311,
+            2394815,
+            2359483,
+            2379147
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 2.394815,
+            "mean_ms": 2.4083498,
+            "min_ms": 2.359483,
+            "max_ms": 2.454311,
+            "stdev_ms": 0.04364542385176256,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1005954,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/sieve_2000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/sieve_2000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/sieve_2000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            2449985,
+            2318061,
+            2199726,
+            2414352,
+            2163713
+          ],
+          "rss_kb": [
+            2092
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 2.318061,
+            "mean_ms": 2.3091674,
+            "min_ms": 2.163713,
+            "max_ms": 2.449985,
+            "stdev_ms": 0.12659669741071444,
+            "rss_peak_kb": 2092,
+            "rss_median_kb": 2092
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/sieve/sieve.py",
+            "2000"
+          ],
+          "samples_ns": [
+            10779714,
+            10067143,
+            10078105,
+            9886918,
+            9962070
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 10.067143,
+            "mean_ms": 10.15479,
+            "min_ms": 9.886918,
+            "max_ms": 10.779714,
+            "stdev_ms": 0.35811625151408594,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/sieve/sieve.py",
+              "2000",
+              "6",
+              "9",
+              "100"
+            ],
+            "batch": 100,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              49155566,
+              34355197,
+              33377880,
+              33243020,
+              33112118,
+              32919997
+            ],
+            "samples_ns": [
+              32560464,
+              33020261,
+              32630567,
+              32538547,
+              32163893,
+              32318961,
+              32231910,
+              33200628,
+              32349794
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 305852,
+            "calibration_rep_ns": 301568,
+            "stats": {
+              "n": 9,
+              "batch": 100,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 0.32538546999999995,
+              "mean_ms": 0.32557225,
+              "min_ms": 0.32163893,
+              "max_ms": 0.33200628000000004,
+              "stdev_ms": 0.003525701047983244,
+              "warmup_n": 6,
+              "warmup_median_ms": 0.3331045
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "sieve",
+      "size": 5000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1078011,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/sieve_5000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/sieve_5000.bb"
+          ],
+          "samples_ns": [
+            4743394,
+            4573087,
+            4958600,
+            4915670,
+            4748627
+          ],
+          "rss_kb": [
+            2500
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 4.748627,
+            "mean_ms": 4.7878756000000005,
+            "min_ms": 4.573087,
+            "max_ms": 4.9586,
+            "stdev_ms": 0.15421692308012108,
+            "rss_peak_kb": 2500,
+            "rss_median_kb": 2500
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 967493,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/sieve_5000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/sieve_5000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/sieve_5000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            4893228,
+            4966465,
+            5126627,
+            4896085,
+            4802175
+          ],
+          "rss_kb": [
+            2128
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 4.896085,
+            "mean_ms": 4.936916,
+            "min_ms": 4.802175,
+            "max_ms": 5.126627,
+            "stdev_ms": 0.1210313553464556,
+            "rss_peak_kb": 2128,
+            "rss_median_kb": 2128
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/sieve/sieve.py",
+            "5000"
+          ],
+          "samples_ns": [
+            10166509,
+            10874819,
+            10453468,
+            10064421,
+            12296473
+          ],
+          "rss_kb": [
+            9564
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 10.453468,
+            "mean_ms": 10.771138,
+            "min_ms": 10.064421,
+            "max_ms": 12.296473,
+            "stdev_ms": 0.9087540903093646,
+            "rss_peak_kb": 9564,
+            "rss_median_kb": 9564
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/sieve/sieve.py",
+              "5000",
+              "6",
+              "9",
+              "41"
+            ],
+            "batch": 41,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              41258607,
+              40124400,
+              40076117,
+              39557631,
+              39164452,
+              38855865
+            ],
+            "samples_ns": [
+              38982456,
+              38551192,
+              38464487,
+              38558169,
+              38094722,
+              38050297,
+              37952397,
+              38217611,
+              37840302
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 755392,
+            "calibration_rep_ns": 745462,
+            "stats": {
+              "n": 9,
+              "batch": 41,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 0.9321368536585366,
+              "mean_ms": 0.9341778672086721,
+              "min_ms": 0.9229341951219512,
+              "max_ms": 0.9507916097560976,
+              "stdev_ms": 0.008903125900073002,
+              "warmup_n": 6,
+              "warmup_median_ms": 0.9711432682926829
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "array_ops",
+      "size": 400,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1439766,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/array_ops_400.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/array_ops_400.bb"
+          ],
+          "samples_ns": [
+            63333096,
+            63545747,
+            62602210,
+            64061923,
+            62205983
+          ],
+          "rss_kb": [
+            2244
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 63.333096,
+            "mean_ms": 63.1497918,
+            "min_ms": 62.205983,
+            "max_ms": 64.061923,
+            "stdev_ms": 0.7438052760647069,
+            "rss_peak_kb": 2244,
+            "rss_median_kb": 2244
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 849360,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/array_ops_400.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/array_ops_400_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/array_ops_400_bbvm.bbc"
+          ],
+          "samples_ns": [
+            62620881,
+            63446738,
+            62972866,
+            61973068,
+            62830120
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 62.83012,
+            "mean_ms": 62.7687346,
+            "min_ms": 61.973068,
+            "max_ms": 63.446738,
+            "stdev_ms": 0.5385332932138946,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/array_ops/array_ops.py",
+            "400"
+          ],
+          "samples_ns": [
+            26414753,
+            24774217,
+            25297486,
+            24800439,
+            25121515
+          ],
+          "rss_kb": [
+            9568
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 25.121515,
+            "mean_ms": 25.281682,
+            "min_ms": 24.774217,
+            "max_ms": 26.414753,
+            "stdev_ms": 0.6706095504501859,
+            "rss_peak_kb": 9568,
+            "rss_median_kb": 9568
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/array_ops/array_ops.py",
+              "400",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              35585652,
+              36173478,
+              35896750,
+              36398682,
+              35954974,
+              35818539
+            ],
+            "samples_ns": [
+              34954990,
+              34887492,
+              35234991,
+              34945179,
+              34626885,
+              34744677,
+              34667735,
+              34439713,
+              34465956
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 14433440,
+            "calibration_rep_ns": 14918548,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 11.581559,
+              "mean_ms": 11.59139325925926,
+              "min_ms": 11.479904333333334,
+              "max_ms": 11.744997,
+              "stdev_ms": 0.08562566232424736,
+              "warmup_n": 6,
+              "warmup_median_ms": 11.975287333333334
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "array_ops",
+      "size": 800,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 937008,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/array_ops_800.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/array_ops_800.bb"
+          ],
+          "samples_ns": [
+            124228501,
+            134484057,
+            121799766,
+            124581633,
+            123022980
+          ],
+          "rss_kb": [
+            2200
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 124.228501,
+            "mean_ms": 125.6233874,
+            "min_ms": 121.799766,
+            "max_ms": 134.484057,
+            "stdev_ms": 5.072588720655887,
+            "rss_peak_kb": 2200,
+            "rss_median_kb": 2200
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 802606,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/array_ops_800.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/array_ops_800_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/array_ops_800_bbvm.bbc"
+          ],
+          "samples_ns": [
+            122229654,
+            124129705,
+            122159663,
+            125554682,
+            125995411
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 124.129705,
+            "mean_ms": 124.013823,
+            "min_ms": 122.159663,
+            "max_ms": 125.995411,
+            "stdev_ms": 1.7983001990567404,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/array_ops/array_ops.py",
+            "800"
+          ],
+          "samples_ns": [
+            41666913,
+            36652295,
+            36432382,
+            36133347,
+            39827055
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 36.652295,
+            "mean_ms": 38.142398400000005,
+            "min_ms": 36.133347,
+            "max_ms": 41.666913,
+            "stdev_ms": 2.4718981969500287,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/array_ops/array_ops.py",
+              "800",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              55410741,
+              51239001,
+              51042059,
+              54870554,
+              55072442,
+              50535361
+            ],
+            "samples_ns": [
+              52434411,
+              48926857,
+              48078178,
+              48289733,
+              49345907,
+              48190198,
+              47820697,
+              46928388,
+              46666511
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 23586055,
+            "calibration_rep_ns": 24480677,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 24.095099,
+              "mean_ms": 24.26004888888889,
+              "min_ms": 23.3332555,
+              "max_ms": 26.2172055,
+              "stdev_ms": 0.8475136840640378,
+              "warmup_n": 6,
+              "warmup_median_ms": 26.52738875
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "matmul",
+      "size": 32,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1286426,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/matmul_32.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/matmul_32.bb"
+          ],
+          "samples_ns": [
+            19351627,
+            18527237,
+            18056990,
+            18530562,
+            19246839
+          ],
+          "rss_kb": [
+            2332
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 18.530562,
+            "mean_ms": 18.742651000000002,
+            "min_ms": 18.05699,
+            "max_ms": 19.351627,
+            "stdev_ms": 0.5446497154497567,
+            "rss_peak_kb": 2332,
+            "rss_median_kb": 2332
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1039749,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/matmul_32.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/matmul_32_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/matmul_32_bbvm.bbc"
+          ],
+          "samples_ns": [
+            21177930,
+            17674155,
+            20624970,
+            20402493,
+            20428641
+          ],
+          "rss_kb": [
+            1968
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 20.428641,
+            "mean_ms": 20.0616378,
+            "min_ms": 17.674155,
+            "max_ms": 21.17793,
+            "stdev_ms": 1.370620222728638,
+            "rss_peak_kb": 1968,
+            "rss_median_kb": 1968
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/matmul/matmul.py",
+            "32"
+          ],
+          "samples_ns": [
+            14882550,
+            16181994,
+            15628428,
+            14884525,
+            14304652
+          ],
+          "rss_kb": [
+            9848
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 14.884525,
+            "mean_ms": 15.1764298,
+            "min_ms": 14.304652,
+            "max_ms": 16.181994,
+            "stdev_ms": 0.7326377028942745,
+            "rss_peak_kb": 9848,
+            "rss_median_kb": 9848
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/matmul/matmul.py",
+              "32",
+              "6",
+              "9",
+              "7"
+            ],
+            "batch": 7,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              29423974,
+              30013559,
+              28661528,
+              28706283,
+              28715109,
+              28452801
+            ],
+            "samples_ns": [
+              28404203,
+              28562031,
+              28405030,
+              28186501,
+              29393709,
+              29593891,
+              29254679,
+              30321328,
+              30224050
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 3858029,
+            "calibration_rep_ns": 4465130,
+            "stats": {
+              "n": 9,
+              "batch": 7,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 4.179239857142857,
+              "mean_ms": 4.1642130476190475,
+              "min_ms": 4.026643,
+              "max_ms": 4.331618285714286,
+              "stdev_ms": 0.11493357310746913,
+              "warmup_n": 6,
+              "warmup_median_ms": 4.101528
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "matmul",
+      "size": 48,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1033843,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/matmul_48.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/matmul_48.bb"
+          ],
+          "samples_ns": [
+            59778610,
+            56717137,
+            56388417,
+            55543856,
+            56179948
+          ],
+          "rss_kb": [
+            2632
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 56.388417,
+            "mean_ms": 56.92159360000001,
+            "min_ms": 55.543856,
+            "max_ms": 59.77861,
+            "stdev_ms": 1.6535432855230314,
+            "rss_peak_kb": 2632,
+            "rss_median_kb": 2632
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 951348,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/matmul_48.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/matmul_48_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/matmul_48_bbvm.bbc"
+          ],
+          "samples_ns": [
+            56904853,
+            57527070,
+            56479339,
+            57674908,
+            57598285
+          ],
+          "rss_kb": [
+            2288
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 57.52707,
+            "mean_ms": 57.236891,
+            "min_ms": 56.479339,
+            "max_ms": 57.674908,
+            "stdev_ms": 0.5222074859943111,
+            "rss_peak_kb": 2288,
+            "rss_median_kb": 2288
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/matmul/matmul.py",
+            "48"
+          ],
+          "samples_ns": [
+            27673550,
+            25111809,
+            25365208,
+            25839702,
+            25540576
+          ],
+          "rss_kb": [
+            9776
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 25.540576,
+            "mean_ms": 25.906169,
+            "min_ms": 25.111809,
+            "max_ms": 27.67355,
+            "stdev_ms": 1.0229074146788646,
+            "rss_peak_kb": 9776,
+            "rss_median_kb": 9776
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/matmul/matmul.py",
+              "48",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              39552610,
+              39490649,
+              38834565,
+              39198747,
+              38639525,
+              38631297
+            ],
+            "samples_ns": [
+              39255033,
+              38533482,
+              38595713,
+              38231387,
+              38334221,
+              39105708,
+              38334320,
+              38232386,
+              38088190
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 13758119,
+            "calibration_rep_ns": 13965254,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 12.778106666666666,
+              "mean_ms": 12.841127407407406,
+              "min_ms": 12.696063333333335,
+              "max_ms": 13.085011,
+              "stdev_ms": 0.1349181177761962,
+              "warmup_n": 6,
+              "warmup_median_ms": 13.005552
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "call_overhead",
+      "size": 250000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1266861,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/call_overhead_250000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/call_overhead_250000.bb"
+          ],
+          "samples_ns": [
+            82263792,
+            89750860,
+            92826810,
+            101671453,
+            135674982
+          ],
+          "rss_kb": [
+            2224
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 92.82681,
+            "mean_ms": 100.4375794,
+            "min_ms": 82.263792,
+            "max_ms": 135.674982,
+            "stdev_ms": 20.890268768675377,
+            "rss_peak_kb": 2224,
+            "rss_median_kb": 2224
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 805190,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/call_overhead_250000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/call_overhead_250000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/call_overhead_250000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            86603241,
+            88949603,
+            92346206,
+            138859577,
+            135692129
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 92.346206,
+            "mean_ms": 108.49015119999999,
+            "min_ms": 86.603241,
+            "max_ms": 138.859577,
+            "stdev_ms": 26.380610532801306,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/call_overhead/call_overhead.py",
+            "250000"
+          ],
+          "samples_ns": [
+            32220930,
+            33773569,
+            35976154,
+            35378642,
+            62932660
+          ],
+          "rss_kb": [
+            9516
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 35.378642,
+            "mean_ms": 40.056391000000005,
+            "min_ms": 32.22093,
+            "max_ms": 62.93266,
+            "stdev_ms": 12.871690394133708,
+            "rss_peak_kb": 9516,
+            "rss_median_kb": 9516
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/call_overhead/call_overhead.py",
+              "250000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              31790515,
+              21107307,
+              20351828,
+              20112678,
+              30964551,
+              36815762
+            ],
+            "samples_ns": [
+              36248452,
+              35668044,
+              29561023,
+              19129345,
+              19294413,
+              19295057,
+              19004468,
+              18355261,
+              18997276
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 43635311,
+            "calibration_rep_ns": 42730335,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 19.294413,
+              "mean_ms": 23.950371,
+              "min_ms": 18.355261,
+              "max_ms": 36.248452,
+              "stdev_ms": 7.639687658767242,
+              "warmup_n": 6,
+              "warmup_median_ms": 26.035929
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "call_overhead",
+      "size": 500000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1101414,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/call_overhead_500000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/call_overhead_500000.bb"
+          ],
+          "samples_ns": [
+            168381152,
+            169509852,
+            173736524,
+            161073485,
+            163021864
+          ],
+          "rss_kb": [
+            2164
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 168.381152,
+            "mean_ms": 167.14457539999998,
+            "min_ms": 161.073485,
+            "max_ms": 173.736524,
+            "stdev_ms": 5.109606867457592,
+            "rss_peak_kb": 2164,
+            "rss_median_kb": 2164
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1147064,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/call_overhead_500000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/call_overhead_500000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/call_overhead_500000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            158620979,
+            162433598,
+            164215846,
+            157638744,
+            187914842
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 162.433598,
+            "mean_ms": 166.1648018,
+            "min_ms": 157.638744,
+            "max_ms": 187.914842,
+            "stdev_ms": 12.453789415834889,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/call_overhead/call_overhead.py",
+            "500000"
+          ],
+          "samples_ns": [
+            49590035,
+            52059345,
+            47875273,
+            47244742,
+            51068856
+          ],
+          "rss_kb": [
+            9780
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 49.590035,
+            "mean_ms": 49.5676502,
+            "min_ms": 47.244742,
+            "max_ms": 52.059345,
+            "stdev_ms": 2.044670266954967,
+            "rss_peak_kb": 9780,
+            "rss_median_kb": 9780
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/call_overhead/call_overhead.py",
+              "500000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              36706651,
+              37792743,
+              37938106,
+              37806211,
+              47344865,
+              76122745
+            ],
+            "samples_ns": [
+              75047470,
+              71235754,
+              71214343,
+              75996993,
+              76291904,
+              78827095,
+              78403347,
+              77778448,
+              72538571
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 47902075,
+            "calibration_rep_ns": 46518943,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 75.996993,
+              "mean_ms": 75.259325,
+              "min_ms": 71.214343,
+              "max_ms": 78.827095,
+              "stdev_ms": 2.9700294424021276,
+              "warmup_n": 6,
+              "warmup_median_ms": 37.8721585
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "string_build",
+      "size": 8000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1455133,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/string_build_8000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/string_build_8000.bb"
+          ],
+          "samples_ns": [
+            10118078,
+            9811684,
+            11073546,
+            15227226,
+            15811653
+          ],
+          "rss_kb": [
+            2544
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 11.073546,
+            "mean_ms": 12.4084374,
+            "min_ms": 9.811684,
+            "max_ms": 15.811653,
+            "stdev_ms": 2.8852320115957397,
+            "rss_peak_kb": 2544,
+            "rss_median_kb": 2544
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1327315,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/string_build_8000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/string_build_8000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/string_build_8000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            10110946,
+            9492981,
+            14681487,
+            14995292,
+            15107427
+          ],
+          "rss_kb": [
+            2376
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 14.681487,
+            "mean_ms": 12.8776266,
+            "min_ms": 9.492981,
+            "max_ms": 15.107427,
+            "stdev_ms": 2.820495359546847,
+            "rss_peak_kb": 2376,
+            "rss_median_kb": 2376
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/string_build/string_build.py",
+            "8000"
+          ],
+          "samples_ns": [
+            15132954,
+            13480288,
+            14715752,
+            24242851,
+            24142897
+          ],
+          "rss_kb": [
+            9608
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 15.132954,
+            "mean_ms": 18.3429484,
+            "min_ms": 13.480288,
+            "max_ms": 24.242851,
+            "stdev_ms": 5.374810191766339,
+            "rss_peak_kb": 9608,
+            "rss_median_kb": 9608
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/string_build/string_build.py",
+              "8000",
+              "6",
+              "9",
+              "5"
+            ],
+            "batch": 5,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              26516222,
+              26703573,
+              25775434,
+              25679859,
+              25977696,
+              26726863
+            ],
+            "samples_ns": [
+              27749429,
+              27992851,
+              27927522,
+              28100229,
+              28906595,
+              29141066,
+              29418565,
+              28463236,
+              27303988
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 6205096,
+            "calibration_rep_ns": 6014735,
+            "stats": {
+              "n": 9,
+              "batch": 5,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 5.6200458,
+              "mean_ms": 5.666744022222222,
+              "min_ms": 5.460797599999999,
+              "max_ms": 5.883713,
+              "stdev_ms": 0.1398411044645475,
+              "warmup_n": 6,
+              "warmup_median_ms": 5.2493918
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "string_build",
+      "size": 20000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1509855,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/string_build_20000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/string_build_20000.bb"
+          ],
+          "samples_ns": [
+            37852583,
+            33331106,
+            34062368,
+            32783808,
+            32749851
+          ],
+          "rss_kb": [
+            2648
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 33.331106,
+            "mean_ms": 34.1559432,
+            "min_ms": 32.749851,
+            "max_ms": 37.852583,
+            "stdev_ms": 2.1338995300554116,
+            "rss_peak_kb": 2648,
+            "rss_median_kb": 2648
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 940621,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/string_build_20000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/string_build_20000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/string_build_20000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            34110704,
+            29712440,
+            32583808,
+            29367395,
+            32194772
+          ],
+          "rss_kb": [
+            2476
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 32.194772,
+            "mean_ms": 31.593823800000003,
+            "min_ms": 29.367395,
+            "max_ms": 34.110704,
+            "stdev_ms": 2.0107513272939044,
+            "rss_peak_kb": 2476,
+            "rss_median_kb": 2476
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/string_build/string_build.py",
+            "20000"
+          ],
+          "samples_ns": [
+            28042983,
+            23974509,
+            24112872,
+            28378936,
+            25779104
+          ],
+          "rss_kb": [
+            9852
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 25.779104,
+            "mean_ms": 26.057680800000004,
+            "min_ms": 23.974509,
+            "max_ms": 28.378936,
+            "stdev_ms": 2.0933908843801,
+            "rss_peak_kb": 9852,
+            "rss_median_kb": 9852
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/string_build/string_build.py",
+              "20000",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              32258181,
+              32572940,
+              32548186,
+              33187435,
+              32605505,
+              32389109
+            ],
+            "samples_ns": [
+              31912324,
+              32143854,
+              31135021,
+              31159257,
+              30984466,
+              31407428,
+              32143887,
+              31185377,
+              31426008
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 10204123,
+            "calibration_rep_ns": 10749592,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 10.469142666666666,
+              "mean_ms": 10.499911925925925,
+              "min_ms": 10.328155333333333,
+              "max_ms": 10.714629,
+              "stdev_ms": 0.15033627518202294,
+              "warmup_n": 6,
+              "warmup_median_ms": 10.853521
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "object_alloc",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 926041,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/object_alloc_100000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/object_alloc_100000.bb"
+          ],
+          "samples_ns": [
+            104319343,
+            104756312,
+            103862470,
+            104225643,
+            108225594
+          ],
+          "rss_kb": [
+            2120
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 104.319343,
+            "mean_ms": 105.0778724,
+            "min_ms": 103.86247,
+            "max_ms": 108.225594,
+            "stdev_ms": 1.7881846350956878,
+            "rss_peak_kb": 2120,
+            "rss_median_kb": 2120
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 868327,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/object_alloc_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/object_alloc_100000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/object_alloc_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            104573486,
+            104549894,
+            103046755,
+            104526137,
+            111499548
+          ],
+          "rss_kb": [
+            1932
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 104.549894,
+            "mean_ms": 105.63916400000001,
+            "min_ms": 103.046755,
+            "max_ms": 111.499548,
+            "stdev_ms": 3.3401232344799054,
+            "rss_peak_kb": 1932,
+            "rss_median_kb": 1932
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/object_alloc/object_alloc.py",
+            "100000"
+          ],
+          "samples_ns": [
+            28588777,
+            26495446,
+            27875123,
+            28305276,
+            32333434
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 28.305276,
+            "mean_ms": 28.719611199999996,
+            "min_ms": 26.495446,
+            "max_ms": 32.333434,
+            "stdev_ms": 2.174199716704906,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/object_alloc/object_alloc.py",
+              "100000",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              33118984,
+              33742475,
+              34938000,
+              34730230,
+              34112671,
+              33435433
+            ],
+            "samples_ns": [
+              33437206,
+              35359196,
+              33825588,
+              33795990,
+              35415428,
+              34739398,
+              36744278,
+              34179155,
+              35386053
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 16866018,
+            "calibration_rep_ns": 17513309,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 17.369699,
+              "mean_ms": 17.382349555555557,
+              "min_ms": 16.718603,
+              "max_ms": 18.372139,
+              "stdev_ms": 0.5305585177313992,
+              "warmup_n": 6,
+              "warmup_median_ms": 16.963786499999998
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "object_alloc",
+      "size": 200000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1269302,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/object_alloc_200000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/object_alloc_200000.bb"
+          ],
+          "samples_ns": [
+            204472297,
+            201487862,
+            216889647,
+            203303702,
+            220931218
+          ],
+          "rss_kb": [
+            2176
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 204.472297,
+            "mean_ms": 209.41694520000001,
+            "min_ms": 201.487862,
+            "max_ms": 220.931218,
+            "stdev_ms": 8.847477026547947,
+            "rss_peak_kb": 2176,
+            "rss_median_kb": 2176
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1108259,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/object_alloc_200000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/object_alloc_200000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/object_alloc_200000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            208094483,
+            208431005,
+            204607900,
+            205811837,
+            209661978
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 208.094483,
+            "mean_ms": 207.32144060000002,
+            "min_ms": 204.6079,
+            "max_ms": 209.661978,
+            "stdev_ms": 2.058461114991319,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/object_alloc/object_alloc.py",
+            "200000"
+          ],
+          "samples_ns": [
+            45651579,
+            42602100,
+            45566223,
+            46259239,
+            45977080
+          ],
+          "rss_kb": [
+            9632
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 45.651579,
+            "mean_ms": 45.211244199999996,
+            "min_ms": 42.6021,
+            "max_ms": 46.259239,
+            "stdev_ms": 1.4842789254653925,
+            "rss_peak_kb": 9632,
+            "rss_median_kb": 9632
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/object_alloc/object_alloc.py",
+              "200000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              30721199,
+              31867557,
+              31578524,
+              31562561,
+              31899354,
+              31731978
+            ],
+            "samples_ns": [
+              31422737,
+              30796559,
+              30664567,
+              31181164,
+              30880400,
+              30160516,
+              30459468,
+              31160288,
+              31413282
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 34667174,
+            "calibration_rep_ns": 34459114,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 30.8804,
+              "mean_ms": 30.904331222222222,
+              "min_ms": 30.160516,
+              "max_ms": 31.422737,
+              "stdev_ms": 0.4316776158792509,
+              "warmup_n": 6,
+              "warmup_median_ms": 31.655251
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "gc_pressure",
+      "size": 150000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1354763,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/gc_pressure_150000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/gc_pressure_150000.bb"
+          ],
+          "samples_ns": [
+            96840067,
+            95588253,
+            96426339,
+            94488626,
+            94137949
+          ],
+          "rss_kb": [
+            2116
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 95.588253,
+            "mean_ms": 95.4962468,
+            "min_ms": 94.137949,
+            "max_ms": 96.840067,
+            "stdev_ms": 1.1768243243306113,
+            "rss_peak_kb": 2116,
+            "rss_median_kb": 2116
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1090726,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/gc_pressure_150000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/gc_pressure_150000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/gc_pressure_150000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            101155576,
+            101988839,
+            106306068,
+            100329606,
+            99677548
+          ],
+          "rss_kb": [
+            1864
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 101.155576,
+            "mean_ms": 101.8915274,
+            "min_ms": 99.677548,
+            "max_ms": 106.306068,
+            "stdev_ms": 2.6163221305444773,
+            "rss_peak_kb": 1864,
+            "rss_median_kb": 1864
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/gc_pressure/gc_pressure.py",
+            "150000"
+          ],
+          "samples_ns": [
+            33885831,
+            34983422,
+            33318366,
+            34300689,
+            34796145
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 34.300689,
+            "mean_ms": 34.2568906,
+            "min_ms": 33.318366,
+            "max_ms": 34.983422,
+            "stdev_ms": 0.6780625219154207,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/gc_pressure/gc_pressure.py",
+              "150000",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              42695984,
+              43709322,
+              43367875,
+              44338148,
+              43429895,
+              43174236
+            ],
+            "samples_ns": [
+              43022948,
+              42445986,
+              42586184,
+              43846334,
+              52364180,
+              48642270,
+              48382163,
+              49857875,
+              48857459
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 24550295,
+            "calibration_rep_ns": 25248540,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 24.1910815,
+              "mean_ms": 23.33363327777778,
+              "min_ms": 21.222993,
+              "max_ms": 26.18209,
+              "stdev_ms": 1.8539351641762938,
+              "warmup_n": 6,
+              "warmup_median_ms": 21.6994425
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "gc_pressure",
+      "size": 300000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1343094,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/gc_pressure_300000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/gc_pressure_300000.bb"
+          ],
+          "samples_ns": [
+            192489906,
+            198396495,
+            205984284,
+            195746421,
+            202939906
+          ],
+          "rss_kb": [
+            2164
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 198.396495,
+            "mean_ms": 199.1114024,
+            "min_ms": 192.489906,
+            "max_ms": 205.984284,
+            "stdev_ms": 5.4215391793052055,
+            "rss_peak_kb": 2164,
+            "rss_median_kb": 2164
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1256152,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/gc_pressure_300000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/gc_pressure_300000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/gc_pressure_300000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            203183356,
+            207305436,
+            227118792,
+            214582045,
+            199127497
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 207.305436,
+            "mean_ms": 210.26342519999997,
+            "min_ms": 199.127497,
+            "max_ms": 227.118792,
+            "stdev_ms": 11.018618831314058,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/gc_pressure/gc_pressure.py",
+            "300000"
+          ],
+          "samples_ns": [
+            59930279,
+            60140977,
+            61588836,
+            59134691,
+            57980723
+          ],
+          "rss_kb": [
+            9772
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 59.930279,
+            "mean_ms": 59.7551012,
+            "min_ms": 57.980723,
+            "max_ms": 61.588836,
+            "stdev_ms": 1.3299903687873846,
+            "rss_peak_kb": 9772,
+            "rss_median_kb": 9772
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/gc_pressure/gc_pressure.py",
+              "300000",
+              "6",
+              "9",
+              "1"
+            ],
+            "batch": 1,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              47491382,
+              47187702,
+              46764527,
+              46926665,
+              46345244,
+              45936606
+            ],
+            "samples_ns": [
+              45471149,
+              45708685,
+              45298986,
+              45480303,
+              45546953,
+              45498299,
+              45405974,
+              45697289,
+              45090910
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 50128847,
+            "calibration_rep_ns": 47103071,
+            "stats": {
+              "n": 9,
+              "batch": 1,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 45.480303,
+              "mean_ms": 45.46650533333334,
+              "min_ms": 45.09091,
+              "max_ms": 45.708685,
+              "stdev_ms": 0.19118228182875638,
+              "warmup_n": 6,
+              "warmup_median_ms": 46.845596
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "insertion_sort",
+      "size": 512,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1324150,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/insertion_sort_512.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/insertion_sort_512.bb"
+          ],
+          "samples_ns": [
+            40082471,
+            40647232,
+            38118293,
+            37420547,
+            39423199
+          ],
+          "rss_kb": [
+            2176
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 39.423199,
+            "mean_ms": 39.1383484,
+            "min_ms": 37.420547,
+            "max_ms": 40.647232,
+            "stdev_ms": 1.3454173827674447,
+            "rss_peak_kb": 2176,
+            "rss_median_kb": 2176
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 890292,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/insertion_sort_512.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/insertion_sort_512_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/insertion_sort_512_bbvm.bbc"
+          ],
+          "samples_ns": [
+            39707919,
+            39602691,
+            40615687,
+            41003502,
+            39661086
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 39.707919,
+            "mean_ms": 40.118176999999996,
+            "min_ms": 39.602691,
+            "max_ms": 41.003502,
+            "stdev_ms": 0.6469710543691274,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/insertion_sort/insertion_sort.py",
+            "512"
+          ],
+          "samples_ns": [
+            19216640,
+            19590559,
+            18767612,
+            19179822,
+            18690063
+          ],
+          "rss_kb": [
+            9568
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 19.179822,
+            "mean_ms": 19.0889392,
+            "min_ms": 18.690063,
+            "max_ms": 19.590559,
+            "stdev_ms": 0.3669274430302267,
+            "rss_peak_kb": 9568,
+            "rss_median_kb": 9568
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/insertion_sort/insertion_sort.py",
+              "512",
+              "6",
+              "9",
+              "5"
+            ],
+            "batch": 5,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              35763980,
+              36640888,
+              35728984,
+              35836561,
+              35823574,
+              35025777
+            ],
+            "samples_ns": [
+              35163993,
+              35288621,
+              35889485,
+              36529805,
+              38027302,
+              52142324,
+              39382573,
+              37622953,
+              36740867
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 7075116,
+            "calibration_rep_ns": 7332189,
+            "stats": {
+              "n": 9,
+              "batch": 5,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 7.3481734,
+              "mean_ms": 7.706398288888888,
+              "min_ms": 7.0327986,
+              "max_ms": 10.4284648,
+              "stdev_ms": 1.0561919489105385,
+              "warmup_n": 6,
+              "warmup_median_ms": 7.1587554
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "insertion_sort",
+      "size": 768,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1322731,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/insertion_sort_768.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/insertion_sort_768.bb"
+          ],
+          "samples_ns": [
+            83933332,
+            85497266,
+            86981601,
+            81097514,
+            82563673
+          ],
+          "rss_kb": [
+            2160
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 83.933332,
+            "mean_ms": 84.0146772,
+            "min_ms": 81.097514,
+            "max_ms": 86.981601,
+            "stdev_ms": 2.325004180120262,
+            "rss_peak_kb": 2160,
+            "rss_median_kb": 2160
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1008487,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/insertion_sort_768.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/insertion_sort_768_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/insertion_sort_768_bbvm.bbc"
+          ],
+          "samples_ns": [
+            87619072,
+            89153130,
+            88495107,
+            98041476,
+            85401870
+          ],
+          "rss_kb": [
+            1868
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 88.495107,
+            "mean_ms": 89.742131,
+            "min_ms": 85.40187,
+            "max_ms": 98.041476,
+            "stdev_ms": 4.850937113826667,
+            "rss_peak_kb": 1868,
+            "rss_median_kb": 1868
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/insertion_sort/insertion_sort.py",
+            "768"
+          ],
+          "samples_ns": [
+            29356190,
+            28533631,
+            29255719,
+            28112137,
+            28286700
+          ],
+          "rss_kb": [
+            9564
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 28.533631,
+            "mean_ms": 28.7088754,
+            "min_ms": 28.112137,
+            "max_ms": 29.35619,
+            "stdev_ms": 0.5663685858972937,
+            "rss_peak_kb": 9564,
+            "rss_median_kb": 9564
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/insertion_sort/insertion_sort.py",
+              "768",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              31928767,
+              33142152,
+              33004395,
+              32448397,
+              33226710,
+              33028525
+            ],
+            "samples_ns": [
+              32726722,
+              33379613,
+              33175339,
+              33697908,
+              33872618,
+              33656990,
+              32730438,
+              33064925,
+              32480752
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 16296094,
+            "calibration_rep_ns": 17052753,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 16.5876695,
+              "mean_ms": 16.599183611111112,
+              "min_ms": 16.240376,
+              "max_ms": 16.936309,
+              "stdev_ms": 0.2450800691716352,
+              "warmup_n": 6,
+              "warmup_median_ms": 16.50823
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "collatz",
+      "size": 2000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1095150,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/collatz_2000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/collatz_2000.bb"
+          ],
+          "samples_ns": [
+            52812203,
+            55115366,
+            50654620,
+            51075925,
+            52982986
+          ],
+          "rss_kb": [
+            2176
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 52.812203,
+            "mean_ms": 52.52822,
+            "min_ms": 50.65462,
+            "max_ms": 55.115366,
+            "stdev_ms": 1.7748465152926607,
+            "rss_peak_kb": 2176,
+            "rss_median_kb": 2176
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 816881,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/collatz_2000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/collatz_2000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/collatz_2000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            57360774,
+            59654622,
+            57815668,
+            57760757,
+            56092637
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 57.760757,
+            "mean_ms": 57.7368916,
+            "min_ms": 56.092637,
+            "max_ms": 59.654622,
+            "stdev_ms": 1.2776445910589926,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/collatz/collatz.py",
+            "2000"
+          ],
+          "samples_ns": [
+            23530952,
+            23068908,
+            22854483,
+            23362926,
+            22547588
+          ],
+          "rss_kb": [
+            9728
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 23.068908,
+            "mean_ms": 23.0729714,
+            "min_ms": 22.547588,
+            "max_ms": 23.530952,
+            "stdev_ms": 0.3929380705617616,
+            "rss_peak_kb": 9728,
+            "rss_median_kb": 9728
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/collatz/collatz.py",
+              "2000",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              36085887,
+              35957225,
+              35820600,
+              35678237,
+              35687238,
+              36944721
+            ],
+            "samples_ns": [
+              36178111,
+              36717889,
+              36483804,
+              35163324,
+              34339397,
+              33993250,
+              34830984,
+              35672250,
+              34557855
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 12397781,
+            "calibration_rep_ns": 12882884,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 11.721108,
+              "mean_ms": 11.775439407407408,
+              "min_ms": 11.331083333333334,
+              "max_ms": 12.239296333333334,
+              "stdev_ms": 0.3277661239049278,
+              "warmup_n": 6,
+              "warmup_median_ms": 11.962970833333333
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "collatz",
+      "size": 4000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 995777,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/collatz_4000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/collatz_4000.bb"
+          ],
+          "samples_ns": [
+            118106430,
+            122122965,
+            114329057,
+            123937456,
+            122176301
+          ],
+          "rss_kb": [
+            2200
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 122.122965,
+            "mean_ms": 120.13444179999999,
+            "min_ms": 114.329057,
+            "max_ms": 123.937456,
+            "stdev_ms": 3.8859250845832918,
+            "rss_peak_kb": 2200,
+            "rss_median_kb": 2200
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 912169,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/collatz_4000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/collatz_4000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/collatz_4000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            129093605,
+            127455335,
+            129578908,
+            131888062,
+            126733568
+          ],
+          "rss_kb": [
+            1804
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 129.093605,
+            "mean_ms": 128.9498956,
+            "min_ms": 126.733568,
+            "max_ms": 131.888062,
+            "stdev_ms": 2.012147497245488,
+            "rss_peak_kb": 1804,
+            "rss_median_kb": 1804
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/collatz/collatz.py",
+            "4000"
+          ],
+          "samples_ns": [
+            39807416,
+            43401936,
+            40682528,
+            45267915,
+            38293492
+          ],
+          "rss_kb": [
+            9504
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 40.682528,
+            "mean_ms": 41.490657399999996,
+            "min_ms": 38.293492,
+            "max_ms": 45.267915,
+            "stdev_ms": 2.8119789382368783,
+            "rss_peak_kb": 9504,
+            "rss_median_kb": 9504
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/collatz/collatz.py",
+              "4000",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              51013386,
+              51782050,
+              51355634,
+              50789304,
+              50540259,
+              50862223
+            ],
+            "samples_ns": [
+              51335246,
+              51749612,
+              52677782,
+              52382262,
+              52771756,
+              52235202,
+              52500217,
+              51356266,
+              52687582
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 23317221,
+            "calibration_rep_ns": 24368644,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 26.191131,
+              "mean_ms": 26.094218055555555,
+              "min_ms": 25.667623,
+              "max_ms": 26.385878,
+              "stdev_ms": 0.2838814682442799,
+              "warmup_n": 6,
+              "warmup_median_ms": 25.46890225
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "nested_loops",
+      "size": 400,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1128620,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/nested_loops_400.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/nested_loops_400.bb"
+          ],
+          "samples_ns": [
+            46497978,
+            46568783,
+            45797464,
+            44528362,
+            47247124
+          ],
+          "rss_kb": [
+            2172
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 46.497978,
+            "mean_ms": 46.1279422,
+            "min_ms": 44.528362,
+            "max_ms": 47.247124,
+            "stdev_ms": 1.0309834701129792,
+            "rss_peak_kb": 2172,
+            "rss_median_kb": 2172
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 872482,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/nested_loops_400.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/nested_loops_400_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/nested_loops_400_bbvm.bbc"
+          ],
+          "samples_ns": [
+            45873191,
+            48326238,
+            46816021,
+            47989006,
+            47942495
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 47.942495,
+            "mean_ms": 47.3893902,
+            "min_ms": 45.873191,
+            "max_ms": 48.326238,
+            "stdev_ms": 1.0211219419524296,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/nested_loops/nested_loops.py",
+            "400"
+          ],
+          "samples_ns": [
+            21533661,
+            22396651,
+            20961877,
+            21027693,
+            20310701
+          ],
+          "rss_kb": [
+            9620
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 21.027693,
+            "mean_ms": 21.2461166,
+            "min_ms": 20.310701,
+            "max_ms": 22.396651,
+            "stdev_ms": 0.7761949741403883,
+            "rss_peak_kb": 9620,
+            "rss_median_kb": 9620
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/nested_loops/nested_loops.py",
+              "400",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              30440355,
+              31384779,
+              30408281,
+              29993764,
+              30163549,
+              29683365
+            ],
+            "samples_ns": [
+              30041435,
+              30127079,
+              29387080,
+              29475663,
+              29334283,
+              28952509,
+              28834552,
+              28821494,
+              28974599
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 11105059,
+            "calibration_rep_ns": 11263225,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 9.778094333333334,
+              "mean_ms": 9.775877555555557,
+              "min_ms": 9.607164666666666,
+              "max_ms": 10.042359666666666,
+              "stdev_ms": 0.16409578976512101,
+              "warmup_n": 6,
+              "warmup_median_ms": 10.095305
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "nested_loops",
+      "size": 600,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1353976,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/nested_loops_600.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/nested_loops_600.bb"
+          ],
+          "samples_ns": [
+            101479416,
+            101876979,
+            103875898,
+            103853203,
+            104619356
+          ],
+          "rss_kb": [
+            2264
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 103.853203,
+            "mean_ms": 103.14097039999999,
+            "min_ms": 101.479416,
+            "max_ms": 104.619356,
+            "stdev_ms": 1.3776297687935948,
+            "rss_peak_kb": 2264,
+            "rss_median_kb": 2264
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 862362,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/nested_loops_600.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/nested_loops_600_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/nested_loops_600_bbvm.bbc"
+          ],
+          "samples_ns": [
+            104368895,
+            105065319,
+            102777906,
+            106270167,
+            104823814
+          ],
+          "rss_kb": [
+            1868
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 104.823814,
+            "mean_ms": 104.6612202,
+            "min_ms": 102.777906,
+            "max_ms": 106.270167,
+            "stdev_ms": 1.2659748010591285,
+            "rss_peak_kb": 1868,
+            "rss_median_kb": 1868
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/nested_loops/nested_loops.py",
+            "600"
+          ],
+          "samples_ns": [
+            35730318,
+            33530180,
+            36156523,
+            35978234,
+            35454308
+          ],
+          "rss_kb": [
+            9564
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 35.730318,
+            "mean_ms": 35.3699126,
+            "min_ms": 33.53018,
+            "max_ms": 36.156523,
+            "stdev_ms": 1.06189000401162,
+            "rss_peak_kb": 9564,
+            "rss_median_kb": 9564
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/nested_loops/nested_loops.py",
+              "600",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              48501441,
+              49088800,
+              48104167,
+              47889034,
+              48115919,
+              47872748
+            ],
+            "samples_ns": [
+              48288154,
+              47678591,
+              47093833,
+              47567440,
+              48574963,
+              52007849,
+              49944882,
+              49264217,
+              48674867
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 21578967,
+            "calibration_rep_ns": 22591030,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 24.2874815,
+              "mean_ms": 24.39415533333333,
+              "min_ms": 23.5469165,
+              "max_ms": 26.0039245,
+              "stdev_ms": 0.7464786508319835,
+              "warmup_n": 6,
+              "warmup_median_ms": 24.0550215
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "slot_pressure",
+      "size": 50000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1294185,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/slot_pressure_50000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/slot_pressure_50000.bb"
+          ],
+          "samples_ns": [
+            79445866,
+            77843555,
+            77511973,
+            77012742,
+            79058295
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 77.843555,
+            "mean_ms": 78.1744862,
+            "min_ms": 77.012742,
+            "max_ms": 79.445866,
+            "stdev_ms": 1.0362930782779056,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 902834,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/slot_pressure_50000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/slot_pressure_50000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/slot_pressure_50000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            85717313,
+            83429997,
+            84533810,
+            82028242,
+            85761151
+          ],
+          "rss_kb": [
+            1804
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 84.53381,
+            "mean_ms": 84.2941026,
+            "min_ms": 82.028242,
+            "max_ms": 85.761151,
+            "stdev_ms": 1.590284662789117,
+            "rss_peak_kb": 1804,
+            "rss_median_kb": 1804
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/slot_pressure/slot_pressure.py",
+            "50000"
+          ],
+          "samples_ns": [
+            24244731,
+            24407860,
+            24242061,
+            23434392,
+            25531045
+          ],
+          "rss_kb": [
+            9564
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 24.244731,
+            "mean_ms": 24.372017800000002,
+            "min_ms": 23.434392,
+            "max_ms": 25.531045,
+            "stdev_ms": 0.7511427217557923,
+            "rss_peak_kb": 9564,
+            "rss_median_kb": 9564
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/slot_pressure/slot_pressure.py",
+              "50000",
+              "6",
+              "9",
+              "3"
+            ],
+            "batch": 3,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              37155662,
+              37353514,
+              37717243,
+              37898364,
+              37410508,
+              36204530
+            ],
+            "samples_ns": [
+              35763365,
+              35348976,
+              35731260,
+              36320097,
+              36373054,
+              36269482,
+              35482066,
+              35212113,
+              35351993
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 12257321,
+            "calibration_rep_ns": 13097616,
+            "stats": {
+              "n": 9,
+              "batch": 3,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 11.91042,
+              "mean_ms": 11.920459481481481,
+              "min_ms": 11.737371,
+              "max_ms": 12.124351333333333,
+              "stdev_ms": 0.15196737077788136,
+              "warmup_n": 6,
+              "warmup_median_ms": 12.460670333333335
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    },
+    {
+      "workload": "slot_pressure",
+      "size": 100000,
+      "implementations": {
+        "bluebird": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 1330322,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "check",
+            "<build>/slot_pressure_100000.bb"
+          ],
+          "command": [
+            "<repo>/build/bluebird",
+            "<build>/slot_pressure_100000.bb"
+          ],
+          "samples_ns": [
+            155677526,
+            152375302,
+            156274814,
+            152019302,
+            149848119
+          ],
+          "rss_kb": [
+            2180
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 152.375302,
+            "mean_ms": 153.2390126,
+            "min_ms": 149.848119,
+            "max_ms": 156.274814,
+            "stdev_ms": 2.687670324697913,
+            "rss_peak_kb": 2180,
+            "rss_median_kb": 2180
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "bbvm": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": 997174,
+          "compile_command": [
+            "<repo>/build/bluebird",
+            "build",
+            "<build>/slot_pressure_100000.bb",
+            "--release",
+            "--strip",
+            "-o",
+            "<build>/slot_pressure_100000_bbvm.bbc"
+          ],
+          "command": [
+            "<repo>/build/bbvm",
+            "<build>/slot_pressure_100000_bbvm.bbc"
+          ],
+          "samples_ns": [
+            163770230,
+            162232123,
+            160942360,
+            162379855,
+            163813688
+          ],
+          "rss_kb": [
+            1808
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 162.379855,
+            "mean_ms": 162.6276512,
+            "min_ms": 160.94236,
+            "max_ms": 163.813688,
+            "stdev_ms": 1.2010642726027199,
+            "rss_peak_kb": 1808,
+            "rss_median_kb": 1808
+          },
+          "steady": {
+            "status": "unsupported",
+            "reason": "BlueBird/BBVM expose no in-process monotonic clock, argv or environment access; adding one would change language/VM semantics and is out of scope"
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        },
+        "python": {
+          "status": "ok",
+          "reason": null,
+          "compile_ns": null,
+          "compile_command": null,
+          "command": [
+            "/usr/bin/python3",
+            "<repo>/benchmarks/cross-language/slot_pressure/slot_pressure.py",
+            "100000"
+          ],
+          "samples_ns": [
+            37438905,
+            37225856,
+            37229043,
+            35036549,
+            34915359
+          ],
+          "rss_kb": [
+            9616
+          ],
+          "stats": {
+            "n": 5,
+            "median_ms": 37.225856,
+            "mean_ms": 36.3691424,
+            "min_ms": 34.915359,
+            "max_ms": 37.438905,
+            "stdev_ms": 1.275448019178279,
+            "rss_peak_kb": 9616,
+            "rss_median_kb": 9616
+          },
+          "steady": {
+            "status": "ok",
+            "reason": null,
+            "command": [
+              "/usr/bin/python3",
+              "<repo>/benchmarks/cross-language/steady/steady.py",
+              "<repo>/benchmarks/cross-language/slot_pressure/slot_pressure.py",
+              "100000",
+              "6",
+              "9",
+              "2"
+            ],
+            "batch": 2,
+            "warmup_iterations": 6,
+            "reps": 9,
+            "warmup_samples_ns": [
+              47487298,
+              47815959,
+              46571131,
+              46038943,
+              46169967,
+              46998297
+            ],
+            "samples_ns": [
+              46382631,
+              47838640,
+              48107210,
+              46593575,
+              46776600,
+              47556246,
+              48316983,
+              50191219,
+              48118794
+            ],
+            "unit": "raw batch totals in nanoseconds; divide by batch for per-workload time",
+            "calibration_warmup_ns": 23448636,
+            "calibration_rep_ns": 24879476,
+            "stats": {
+              "n": 9,
+              "batch": 2,
+              "unit": "workload invocation (batch-normalized)",
+              "median_ms": 23.91932,
+              "mean_ms": 23.882327666666665,
+              "min_ms": 23.1913155,
+              "max_ms": 25.0956095,
+              "stdev_ms": 0.5794020868137463,
+              "warmup_n": 6,
+              "warmup_median_ms": 23.392357
+            }
+          },
+          "correctness_ok": true,
+          "memory_method": "gnu_time_maxrss_kb"
+        }
+      }
+    }
+  ],
+  "completed_timestamp_utc": "2026-12-29T01:12:30.416261+00:00"
+}

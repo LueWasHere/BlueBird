@@ -251,3 +251,185 @@ Completed the audit-reproduction items that were not covered by Optimizations 6-
   - `-flto`: fib_par_100k -12.04%, empty_loop_1m -15.59% (clearly slower; consistent with the Optimization 5 LTO rejection at geomean 0.8180x).
   - None of the three flags helps; `-flto` is the worst. The portable default `-O2` (Makefile `CFLAGS ?= -O2 -g`) is the right choice and is kept. The audit's combined ~28% figure is plausible as the cumulative effect, but no individual flag is a win.
 - Conclusion: the remaining audit leads are either already addressed (Optimizations 6-7), not reproducible on this machine (ADD vs ADD_DYNAMIC), or confirm the existing portable defaults (build flags). No further code change is warranted from these leads.
+
+
+## Optimization 8: Compiler lowering, compact threaded VM, superinstructions, slab allocators, and string COW
+
+- Baseline commit (after catching `optimize` up to `dev`): `95f569d2eca41b10264f5ded6047715c0ad398c7`
+- Candidate commit: `2ba37c12cdf0d725f2e6d21da1fd8fea8d48daf5`
+- Goal: overhaul both bytecode lowering and the portable C17 slot VM execution engine to achieve well over 10x speedup across workloads and exceed CPython performance across the cross-language suite while preserving full BBVM wire compatibility, diagnostics, GC semantics, and C extension ABI.
+- Changes:
+  - **Compiler lowering (`src/compiler/portable.c`, `src/semantic/resolve.c`, `src/ast/node.h`)**:
+    - Direct literal (mode 2/3) and local-slot (mode 0) operands across `BINARY`, `INDEX`, `MEMBER`, `UNARY`, `LENGTH`, `CAST`, `RETURN`, `FIELD_SET`, `UPDATE`, `APPEND`, and branch conditions, preserving verifier type checks and expression diagnostic locations.
+    - Direct assignment destinations for single-output atomic expressions, eliminating redundant `MOV` temporaries and accidental deep instance clones on construction (`p = Point(...)`) and field reads (`p.x`, `this.x`).
+    - Short-circuit boolean control flow (`branch_false` / `branch_true`) for `if`, `while`, and conditional expressions, plus skipping double-`NOT` coercion on already-boolean `and`/`or` right operands.
+    - Direct unmutated `for` range iterator slots (eliminating per-iteration `RESET` + `MOV`), skipping `RESET` on plain unaddressed `for .. in` bindings, eliminating `MOV @d, @d` after direct calls that statically cannot return a reference (`returns_ref`), omitting dead `JMP` after terminating `if` arms, emitting `BB_OP_ADD` when either operand is statically numeric, and optimizing plain parallel swap/add assignments.
+  - **Compact Fast IR & Superinstruction Lowering (`src/bytecode/verify.c`, `src/bytecode/internal.h`)**:
+    - Compiles verified functions at load time into a compact 16-byte `FastIns` stream (with wire PCs in a parallel cold `fast_pc` array) supporting inline 64-bit integer and `float64` immediates in both source (`bluebird`) and release (`bbvm`) modes, without changing the `.bbc` wire format or verifier rules.
+    - Precomputes class metadata (`defaults_fn`, `init_fn`, `defaults_empty`, and `inline_init` for plain constructors), function fast-call/no-alloc flags (`FN_FAST_CALL`, `FN_PLAIN_RESULT`, `FN_NO_ALLOC`), and exact Barrett/magic multipliers for positive constant modulo.
+    - Liveness-checked superinstruction fusion across basic-block barriers: compare-and-branch (`LT`/`LE`/`GT`/`GE`/`EQ`/`NE` + `JF`), loop backedges (`INC_LT_JMP`, `INC_LE_JMP`, `ADD_LT_JMP`, `ADD_LE_JMP`, `DEC_GT0_JMP`), `MOD2_EQ_JF`, `DIV2_S`, `MOD2_S`, `MOD_POS_CONST`, `MUL_MOD_CONST`, `ADD_MOD_CONST`, `MADD_SSS`, `MUL_SI_ADD_S`, `MUL_SI_ADD_I`, `SUB_CALL_1`, `ADD_RET_FAST`, commutative constant-on-left normalization, and monomorphic field inline caches (`GET_IC`, `SET_IC`).
+  - **Threaded Portable C17 VM, Slab Call Stack & Lazy Error Sync (`src/vm/slots.c`, `src/vm/slots.h`, `src/bytecode/image.c`, `src/extensions/runtime.c`)**:
+    - Computed-goto threaded dispatch under GCC/Clang with portable `switch` fallback; pointer-based (`const Scalar *`) fast paths and `noinline`/`cold` slow-path helpers eliminate 32-byte per-operand stack copies and shrink `run_frames` stack/code footprint into L1 I-cache.
+    - Contiguous 128 KiB chunked `FrameSlab` call-frame stack replacing per-call `calloc`/`free`, with `Frame.func` and `Frame.dest_kind` caching for fast `CALL`/`RET`.
+    - Lazy error/trace synchronization (`bb_sync_frame`) materializes `b->current`, `b->offset`, `frame->site`, and `b->trace` only on faults, throws, and native transitions while preserving exact diagnostics and native stack frames.
+    - GC checks narrowed to allocating ops and `FOP_FALLBACK`.
+  - **Fast Slab Pool Allocator, String COW, Fast Numeric Parsing & Field IC (`src/vm/objects.c`, `src/vm/scalar.c`, `src/vm/members.c`)**:
+    - Per-`BBImage` 64 KiB `PoolSlab` and size-class free lists (`count = 0..8, bytes = 0`) with `bb_object_raw` and inline fast pop in `LIST`/`NEW`, recycled on sweep and freed on shutdown collection/`bb_free`.
+    - Copy-on-write geometric growth for string/bytes concatenation (`bb_concat_cow`) tracked via `HeapObject.refs`, plus a static 256-byte `bb_byte_table` for zero-retention 1-byte string indexing.
+    - Fast stack-buffered decimal integer parser in `parse_number` avoiding `allocate`/`calloc` for short strings.
+    - `bb_field_ic` populates monomorphic field caches on miss while preserving inheritance, private-access, readonly, and immutability checks.
+- Correctness validation:
+  - Added regression test `tests/programs/vm_fastpath_semantics.bb` covering short-circuit boolean side effects, string COW aliasing/self-concat/slicing, negative modulo/div2, polymorphic field IC, inline constructors vs subclasses/readonly instances, and fused loop/call paths.
+  - `make test`: 28/28 selftest suites and 6/6 C unit test binaries passed.
+  - `make sanitize` (ASan + UBSan): 28/28 selftest suites and 6/6 C unit test binaries passed with zero sanitizer findings or leaks.
+  - GCC/Clang cross-compiler parity (`make test-cross-compiler`): all 336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles (`default`, `--strip`, `--release`, `--release --strip`), zero new warnings.
+  - `BBVM_GC_STRESS=1`: passed on `vm_fastpath_semantics.bb`, `cow_ownership.bb`, and `rec_fib.bb`.
+- Benchmark artifacts (controlled back-to-back clean-tree pair on the same machine, GCC 15.2.0, `CFLAGS="-O2 -DNDEBUG"`, CPU affinity `4`, 5 rounds + 2 warmups + 1 memory run, CPython 3.14.4 steady-state 6 warmups + 9 reps):
+  - Baseline (`95f569d`): `benchmarks/optimization/opt8-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+  - Candidate (`2ba37c1`): `benchmarks/optimization/opt8-fastvm-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results (controlled pair, median ms; baseline -> candidate, largest size per workload, plus CPython 3.14.4 e2e / steady):
+  - `startup`: BlueBird `0.80 -> 0.64` (1.25x) / BBVM `0.66 -> 0.60` (1.10x) | CPython e2e `10.18`
+  - `int_arith (500000)`: BlueBird `195.71 -> 4.20` (46.57x) / BBVM `208.59 -> 3.77` (55.34x) | CPython `87.90` / steady `76.95` (BBVM 20.42x faster than CPython steady)
+  - `float_arith (200000)`: BlueBird `103.44 -> 3.89` (26.56x) / BBVM `105.47 -> 4.10` (25.70x) | CPython `37.89` / steady `27.33` (BB source 7.02x / BBVM 6.66x faster than CPython steady)
+  - `iter_fib (20000)`: BlueBird `203.26 -> 6.59` (30.87x) / BBVM `221.22 -> 6.31` (35.07x) | CPython `67.82` / steady `54.80` (BBVM 8.69x faster than CPython steady)
+  - `rec_fib (26)`: BlueBird `96.89 -> 4.92` (19.70x) / BBVM `98.63 -> 4.44` (22.22x) | CPython `20.66` / steady `9.55` (BB source 1.94x / BBVM 2.15x faster than CPython steady)
+  - `sieve (5000)`: BlueBird `4.75 -> 1.15` (4.14x) / BBVM `4.90 -> 1.17` (4.17x) | CPython `11.11` / steady `1.04` (startup-floor bound; BBVM 9.5x faster than CPython e2e)
+  - `array_ops (800)`: BlueBird `124.23 -> 3.83` (32.44x) / BBVM `124.13 -> 3.86` (32.19x) | CPython `35.75` / steady `23.68` (BB source 6.18x faster than CPython steady)
+  - `matmul (48)`: BlueBird `56.39 -> 3.05` (18.50x) / BBVM `57.53 -> 2.54` (22.62x) | CPython `26.82` / steady `13.85` (BBVM 5.44x faster than CPython steady)
+  - `call_overhead (500000)`: BlueBird `168.38 -> 6.78` (24.84x) / BBVM `162.43 -> 6.82` (23.80x) | CPython `46.71` / steady `35.36` (BB source 5.22x faster than CPython steady)
+  - `string_build (20000)`: BlueBird `33.33 -> 1.80` (18.50x) / BBVM `32.19 -> 1.33` (24.28x) | CPython `21.41` / steady `10.60` (BBVM 7.99x faster than CPython steady)
+  - `object_alloc (200000)`: BlueBird `204.47 -> 4.62` (44.26x) / BBVM `208.09 -> 4.35` (47.85x) | CPython `42.20` / steady `36.95` (BBVM 8.50x faster than CPython steady)
+  - `gc_pressure (300000)`: BlueBird `198.40 -> 6.91` (28.71x) / BBVM `207.31 -> 6.67` (31.07x) | CPython `57.97` / steady `45.52` (BBVM 6.82x faster than CPython steady)
+  - `insertion_sort (768)`: BlueBird `83.93 -> 2.91` (28.80x) / BBVM `88.50 -> 2.74` (32.28x) | CPython `28.32` / steady `17.21` (BBVM 6.28x faster than CPython steady)
+  - `collatz (4000)`: BlueBird `122.12 -> 3.73` (32.76x) / BBVM `129.09 -> 3.51` (36.81x) | CPython `42.98` / steady `29.05` (BBVM 8.28x faster than CPython steady)
+  - `nested_loops (600)`: BlueBird `103.85 -> 3.63` (28.60x) / BBVM `104.82 -> 3.42` (30.65x) | CPython `34.96` / steady `27.84` (BBVM 8.14x faster than CPython steady)
+  - `slot_pressure (100000)`: BlueBird `152.38 -> 4.01` (37.97x) / BBVM `162.38 -> 3.83` (42.42x) | CPython `34.73` / steady `26.01` (BBVM 6.80x faster than CPython steady)
+  - Aggregate across all 60 non-startup cells vs baseline (`95f569d`): geomean speedup **23.05x** (median **25.67x**, range **2.41x to 55.34x**, zero regressions). BlueBird source (30 cells): geomean **21.67x** (median 24.90x). Standalone BBVM (30 cells): geomean **24.52x** (median 26.65x).
+  - Aggregate vs CPython 3.14.4 across all 30 non-startup cells: BlueBird source is **9.47x faster** end-to-end (geomean; range 4.20x–20.92x) and **4.62x faster** than CPython in-process steady-state (geomean); standalone BBVM is **10.32x faster** end-to-end (geomean; range 4.65x–23.32x) and **5.03x faster** than CPython in-process steady-state (geomean).
+  - Peak RSS delta vs baseline: median `+120 KB`, range `-488 KB` to `+260 KB`.
+
+## Optimization 9: Escape analysis SRA, inline string append, lean startup/exit, and fusion
+
+- Baseline commit (Optimization 8): `afbc181c7c16b7ca1987747ba021b33a7d999843`
+- Candidate commit: `62466c68f4dfe75bb3fd610952e370305388387c`
+- Goal: implement general-purpose startup/memory hygiene (#1) and intraprocedural escape analysis with scalar replacement of aggregates (#2) to reduce heap allocation pressure, string concatenation overhead, and process footprint across all workloads, and beat `rustc -O3` on compute workloads without changing benchmark implementations or `.bbc` wire format.
+- Changes:
+  - **Lean image loading, startup footprint & CLI fast exit (`src/bytecode/image.c`, `src/bytecode/internal.h`, `src/cli/image.c`, `src/vm/slots.c`, `src/vm/files.c`, `src/extensions/runtime.c`)**:
+    - Replaced stdio `fopen`/`realloc`/`fread` in `bb_load` with direct POSIX `open`/`fstat`/exact-sized `read` (with streaming fallback for non-regular files).
+    - Moved `TraceSite trace[MAX_DEPTH]` (48 KiB) to the tail of `BBImage` and zeroed only `offsetof(BBImage, trace)` in `bb_load_owned`, eliminating 12 eager page faults per launch while preserving OOM-safe stack tracing.
+    - Shrunk initial `FrameSlab` from 128 KiB to 4 KiB (`FRAME_SLAB_INIT_BYTES`), expanding to 128 KiB slabs only when deeper call stacks need them.
+    - Tracked active file/native finalizers (`BBImage.has_finalizers`) so successful CLI runs (`bb_file`) with zero finalizers, no native providers, and no GC tracing/stress/sanitizers skip redundant exit-time mark-and-sweep and per-block `free()` before OS process exit (library API and sanitizer builds continue to perform full teardown).
+  - **Inline COW string append (`src/vm/slots.c`)**:
+    - Added inline unique-owner capacity fast paths directly in `FOP_ADD_DYN_STR_S` and `FOP_ADD_DYN_SS`, avoiding `COLD_NOINLINE` helper calls and cross-TU `bb_concat_cow` dispatch when capacity is already available.
+  - **Intraprocedural Escape Analysis + Scalar Replacement of Aggregates (SRA) & General Fusion (`src/bytecode/verify.c`, `src/vm/slots.c`, `src/vm/objects.c`, `src/bytecode/internal.h`)**:
+    - Added basic-block-local intraprocedural escape analysis during `FastIns` lowering for non-escaping `NEW` instances (with `inline_init`) and fixed-size `LIST` literals (1–8 elements) in handler-free functions, replacing heap allocations with dedicated frame slots (`Function.fast_slots`, GC-traced in `bb_collect`) via `FOP_SRA_NEW` / `FOP_SRA_LIST`.
+    - For single-def read-only SRA aggregates with zero intervening heap mutations/calls before their reads, aliased reads directly to initializer slots, eliding the aggregate copy and dead argument `MOV`s / `CLASS` loads.
+    - Added general peephole copy-forwarding from scalar-replaced `GET`/`INDEX` into subsequent binary ops, 3-term addition chain fusion (`FOP_ADD3_SSS`, preserving left-to-right overflow and float finiteness checks), and indexed equality-branch fusion (`FOP_INDEX_EQ_SI_JF`).
+- Build-flag note: tested `-flto=auto` vs plain `-O3 -DNDEBUG`; consistent with Optimizations 5 and 7, GCC LTO degraded computed-goto dispatch loops (e.g., `float_arith`, `iter_fib`, `array_ops`, `slot_pressure`), so the recorded benchmark uses plain `gcc -O3 -DNDEBUG` matching `cross-language-expanded`.
+- Correctness validation:
+  - Extended `tests/programs/vm_fastpath_semantics.bb` with SRA point/list loops, nested value-copy and COW isolation checks, escaping return/`@ref`/`append`/dynamic-index fallbacks, and multi-growth string COW aliasing checks.
+  - `make test`: 28/28 selftest suites and 6/6 C unit tests passed.
+  - `make sanitize` (ASan + UBSan): 28/28 selftest suites and 6/6 C unit tests passed with zero errors or leaks.
+  - `make test-cross-compiler`: 336/336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles.
+  - `BBVM_GC_STRESS=1`: passed on `vm_fastpath_semantics.bb`.
+- Benchmark artifacts (full 11-language suite, GCC 15.2.0 `-O3 -DNDEBUG`, CPU affinity `4`, 9 rounds + 2 warmups + 3 memory runs, steady-state 6 warmups + 9 reps):
+  - `benchmarks/optimization/opt9-sra-cross-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results:
+  - Versus Optimization 8 (same `gcc -O3 -DNDEBUG` flags, 30 compute cells): standalone BBVM geomean **1.13x** faster (**1.16x** on large 15, up to **2.53x** on `object_alloc(200000)` and **2.28x** on `gc_pressure(300000)`); BlueBird source geomean **1.14x** faster (**1.18x** on large 15, up to **2.83x** on `object_alloc(200000)`).
+  - Cumulative versus Dec 22 cross-language baseline (`7d82234`): BBVM geomean **78.89x** across all 30 compute cells and **99.18x** across the 15 large workloads (max **204.23x**); BlueBird source **73.97x** / **94.13x** (max **233.34x**).
+  - Full 11-language E2E standings (all 30 compute cells geomean, ms): C `0.916`, Rust `1.168`, C++ `1.532`, LuaJIT `1.687`, Go `1.704`, **BBVM `2.154`** (#6 overall, #1 non-JIT interpreter), **BlueBird source `2.315`**, Lua 5.4 `4.533`, Java 25 `24.263`, CPython 3.14 `27.760`, Node.js 22 `74.172`.
+  - Direct E2E wins for BBVM: **2/30 compute cells vs C** (`object_alloc` 100k & 200k), **4/30 compute cells + startup vs Rust** (`object_alloc` 100k/200k, `gc_pressure` 150k/300k, `startup`; BlueBird source also wins all 4 compute cells and ranks #1/11 overall on `object_alloc(100000)` at `1.225 ms`), **9/30 vs C++**, **9/30 vs Go** (plus 4/30 vs Go steady-state), **10/30 vs LuaJIT**, **30/30 vs Lua 5.4** (`2.10x` E2E / `1.45x` vs large-15 steady), **30/30 vs Java/CPython/Node.js** (`12.89x` vs CPython E2E / `7.25x` vs large-15 steady).
+  - Peak RSS: BBVM median dropped from `1,956 KB` to **`1,800 KB`** (matching C's `1,800 KB` and lighter than Rust's `1,964 KB` and Go's `2,012 KB`); BlueBird source dropped from `2,332 KB` to **`2,176 KB`**.
+
+## Optimization 10: Compact 16-byte Scalar, unboxed primitive lists, and segregated bitmap slab GC
+
+- Baseline commit (Optimization 9): `3b721dd54cc847b5e3e81f0a7c31546ae46bafc0`
+- Candidate commit: `ed2a4662bc2290db357dde86aa9d60c3558e36ba`
+- Goal: halve VM value footprint (32 B -> 16 B `Scalar`), eliminate boxed `Scalar` overhead in homogeneous `int64`/`float64` lists while preserving transparent COW and mixed-type promotion, and replace the global heap linked-list sweep with a fast non-moving segregated slab + out-of-band mark-bitmap allocator underneath the existing non-moving mark-and-sweep GC.
+- Changes:
+  - **Compact 16-byte `Scalar` & 16-byte aligned `Frame.slots` (`src/vm/slots.h`, `src/vm/slots.c`, `src/vm/objects.c`, `src/vm/scalar.c`, `src/vm/members.c`, `src/vm/files.c`, `src/extensions/runtime.c`, `tests/unit/heap.c`, `tests/unit/extensions.c`)**:
+    - Packed `struct Scalar` into 16 bytes (`_Static_assert(sizeof(struct Scalar) == 16)`): full 32-bit `Id type`, 32-bit bitfield (`length : 30`, `readonly : 1`, `owned : 1`), and unified 8-byte payload union (`i`, `u`, `real`, `text`, `object`), with inline `bb_bytes()` / `bb_text()` accessors and simplified `bb_retain()`.
+    - Packed `Frame.stage` into `uint16_t` alongside `dest_kind` so `Frame.slots[]` is 16-byte aligned (`offsetof(Frame, slots) == 80`), `calloc`-initialized `FrameSlab` chunks, and cleared only the 8-byte slot header in `zero_slots()` so GCC `-O3` avoids `rep stosq` microcode overhead on small recursive call frames.
+  - **Unboxed homogeneous primitive lists (`src/vm/slots.h`, `src/vm/objects.c`, `src/vm/slots.c`, `src/vm/scalar.c`, `src/vm/files.c`)**:
+    - Added `HeapObject.elem_kind` (`ELEM_SCALAR`, `ELEM_I64`, `ELEM_F64`, `ELEM_EMPTY`) and `cap` (unioned with `trace_depth` in the 48-byte `HeapObject`), storing homogeneous `int64`/`float64` lists as contiguous 8-byte arrays with `count = 0` (zero GC element tracing).
+    - Added inline unboxed fast paths for `FOP_INDEX_SS`, `FOP_INDEX_SI`, `FOP_INDEX_EQ_SI_JF`, `FOP_PUT_SS`, `FOP_PUT_SI`, `FOP_APPEND_S`, `FOP_APPEND_I`, and `FOP_LIST_FAST`, plus geometric COW growth (`ELEM_EMPTY -> ELEM_I64/ELEM_F64`), transparent promotion back to `ELEM_SCALAR` on mixed-type writes, and `bb_list_get()` for formatting, `bytes()`, and file I/O.
+  - **Non-moving segregated slab + out-of-band mark-bitmap GC (`src/bytecode/internal.h`, `src/vm/slots.h`, `src/vm/objects.c`, `src/vm/slots.c`, `src/vm/files.c`, `src/extensions/runtime.c`)**:
+    - Shrunk `HeapObject` to 48 bytes (`_Static_assert(sizeof(HeapObject) == 48)`) and added 10 segregated 32 KiB non-moving `PoolSlab` size classes (`64, 80, 96, 112, 128, 160, 192, 256, 384, 512` bytes) indexed via an O(1) lookup table `bb_size_class`, covering small instances, boxed/unboxed lists, strings, bytes, open files, and native resources without moving objects or changing handle stability.
+    - Implemented inline bump-pointer allocation (`bb_alloc_pooled_fast`) with monotonic bitmap-word recycling (`alloc_bits` / `scan_word`), out-of-band `mark_bits` marking, O(1) whole-slab bulk reclamation for empty finalizer-free slabs, 64-at-a-time bitwise word sweeping (`alloc_bits[w] & ~mark_bits[w]` with portable C17 `ctz64`/`popcount64`), and per-slab `has_finalizer` tracking via `bb_set_finalizer()`.
+- Correctness validation:
+  - Extended `tests/programs/vm_fastpath_semantics.bb` with unboxed `ELEM_EMPTY -> ELEM_I64/ELEM_F64` growth, COW aliasing, mixed-type promotion via `PUT`/`APPEND`, `bytes(int_list)`, and formatting checks.
+  - `make test`: 28/28 selftest suites and 6/6 C unit tests passed (`unwind.bb`: 106 GC collections, 1,056 peak live bytes after sweep).
+  - `make sanitize` (ASan + UBSan): 28/28 selftest suites and 6/6 C unit tests passed with zero errors or leaks.
+  - `make test-cross-compiler`: 336/336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles.
+  - `BBVM_GC_STRESS=1`: passed on `vm_fastpath_semantics.bb` and `cow_ownership.bb`.
+- Benchmark artifacts (full 11-language suite, GCC 15.2.0 `-O3 -DNDEBUG`, CPU affinity `4`, 9 rounds + 2 warmups + 3 memory runs, steady-state 6 warmups + 9 reps):
+  - `benchmarks/optimization/opt10-compact-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results:
+  - Versus Optimization 9 (same `gcc -O3 -DNDEBUG` flags, 30 compute cells): standalone BBVM geomean **1.021x** faster (`1.27x` `startup`, `1.26x` `float_arith(100000)`, `1.12x` `matmul(48)` & `insertion_sort(512)`, `1.11x` `int_arith(500000)`, `1.09x` `rec_fib(24)`, `1.08x` `rec_fib(26)` & `string_build(8000)`); BlueBird source geomean **1.046x** all-30 / **1.052x** large-15 (`1.34x` `sieve(5000)`, `1.22x` `insertion_sort(512)`, `1.19x` `matmul(48)` & `startup`).
+  - Real escaping-heap GC workloads (outside SRA): **1.83x** faster on 200k escaping objects + survivor retention (`57.72 -> 31.58 ms`) and **1.69x** faster on `tests/stress/unwind.bb` (`11.36 -> 6.73 ms`).
+  - Cumulative versus Dec 22 cross-language baseline (`7d82234`): standalone BBVM geomean **80.54x** across all 30 compute cells and **100.52x** across the 15 large workloads (max **218.94x**); BlueBird source **77.41x** / **98.99x** (max **237.53x**).
+  - Full 11-language E2E standings (all 30 compute cells geomean, ms): C `0.909`, Rust `1.094`, C++ `1.531`, LuaJIT `1.556`, Go `1.664`, **BBVM `2.109`** (#6 overall, #1 non-JIT interpreter), **BlueBird source `2.212`**, Lua 5.4 `4.562`, Java 25 `24.165`, CPython 3.14 `27.893`, Node.js 22 `73.482`.
+  - Direct E2E wins for BBVM: **2/30 compute cells vs C** (`object_alloc` 100k & 200k; BlueBird source `1.476 ms` also beats C steady-state `1.509 ms` on `object_alloc(200000)`), **5/30 compute cells + startup vs Rust** (`sieve(2000)`, `object_alloc` 100k/200k, `gc_pressure` 150k/300k, `startup` `0.551 vs 0.672 ms`; BlueBird source wins 4/30 + `startup`), **9/30 vs C++**, **9/30 vs Go** (plus 4/30 vs Go steady-state), **7/30 vs LuaJIT**, **30/30 vs Lua 5.4** (`2.16x` E2E / `1.50x` vs large-15 steady), **30/30 vs Java/CPython/Node.js** (`13.23x` vs CPython E2E / `7.45x` vs large-15 steady).
+  - Peak RSS: BBVM max RSS across all 31 workloads dropped from `2,440 KB` to **`1,956 KB`** (`-484 KB` on `sieve(5000)`, `-480 KB` on `matmul(48)`), lighter than Rust (`2,132 KB` max), LuaJIT (`3,008 KB`), Lua (`3,280 KB`), C++ (`4,060 KB`), and Go (`6,812 KB`); BlueBird source max RSS dropped from `2,816 KB` to **`2,332 KB`**.
+
+## Optimization 11: Phase 1 minimal x86-64 baseline JIT with loop OSR and call tiering
+
+- Baseline commit (Optimization 10): `5d2dcfa3f5ac5b1f2f6a8da4886ada035b8c667e`
+- Candidate commit: `4b563282faab5e5689998c29b644607bb36e8304`
+- Goal: eliminate interpreter dispatch overhead on hot loops and call trees via a zero-dependency, single-pass Linux x86-64 baseline JIT over `FastIns` with loop-backedge OSR, native JIT-to-JIT calls, strictly monotonic W^X executable pages, and exact deoptimization back to the portable C17 interpreter.
+- Changes:
+  - **Minimal x86-64 emitter & W^X arena (`src/vm/jit.h`, `src/vm/jit_x86_64.c`, `Makefile`)**:
+    - Implemented a self-contained C17 x86-64 code emitter compiling `FastIns` directly into page-aligned `mmap(PROT_READ|PROT_WRITE)` buffers finalized via `mprotect(PROT_READ|PROT_EXEC)` (never `RWX`), freed cleanly in `bb_jit_free()` during `bb_free()`.
+    - Pinned `slots`, `BBImage *`, `Frame *`, and `JitCtx *` in System V AMD64 callee-saved registers (`RBX`, `R12`, `R13`, `R14`) behind a shared C-to-JIT trampoline; emitted deduplicated 10-byte per-instruction deopt stubs that unwind `RSP` in O(1) and return `resume_pc` to `run_frames()` with the entire BlueBird `FrameSlab` call stack intact.
+    - Emitted native x86-64 for integer/float arithmetic (with `jo` overflow and IEEE-754 finiteness guards), inline Barrett positive-constant modulo, NaN-safe float and integer comparisons/branches, fused loop counters, unboxed `ELEM_I64`/`ELEM_F64`/`ELEM_SCALAR` list indexing/mutation/in-place append, inline unique-owner string append, `CAST_I64`/`CAST_F64`, `LEN_S`, `SRA_NEW`/`SRA_LIST`, `GET_IC`/`SET_IC`, and inline `FrameSlab` push/pop + direct hardware `call`/`ret` for `CALL_FAST_1/2`, `SUB_CALL_1`, `RET_FAST`, `ADD_RET_FAST`, and `RET_NONE_FAST`.
+    - Used paired 8-byte GPR moves (`copy_scalar_16`) instead of 16-byte `movdqu` to avoid x86-64 store-forwarding stalls after 8B+8B slot writes, and elided redundant `BOX`/header writes on in-place accumulator updates (`pc->a == pc->b`).
+    - Gated behind `defined(__x86_64__) && defined(__linux__) && !defined(BB_NO_JIT)` with runtime opt-out `BBVM_NO_JIT=1`, leaving non-x86-64 targets (including ARM64 CI) on the portable C17 interpreter.
+  - **Loop-backedge OSR & call-count tiering (`src/vm/slots.c`, `src/vm/slots.h`, `src/bytecode/internal.h`, `src/bytecode/image.c`)**:
+    - Added `COLD_NOINLINE` `jit_try_enter()` hooks on loop backedges (`JIT_LOOP_THRESHOLD = 64`) and fast calls (`JIT_CALL_THRESHOLD = 16`), re-entering already-compiled functions immediately on the next backedge after temporary slow-path deopts.
+- Correctness validation:
+  - Extended `tests/programs/vm_fastpath_semantics.bb` with OSR (>64 iterations), recursive call tiering (>16 calls), mid-loop mixed-type list deopt, and `throw`/`catch` unwinding from JITted code.
+  - `make test` (JIT enabled by default): 28/28 selftest suites and 6/6 C unit tests passed.
+  - Differential parity (`build/bluebird` vs `BBVM_NO_JIT=1 build/bluebird`): **89/89** programs in `tests/programs/*.bb` matched bit-for-bit on stdout, stderr, and exit code.
+  - `BBVM_GC_STRESS=1` (with JIT active) and `-DBB_NO_JIT` build: passed cleanly with zero warnings.
+  - `make sanitize` (ASan + UBSan with JIT active): 28/28 selftest suites and 6/6 C unit tests passed with zero errors or leaks.
+  - `make test-cross-compiler`: 336/336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles.
+- Benchmark artifacts (full 11-language suite, GCC 15.2.0 `-O3 -DNDEBUG`, CPU affinity `4`, 9 rounds + 2 warmups + 3 memory runs, steady-state 6 warmups + 9 reps):
+  - `benchmarks/optimization/opt11-jit1-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results:
+  - Versus Optimization 10 (same `gcc -O3 -DNDEBUG` flags, 30 compute cells): standalone BBVM geomean **1.396x** faster all-30 and **1.511x** faster on large-15 (`1.97x` `iter_fib(20000)`, `1.91x` `nested_loops(600)`, `1.86x` `slot_pressure(100000)`, `1.78x` `array_ops(800)`, `1.71x` `call_overhead(500000)`, `1.60x` `gc_pressure(300000)`, `1.58x` `object_alloc(200000)`, `1.54x` `int_arith(500000)` / `matmul(48)` / `insertion_sort(768)`); BlueBird source geomean **1.339x** all-30 / **1.440x** large-15.
+  - Cumulative versus Dec 22 cross-language baseline (`7d82234`): standalone BBVM geomean **112.47x** across all 30 compute cells and **151.85x** across the 15 large workloads (max **286.54x**); BlueBird source **103.65x** / **142.52x** (max **309.48x**).
+  - Full 11-language E2E standings (all 30 compute cells geomean, ms): C `0.945`, Rust `1.143`, **BBVM `1.511` (#3 overall — ahead of C++, LuaJIT, and Go)**, C++ `1.601`, LuaJIT `1.631`, **BlueBird source `1.652` (#6 overall — ahead of Go)**, Go `1.749`, Lua 5.4 `4.696`, Java 25 `25.112`, CPython 3.14 `29.208`, Node.js 22 `77.413`.
+  - Direct E2E wins for BBVM: **4/30 vs C** (`object_alloc` 100k/200k, `gc_pressure` 150k/300k, plus **2/30 vs C steady-state**), **7/30 + startup vs Rust** (`int_arith(500000)` `2.405 vs 2.474 ms`, `string_build` 8k/20k, `object_alloc` 100k/200k, `gc_pressure` 150k/300k, `startup` `0.648 vs 0.661 ms`, plus **2/30 vs Rust steady-state**), **16/30 + startup vs C++**, **17/30 + startup vs Go** (plus 4/30 steady), **20/30 + startup vs LuaJIT** (plus 2/30 steady), **30/30 vs Lua 5.4** (`3.11x` E2E / `2.37x` vs large-15 steady, 24/30 steady wins), **30/30 vs Java/CPython/Node.js** (`19.33x` vs CPython E2E / `12.10x` vs large-15 steady, 29/30 steady wins).
+  - Peak RSS: BBVM max RSS across all 31 workloads is **`1,984 KB`** (`+28 KB` over Opt 10, still lighter than Rust `2,124 KB`, LuaJIT `3,032 KB`, Lua `3,332 KB`, C++ `4,064 KB`, Go `6,812 KB`); BlueBird source max RSS is `2,496 KB`.
+
+## Optimization 12: Phase 2 x86-64 JIT loop specialization and register-passed numeric calls
+
+- Baseline commit (Optimization 11): `a0ba056338564147ef6972b72d016a468b439278`
+- Candidate commit: `f16befa`
+- Goal: eliminate per-iteration slot tagging, memory slot traffic, repeated list header checks, SSE partial-register stalls, and `FrameSlab` push/pop overhead in hot loops and pure `int64` call trees without compromising exact overflow/finiteness/bounds/COW/exception semantics or portable non-x86 fallback.
+- Changes:
+  - **Pillar A — Loop preheader specialization & unboxed register cache (`src/vm/jit_x86_64.c`)**:
+    - Added `find_fast_loops()`, `analyze_fast_loop()`, and `emit_fast_loop()` supporting both innermost and nested loops (up to 64 `FastIns`, weighted 16× for inner-loop uses).
+    - Computed exact function-wide CFG backward liveness (`live_in` at loop header `L` and `live_out` across all exit targets) and forward acyclic/full `must_def`/`may_def` masks so only live, unambiguously initialized slots are register-cached and exit/deopt spill stubs materialize exact pre-op VM state.
+    - Expanded `.fast_body_L` register allocation up to 12 GPRs (`R8..R11, RBP`, plus `RDI, R15` without calls, `RSI`/`RDX` when not clobbered by div/mod, and `R12..R14` saved once on entry and restored in exit/deopt stubs) plus `XMM2..XMM7` for `float64` variables and `XMM8..XMM15` for hoisted loop-invariant `float64` immediates.
+    - Hoisted unboxed `ELEM_I64`/`ELEM_F64` list `items` pointer and `length` into pinned GPRs with `refs == 1` COW guards for mutated lists, falling back on preheader guard failure to the Phase 1 `.generic_L` native loop body (zero deopt ping-pong).
+    - Replaced partial-update `movsd xmm, xmm` with zero-dependency `movapd` and emitted `xorpd` before `cvtsi2sd` to eliminate Alder Lake SSE false dependency chains; added full `XMM0..XMM15` REX encoding across SSE helpers.
+  - **Pillar B — Pure `int64` register-passed fast calls (`src/bytecode/internal.h`, `src/vm/jit_x86_64.c`)**:
+    - Added `Function.jit_i64_entry` (`can_compile_i64()` / `emit_i64_fast()`) using a zero-`FrameSlab` register ABI (`RDI`/`RSI` -> `RAX`, remaining call depth budget in `R15D`, `CF=1` abort on overflow/depth exhaustion for exact interpreter replay), with early base-case shortcut before stack frame allocation, straight-line `RAX`/`RDI` value forwarding to kill stack store-forwarding stalls, direct `call rel32` self-recursion, and preheader callee-pointer hoisting in hot loops.
+  - **Collection iteration fast paths (`src/bytecode/internal.h`, `src/bytecode/verify.c`, `src/vm/slots.c`, `src/vm/jit_x86_64.c`)**:
+    - Added `FOP_SNAPSHOT_SELF` for `BB_OP_SNAPSHOT` on `LIST`/`BYTES` and a fast `LIST` copy path in JIT `FOP_MOV_SS`, eliminating deopts in nested `for v in xs` loops.
+- Correctness validation:
+  - Extended `tests/programs/vm_fastpath_semantics.bb` with Phase 2 regression tests (hoisted `ELEM_I64`/`ELEM_F64` loops, COW alias fallback, float constant hoisting & casts, 10+ live-variable nested loops, `jit_i64_entry` loop/recursive calls, mid-loop `throw`/`catch` spill accuracy, and `for-in` snapshot/dict fallback).
+  - `make test` (JIT enabled): 28/28 selftest suites and 6/6 C unit tests passed.
+  - Differential parity (`build/bluebird` vs `BBVM_NO_JIT=1 build/bluebird`): **89/89** programs in `tests/programs/*.bb` matched bit-for-bit on stdout, stderr, and exit code, plus 5/5 exact stderr/exit-code parity checks on uncatchable mid-loop overflow, hoisted list OOB, float division-by-zero, `jit_i64_entry` overflow, and `MAX_DEPTH` aborts.
+  - `BBVM_GC_STRESS=1` (JIT active) and `-DBB_NO_JIT` portable build: passed cleanly with zero warnings.
+  - `make sanitize` (ASan + UBSan with JIT active): 28/28 selftest suites and 6/6 C unit tests passed with zero errors or leaks.
+  - `make test-cross-compiler`: 336/336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles.
+- Benchmark artifacts (full 11-language suite, GCC 15.2.0 `-O3 -DNDEBUG`, CPU affinity `4`, 9 rounds + 2 warmups + 3 memory runs, steady-state 6 warmups + 9 reps):
+  - `benchmarks/optimization/opt12-jit2-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results:
+  - Versus Optimization 11 (same `gcc -O3 -DNDEBUG` flags, 30 compute cells): standalone BBVM geomean **1.34x** faster all-30 (`1.511 -> 1.129 ms`) and **1.38x** faster on large-15 (`1.773 -> 1.283 ms`); estimated workload time (pure compute) sped up **`4.22x`** on `call_overhead(500000)` (`2.923 -> 0.693 ms`), **`3.10x`** on `rec_fib(26)` (`2.076 -> 0.669 ms`), **`3.04x`** on `array_ops(800)` (`1.176 -> 0.387 ms`), **`2.62x`** on `iter_fib(20000)` (`2.420 -> 0.924 ms`), **`2.07x`** on `insertion_sort(768)` (`0.709 -> 0.343 ms`), **`1.80x`** on `nested_loops(600)`, **`1.71x`** on `matmul(48)`, **`1.60x`** on `gc_pressure(300000)`, **`1.40x`** on `slot_pressure(100000)`, **`1.37x`** on `collatz(4000)`, and **`1.32x`** on `float_arith(200000)` & `sieve(5000)`; BlueBird source geomean **1.29x** all-30 (`1.652 -> 1.283 ms`) / **1.33x** large-15 (`1.902 -> 1.434 ms`).
+  - Cumulative versus Dec 22 cross-language baseline (`7d82234`): standalone BBVM geomean **150.46x** across all 30 compute cells and **209.82x** across the 15 large workloads (max **342.66x** on `iter_fib(20000)`); BlueBird source **133.44x** / **189.06x** (max **316.68x** on `gc_pressure(300000)`).
+  - Full 11-language E2E standings (all 30 compute cells geomean, ms): C `0.920`, Rust `1.100`, **BBVM `1.129` (#3 overall — within 2.6% of Rust)**, **BlueBird source `1.283` (#4 overall — ahead of LuaJIT, C++, and Go)**, LuaJIT `1.554`, C++ `1.561`, Go `1.695`, Lua 5.4 `4.497`, Java 25 `24.199`, CPython 3.14 `27.860`, Node.js 22 `73.728`.
+  - Direct E2E wins for BBVM: **4/30 vs C** (`object_alloc` 100k/200k, `gc_pressure` 150k/300k, plus **2/30 wall < steady / 5/30 est < steady**), **9/30 + startup vs Rust** (`array_ops(400)`, `float_arith(100000)`, `matmul(48)` `0.988 vs 1.092 ms`, `nested_loops(600)` `1.076 vs 1.282 ms`, `slot_pressure(50000)`, `object_alloc` 100k/200k, `gc_pressure` 150k/300k, `startup` `0.630 vs 0.649 ms`, plus **3/30 wall < steady / 5/30 est < steady**), **28/30 + startup vs LuaJIT** (`8/30` est < steady, including `4.0x` faster on `rec_fib(26)`), **29/30 + startup vs C++**, **29/30 + startup vs Go**, **30/30 vs Lua 5.4** (`3.98x` E2E / `3.12x` vs large-15 steady, `29/30` est < steady), **30/30 vs Java/CPython/Node.js** (`24.67x` vs CPython all-30 E2E / `27.20x` large-15 E2E / `15.23x` vs large-15 steady, `30/30` est < steady).
+  - Peak RSS: BBVM max RSS across all 31 workloads is **`2,132 KB`** (still lighter than Rust `2,136 KB`, LuaJIT `3,104 KB`, Lua `3,400 KB`, C++ `4,044 KB`, Go `6,812 KB`); BlueBird source max RSS is `2,668 KB`.
