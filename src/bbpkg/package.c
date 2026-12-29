@@ -17,7 +17,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-enum { MAX_MODULE_FILES = 8 };
+enum {
+    MAX_MODULE_FILES = 8,
+    TARGET_MASK_X86_64 = 1u,
+    TARGET_MASK_ARM64 = 2u,
+};
 
 typedef struct {
     char name[128];
@@ -237,15 +241,18 @@ fail:
     return false;
 }
 
-static bool validate_elf_target(const uint8_t *data, size_t size, uint16_t machine) {
+static bool validate_elf_target(const uint8_t *data, size_t size, unsigned mask) {
     if (size < sizeof(Elf64_Ehdr)) return false;
     Elf64_Ehdr h;
     memcpy(&h, data, sizeof h);
-    return memcmp(h.e_ident, ELFMAG, SELFMAG) == 0 &&
-           h.e_ident[EI_CLASS] == ELFCLASS64 &&
-           h.e_ident[EI_DATA] == ELFDATA2LSB &&
-           h.e_type == ET_DYN &&
-           h.e_machine == machine;
+    if (memcmp(h.e_ident, ELFMAG, SELFMAG) != 0 ||
+        h.e_ident[EI_CLASS] != ELFCLASS64 ||
+        h.e_ident[EI_DATA] != ELFDATA2LSB ||
+        h.e_type != ET_DYN)
+        return false;
+    if ((mask & TARGET_MASK_X86_64) && h.e_machine == EM_X86_64) return true;
+    if ((mask & TARGET_MASK_ARM64) && h.e_machine == EM_AARCH64) return true;
+    return false;
 }
 
 static int compare_pkg_file(const void *a, const void *b) {
@@ -331,18 +338,21 @@ static bool read_confined_file(const char *dir_real, const char *rel, size_t max
 }
 
 static bool add_declared_rel(char list[MAX_MODULE_FILES][256], uint32_t modes[MAX_MODULE_FILES],
-                             uint16_t machines[MAX_MODULE_FILES], size_t *count,
-                             const char *rel, uint32_t mode, uint16_t machine) {
+                             unsigned masks[MAX_MODULE_FILES], size_t *count,
+                             const char *rel, uint32_t mode, unsigned mask) {
     for (size_t i = 0; i < *count; i++) {
         if (strcmp(list[i], rel) == 0) {
-            if (machines[i] != machine) return false;
-            return true;
+            if (masks[i] != 0 && mask != 0) {
+                masks[i] |= mask;
+                return true;
+            }
+            return false;
         }
     }
     if (*count >= MAX_MODULE_FILES) return false;
     strcpy(list[*count], rel);
     modes[*count] = mode;
-    machines[*count] = machine;
+    masks[*count] = mask;
     (*count)++;
     return true;
 }
@@ -350,14 +360,14 @@ static bool add_declared_rel(char list[MAX_MODULE_FILES][256], uint32_t modes[MA
 static bool collect_declared_spec(const ModuleMeta *meta,
                                   char list[MAX_MODULE_FILES][256],
                                   uint32_t modes[MAX_MODULE_FILES],
-                                  uint16_t machines[MAX_MODULE_FILES],
+                                  unsigned masks[MAX_MODULE_FILES],
                                   size_t *count, char *err, size_t err_cap) {
     *count = 0;
-    if (!add_declared_rel(list, modes, machines, count, "bluebird.toml", 0644, 0) ||
-        !add_declared_rel(list, modes, machines, count, meta->interface_path, 0644, 0) ||
-        (meta->has_source && !add_declared_rel(list, modes, machines, count, meta->source_path, 0644, 0)) ||
-        (meta->linux_x86_64[0] && !add_declared_rel(list, modes, machines, count, meta->linux_x86_64, 0755, EM_X86_64)) ||
-        (meta->linux_arm64[0] && !add_declared_rel(list, modes, machines, count, meta->linux_arm64, 0755, EM_AARCH64))) {
+    if (!add_declared_rel(list, modes, masks, count, "bluebird.toml", 0644, 0) ||
+        !add_declared_rel(list, modes, masks, count, meta->interface_path, 0644, 0) ||
+        (meta->has_source && !add_declared_rel(list, modes, masks, count, meta->source_path, 0644, 0)) ||
+        (meta->linux_x86_64[0] && !add_declared_rel(list, modes, masks, count, meta->linux_x86_64, 0755, TARGET_MASK_X86_64)) ||
+        (meta->linux_arm64[0] && !add_declared_rel(list, modes, masks, count, meta->linux_arm64, 0755, TARGET_MASK_ARM64))) {
         snprintf(err, err_cap, "module '%s' declares conflicting file paths", meta->name);
         return false;
     }
@@ -401,12 +411,23 @@ static bool load_pkg_from_dir(const char *dir_path, const char *expected_name,
 
     char rels[MAX_MODULE_FILES][256];
     uint32_t modes[MAX_MODULE_FILES];
-    uint16_t machines[MAX_MODULE_FILES];
+    unsigned masks[MAX_MODULE_FILES];
     size_t count = 0;
-    if (!collect_declared_spec(&out->meta, rels, modes, machines, &count, err, err_cap))
+    if (!collect_declared_spec(&out->meta, rels, modes, masks, &count, err, err_cap))
         return false;
 
+    size_t native_found = 0;
     for (size_t i = 0; i < count; i++) {
+        if (masks[i] != 0) {
+            char probe[PATH_MAX];
+            if (snprintf(probe, sizeof probe, "%s/%s", dir_real, rels[i]) >= (int)sizeof probe) {
+                free_loaded_pkg(out);
+                snprintf(err, err_cap, "path too long: '%s'", rels[i]);
+                return false;
+            }
+            struct stat pst;
+            if (lstat(probe, &pst) != 0 && errno == ENOENT) continue;
+        }
         uint8_t *fdata = NULL;
         size_t fsize = 0;
         if (!read_confined_file(dir_real, rels[i], BBPKG_MAX_ENTRY_BYTES,
@@ -414,17 +435,26 @@ static bool load_pkg_from_dir(const char *dir_path, const char *expected_name,
             free_loaded_pkg(out);
             return false;
         }
-        if (machines[i] != 0 && !validate_elf_target(fdata, fsize, machines[i])) {
-            free(fdata);
-            free_loaded_pkg(out);
-            snprintf(err, err_cap, "invalid ELF64 shared library for target in '%s'", rels[i]);
-            return false;
+        if (masks[i] != 0) {
+            if (!validate_elf_target(fdata, fsize, masks[i])) {
+                free(fdata);
+                free_loaded_pkg(out);
+                snprintf(err, err_cap, "invalid ELF64 shared library for target in '%s'", rels[i]);
+                return false;
+            }
+            native_found++;
         }
         strcpy(out->files[out->file_count].rel, rels[i]);
         out->files[out->file_count].data = fdata;
         out->files[out->file_count].size = fsize;
         out->files[out->file_count].mode = modes[i];
         out->file_count++;
+    }
+    if (out->meta.has_native && native_found == 0) {
+        free_loaded_pkg(out);
+        snprintf(err, err_cap, "module '%s' has no built native library for any declared target",
+                 out->meta.name);
+        return false;
     }
     compute_tree_sha256(out);
     return true;
@@ -496,19 +526,28 @@ static bool load_pkg_from_archive_bytes(const uint8_t *bytes, size_t size,
 
     char rels[MAX_MODULE_FILES][256];
     uint32_t modes[MAX_MODULE_FILES];
-    uint16_t machines[MAX_MODULE_FILES];
+    unsigned masks[MAX_MODULE_FILES];
     size_t declared_count = 0;
-    if (!collect_declared_spec(&out->meta, rels, modes, machines, &declared_count, err, err_cap)) {
-        bb_zip_free(&arc);
-        return false;
-    }
-    if (arc.count != declared_count) {
-        snprintf(err, err_cap, "archive contains unexpected or missing files (expected %zu, got %zu)",
-                 declared_count, arc.count);
+    if (!collect_declared_spec(&out->meta, rels, modes, masks, &declared_count, err, err_cap)) {
         bb_zip_free(&arc);
         return false;
     }
 
+    // Reject any archive entry not declared by bluebird.toml.
+    for (size_t j = 0; j < arc.count; j++) {
+        const char *entry_rel = arc.entries[j].path + prefix_len + 1;
+        bool known = false;
+        for (size_t i = 0; i < declared_count; i++) {
+            if (strcmp(entry_rel, rels[i]) == 0) { known = true; break; }
+        }
+        if (!known) {
+            snprintf(err, err_cap, "archive contains undeclared file '%s'", entry_rel);
+            bb_zip_free(&arc);
+            return false;
+        }
+    }
+
+    size_t native_found = 0;
     for (size_t i = 0; i < declared_count; i++) {
         const BbZipEntry *found = NULL;
         for (size_t j = 0; j < arc.count; j++) {
@@ -518,16 +557,20 @@ static bool load_pkg_from_archive_bytes(const uint8_t *bytes, size_t size,
             }
         }
         if (!found) {
+            if (masks[i] != 0) continue;
             snprintf(err, err_cap, "archive missing declared file '%s'", rels[i]);
             bb_zip_free(&arc);
             free_loaded_pkg(out);
             return false;
         }
-        if (machines[i] != 0 && !validate_elf_target(found->data, found->size, machines[i])) {
-            snprintf(err, err_cap, "invalid ELF64 shared library for target in '%s'", rels[i]);
-            bb_zip_free(&arc);
-            free_loaded_pkg(out);
-            return false;
+        if (masks[i] != 0) {
+            if (!validate_elf_target(found->data, found->size, masks[i])) {
+                snprintf(err, err_cap, "invalid ELF64 shared library for target in '%s'", rels[i]);
+                bb_zip_free(&arc);
+                free_loaded_pkg(out);
+                return false;
+            }
+            native_found++;
         }
         uint8_t *copy = malloc(found->size + 1);
         if (!copy) {
@@ -546,6 +589,12 @@ static bool load_pkg_from_archive_bytes(const uint8_t *bytes, size_t size,
     }
 
     bb_zip_free(&arc);
+    if (out->meta.has_native && native_found == 0) {
+        free_loaded_pkg(out);
+        snprintf(err, err_cap, "archive for '%s' contains no native library for any declared target",
+                 out->meta.name);
+        return false;
+    }
     compute_tree_sha256(out);
     return true;
 }
@@ -1231,41 +1280,97 @@ bool bb_pkg_update(const char *dir, char *err, size_t err_cap) {
     return install_internal(dir, false, false, true, NULL, err, err_cap);
 }
 
+static bool make_relative_path(const char *from_dir, const char *to_path,
+                               char *out, size_t out_cap) {
+    const char *f_seg[256], *t_seg[256];
+    size_t f_len[256], t_len[256];
+    size_t f_cnt = 0, t_cnt = 0;
+
+    const char *p = from_dir;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != '/') p++;
+        if (f_cnt >= 256) return false;
+        f_seg[f_cnt] = s;
+        f_len[f_cnt++] = (size_t)(p - s);
+    }
+    p = to_path;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != '/') p++;
+        if (t_cnt >= 256) return false;
+        t_seg[t_cnt] = s;
+        t_len[t_cnt++] = (size_t)(p - s);
+    }
+
+    size_t common = 0;
+    while (common < f_cnt && common < t_cnt &&
+           f_len[common] == t_len[common] &&
+           memcmp(f_seg[common], t_seg[common], f_len[common]) == 0)
+        common++;
+
+    size_t used = 0;
+    out[0] = '\0';
+    for (size_t i = common; i < f_cnt; i++) {
+        if (used + (used ? 1 : 0) + 2 >= out_cap) return false;
+        if (used) out[used++] = '/';
+        out[used++] = '.';
+        out[used++] = '.';
+    }
+    for (size_t i = common; i < t_cnt; i++) {
+        if (used + (used ? 1 : 0) + t_len[i] >= out_cap) return false;
+        if (used) out[used++] = '/';
+        memcpy(out + used, t_seg[i], t_len[i]);
+        used += t_len[i];
+    }
+    if (used == 0) {
+        if (out_cap < 2) return false;
+        out[used++] = '.';
+    }
+    out[used] = '\0';
+    return true;
+}
+
+static bool normalize_cli_path(const char *proj_real, const char *input,
+                               char out[512], char *err, size_t err_cap) {
+    if (!input || !*input) {
+        snprintf(err, err_cap, "empty path");
+        return false;
+    }
+    if (bb_valid_rel_path(input, true)) {
+        strcpy(out, input);
+        return true;
+    }
+    char candidate[PATH_MAX], resolved[PATH_MAX];
+    if (input[0] == '/') {
+        if (strlen(input) >= sizeof candidate) {
+            snprintf(err, err_cap, "path too long");
+            return false;
+        }
+        strcpy(candidate, input);
+    } else if (snprintf(candidate, sizeof candidate, "%s/%s", proj_real, input) >= (int)sizeof candidate) {
+        snprintf(err, err_cap, "path too long");
+        return false;
+    }
+    if (!realpath(candidate, resolved)) {
+        snprintf(err, err_cap, "cannot resolve '%s': %s", input, strerror(errno));
+        return false;
+    }
+    if (!make_relative_path(proj_real, resolved, out, 512) || !bb_valid_rel_path(out, true)) {
+        snprintf(err, err_cap, "cannot represent '%s' as a portable relative path", input);
+        return false;
+    }
+    return true;
+}
+
 bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err_cap) {
     if (!opts || opts->kind == BBPKG_SRC_NONE || !opts->source || !opts->source[0]) {
         snprintf(err, err_cap, "missing package source");
         return false;
-    }
-    if (strlen(opts->source) >= 512) {
-        snprintf(err, err_cap, "dependency source too long");
-        return false;
-    }
-    if (opts->kind == BBPKG_SRC_PATH || opts->kind == BBPKG_SRC_ARCHIVE) {
-        if (!bb_valid_rel_path(opts->source, true)) {
-            snprintf(err, err_cap, "invalid relative path '%s'", opts->source);
-            return false;
-        }
-        if (opts->ca_bundle) {
-            snprintf(err, err_cap, "--ca-bundle is only valid with --url https://...");
-            return false;
-        }
-    } else if (opts->kind == BBPKG_SRC_URL) {
-        bool is_https = strncmp(opts->source, "https://", 8) == 0;
-        bool is_http = strncmp(opts->source, "http://", 7) == 0;
-        if (!is_https && !is_http) {
-            snprintf(err, err_cap, "URL must begin with http:// or https://");
-            return false;
-        }
-        if (opts->ca_bundle) {
-            if (!is_https) {
-                snprintf(err, err_cap, "--ca-bundle requires an https:// URL");
-                return false;
-            }
-            if (strlen(opts->ca_bundle) >= 512 || !bb_valid_rel_path(opts->ca_bundle, true)) {
-                snprintf(err, err_cap, "invalid --ca-bundle path '%s'", opts->ca_bundle);
-                return false;
-            }
-        }
     }
 
     char proj_real[PATH_MAX];
@@ -1274,6 +1379,54 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
     bool has_lock = false;
     if (!load_project_files(dir, proj_real, &pm, &existing_lock, &has_lock, err, err_cap))
         return false;
+
+    char norm_source[512] = {0};
+    char norm_ca[512] = {0};
+    bool has_norm_ca = false;
+
+    if (opts->kind == BBPKG_SRC_PATH || opts->kind == BBPKG_SRC_ARCHIVE) {
+        if (opts->ca_bundle) {
+            snprintf(err, err_cap, "--ca-bundle is only valid with --url https://...");
+            bb_project_free(&pm);
+            bb_lock_free(&existing_lock);
+            return false;
+        }
+        if (!normalize_cli_path(proj_real, opts->source, norm_source, err, err_cap)) {
+            bb_project_free(&pm);
+            bb_lock_free(&existing_lock);
+            return false;
+        }
+    } else if (opts->kind == BBPKG_SRC_URL) {
+        if (strlen(opts->source) >= sizeof norm_source) {
+            snprintf(err, err_cap, "dependency URL too long");
+            bb_project_free(&pm);
+            bb_lock_free(&existing_lock);
+            return false;
+        }
+        bool is_https = strncmp(opts->source, "https://", 8) == 0;
+        bool is_http = strncmp(opts->source, "http://", 7) == 0;
+        if (!is_https && !is_http) {
+            snprintf(err, err_cap, "URL must begin with http:// or https://");
+            bb_project_free(&pm);
+            bb_lock_free(&existing_lock);
+            return false;
+        }
+        strcpy(norm_source, opts->source);
+        if (opts->ca_bundle) {
+            if (!is_https) {
+                snprintf(err, err_cap, "--ca-bundle requires an https:// URL");
+                bb_project_free(&pm);
+                bb_lock_free(&existing_lock);
+                return false;
+            }
+            if (!normalize_cli_path(proj_real, opts->ca_bundle, norm_ca, err, err_cap)) {
+                bb_project_free(&pm);
+                bb_lock_free(&existing_lock);
+                return false;
+            }
+            has_norm_ca = true;
+        }
+    }
 
     if (pm.dep_count >= BBPKG_MAX_DEPS) {
         snprintf(err, err_cap, "too many dependencies (max %d)", BBPKG_MAX_DEPS);
@@ -1289,7 +1442,7 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
 
     if (opts->kind == BBPKG_SRC_PATH) {
         char src_path[PATH_MAX];
-        if (snprintf(src_path, sizeof src_path, "%s/%s", proj_real, opts->source) >= (int)sizeof src_path) {
+        if (snprintf(src_path, sizeof src_path, "%s/%s", proj_real, norm_source) >= (int)sizeof src_path) {
             snprintf(err, err_cap, "dependency path too long");
             goto done;
         }
@@ -1299,7 +1452,7 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
         size_t size = 0;
         if (opts->kind == BBPKG_SRC_ARCHIVE) {
             char arc_path[PATH_MAX];
-            if (snprintf(arc_path, sizeof arc_path, "%s/%s", proj_real, opts->source) >= (int)sizeof arc_path) {
+            if (snprintf(arc_path, sizeof arc_path, "%s/%s", proj_real, norm_source) >= (int)sizeof arc_path) {
                 snprintf(err, err_cap, "archive path too long");
                 goto done;
             }
@@ -1308,14 +1461,14 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
         } else {
             char ca_path[PATH_MAX];
             const char *ca_arg = NULL;
-            if (opts->ca_bundle) {
-                if (snprintf(ca_path, sizeof ca_path, "%s/%s", proj_real, opts->ca_bundle) >= (int)sizeof ca_path) {
+            if (has_norm_ca) {
+                if (snprintf(ca_path, sizeof ca_path, "%s/%s", proj_real, norm_ca) >= (int)sizeof ca_path) {
                     snprintf(err, err_cap, "ca_bundle path too long");
                     goto done;
                 }
                 ca_arg = ca_path;
             }
-            if (!bb_http_fetch(opts->source, ca_arg, fetch_timeout_ms(), &bytes, &size, err, err_cap))
+            if (!bb_http_fetch(norm_source, ca_arg, fetch_timeout_ms(), &bytes, &size, err, err_cap))
                 goto done;
         }
         bb_sha256_bytes_hex(bytes, size, arc_sha);
@@ -1352,7 +1505,7 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
     strcpy(added->name, loaded.meta.name);
     strcpy(added->version, loaded.meta.version);
     added->kind = opts->kind;
-    strcpy(added->source, opts->source);
+    strcpy(added->source, norm_source);
     if (has_arc_sha) {
         strcpy(added->sha256, arc_sha);
         added->has_sha256 = true;
@@ -1360,8 +1513,8 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
         strcpy(added->sha256, loaded.tree_sha256);
         added->has_sha256 = true;
     }
-    if (opts->ca_bundle) {
-        strcpy(added->ca_bundle, opts->ca_bundle);
+    if (has_norm_ca) {
+        strcpy(added->ca_bundle, norm_ca);
         added->has_ca_bundle = true;
     }
 
@@ -1404,7 +1557,7 @@ bool bb_pkg_add(const char *dir, const BbAddOptions *opts, char *err, size_t err
         strcpy(le->name, loaded.meta.name);
         strcpy(le->version, loaded.meta.version);
         le->kind = opts->kind;
-        strcpy(le->source, opts->source);
+        strcpy(le->source, norm_source);
         strcpy(le->tree_sha256, loaded.tree_sha256);
         le->has_sha256 = has_arc_sha;
         if (has_arc_sha) strcpy(le->sha256, arc_sha);
