@@ -105,6 +105,7 @@ typedef enum {
     FOP_APPEND_I,
     FOP_LIST_FAST,
     FOP_LEN_S,
+    FOP_SNAPSHOT_SELF,
     FOP_CAST_F64,
     FOP_CAST_I64,
     FOP_CLASS,
@@ -168,6 +169,7 @@ typedef struct {
     Id nins, nfast, nics;
     size_t frame_bytes;
     void *jit_entry;
+    void *jit_i64_entry;
     void **jit_pc_map;
     uint32_t hot_count;
     uint8_t fast_flags;

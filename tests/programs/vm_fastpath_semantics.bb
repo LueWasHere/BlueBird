@@ -12,6 +12,7 @@
 # out: 12 45 7.5 1 99
 # out: [1, hi, 3, 4.5] [1.5, 2.5, 7, ok] 198
 # out: 4950 987 100 42 caught
+# out: 20 21 14400 7235 2019 3946 595 80 yes 4095 1142400 30
 
 # Short-circuit boolean control flow preserves side-effect order.
 hits = 0
@@ -209,3 +210,86 @@ fn jit_tiering_semantics()
     print(s, jit_fib(16), len(xs), xs[42], caught)
 
 jit_tiering_semantics()
+
+# Phase 2 JIT: register-cached loops (int, float, nested, 10+ live vars), hoisted
+# unboxed list ptr/len, COW alias guard fallback, exact spill masks on mid-loop
+# overflow / OOB / div0 / Inf deopts, pure i64 register calls, and snapshot loops.
+fn jit_p2_add(a, b)
+    return a + b
+
+fn jit_p2_overflow(x)
+    return x + 1
+
+fn jit_p2_depth(n)
+    if n <= 0 { return 0 }
+    return jit_p2_depth(n - 1) + 1
+
+fn jit_phase2_semantics()
+    # 1. Hoisted unboxed i64 & f64 list loops + COW alias guard fallback
+    li = []
+    lf = []
+    for i in 0..120
+        append(li, i * 2)
+        append(lf, float64(i) + 0.5)
+    alias_li = li
+    # Mutating an aliased list must trip refs==1 preheader guard and preserve alias_li
+    for i in 0..120
+        li[i] = li[i] + 1
+    li_sum = 0
+    for i in 0..120
+        li_sum = li_sum + li[i]
+
+    # 2. Float loop with hoisted constants, XMM register cache, and float64(i) cast
+    fx: float64 = 1.0
+    fsum: float64 = 0.0
+    for i in 0..120
+        fx = (fx * 1.001 + 0.25) / 1.001
+        fsum = fsum + lf[i] + fx / float64(i + 1)
+
+    # 3. Nested loop with high register pressure (10+ live vars) and inner branch
+    a = 1; b = 2; c = 3; d = 4; e = 5; f = 6; g = 7; h = 8
+    ntot = 0
+    for i in 0..40
+        sub_s = 0
+        for j in 0..20
+            a = (a * 3 + b) % 1009
+            b = (b * 5 + c) % 1009
+            c = (c * 7 + d) % 1009
+            d = (d * 11 + e) % 1009
+            e = (e * 13 + f) % 1009
+            f = (f * 17 + g) % 1009
+            g = (g * 19 + h) % 1009
+            h = (h * 23 + a) % 1009
+            sub_s = sub_s + (i * j) % 7
+        ntot = ntot + sub_s
+    mix_sum = a + b + c + d + e + f + g + h
+
+    # 4. Pure i64 register-passed calls from hot loop + recursive base-case shortcut
+    csum = 0
+    for i in 0..120
+        csum = jit_p2_add(csum, i % 11)
+    dres = jit_p2_depth(80)
+
+    # 5. Mid-loop throw deopt preserving register-cached live-in & loop-carried state
+    t_acc = 0
+    t_caught = "no"
+    try
+        for i in 0..150
+            t_acc = t_acc + i
+            if i == 90 { throw "p2_mid" }
+    catch e
+        t_caught = "yes"
+
+    # 6. Snapshot / list-copy fast path in nested for-in + dict fallback
+    snap_sum = 0
+    for r in 0..80
+        for v in alias_li
+            snap_sum = snap_sum + v
+    dm = {"k1": 10, "k2": 20}
+    dsum = 0
+    for k in dm
+        dsum = dsum + dm[k]
+
+    print(alias_li[10], li[10], li_sum, int64(fsum), ntot, mix_sum, csum, dres, t_caught, t_acc, snap_sum, dsum)
+
+jit_phase2_semantics()

@@ -1103,6 +1103,7 @@ static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *sto
         [FOP_APPEND_I] = &&L_FOP_APPEND_I,
         [FOP_LIST_FAST] = &&L_FOP_LIST_FAST,
         [FOP_LEN_S] = &&L_FOP_LEN_S,
+        [FOP_SNAPSHOT_SELF] = &&L_FOP_SNAPSHOT_SELF,
         [FOP_CAST_F64] = &&L_FOP_CAST_F64,
         [FOP_CAST_I64] = &&L_FOP_CAST_I64,
         [FOP_CLASS] = &&L_FOP_CLASS,
@@ -2355,6 +2356,15 @@ vm_dispatch_switch:
             VM_NEXT();
         }
         slow_len(b, frame, pc);
+        VM_NEXT();
+    }
+
+    VM_CASE(FOP_SNAPSHOT_SELF): {
+        const Scalar *x = slots + pc->a;
+        if (LIKELY(x->type == LIST || x->type == BYTES)) VM_NEXT();
+        frame->saved_fast = pc; b->active_frame = frame;
+        bool done = false;
+        exec_decoded(b, frame, globals, stop, out, f->ins + pc->aux.u.u0, pc->aux.u.u0, &done);
         VM_NEXT();
     }
 

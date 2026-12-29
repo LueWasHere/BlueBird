@@ -1782,6 +1782,13 @@ static void compile_fast_function(BBImage *b, Id fid) {
                 fi.op = FOP_FALLBACK; fi.aux.u.u0 = j;
             }
             break;
+        case BB_OP_SNAPSHOT:
+            if (dk == DEST_PLAIN && in->src_mode[0] == 0 && d == in->src[0]) {
+                fi.op = FOP_SNAPSHOT_SELF; fi.a = (uint16_t)d; fi.aux.u.u0 = j;
+            } else {
+                fi.op = FOP_FALLBACK; fi.aux.u.u0 = j;
+            }
+            break;
         case BB_OP_CAST:
             if (in->src_mode[0] == 0 && dk <= DEST_F64 &&
                 (in->fields[1] == FLOATING || in->fields[1] == SIGNED)) {
