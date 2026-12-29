@@ -289,138 +289,80 @@ Only run code you trust.
 
 ## Performance
 
-### Current cross-language results (Optimization 12)
-
-Across the 15-workload (30 compute-cell) cross-language suite on Linux x86-64
-(commit `f16befa` vs. the December 22 baseline `7d82234`, GCC 15.2.0
-`-O3 -DNDEBUG`, pinned core `4` on an Intel Core i7-12700H, 9 timed rounds after
-2 warmups, 3 memory runs, output verified every run):
+Measured across 15 compute workloads (30 compute cells + startup) on Linux
+x86-64 (commit `f16befa`, GCC 15.2.0 `-O3 -DNDEBUG`, pinned core `4` on an
+Intel Core i7-12700H, 9 timed rounds after 2 warmups, 3 memory runs, output
+verified every run):
 
 - **Standalone `bbvm`**: **1.129 ms** all-30 end-to-end geometric mean
-  (**150.46×** faster than the Dec 22 baseline `169.890 ms`; **209.82×** on the
-  15 large workloads `269.208 → 1.283 ms`, peaking at **342.66×** on
-  `iter_fib(20,000)`), **0.630 ms** startup, **2,132 KB** peak RSS. That ranks
-  **#3 of 11** end-to-end (2.6% behind Rust, **3.98×** faster than Lua 5.4, and
-  **24.67×** faster than CPython 3.14).
+  (**1.283 ms** large-15), **0.630 ms** startup, **2,132 KB** peak RSS —
+  **#3 of 11** end-to-end (within 2.6% of Rust, **3.98×** faster than Lua 5.4,
+  and **24.67×** faster than CPython 3.14).
 - **BlueBird source (`bluebird`)**: **1.283 ms** all-30 end-to-end geometric
-  mean (**133.44×** faster than `171.220 ms`; **189.06×** on the 15 large
-  workloads `271.133 → 1.434 ms`), **0.639 ms** startup, **2,668 KB** peak RSS
-  — **#4 of 11** end-to-end, ahead of LuaJIT, C++, and Go even while compiling
-  from `.bb` source on every launch.
+  mean (**1.434 ms** large-15), **0.639 ms** startup, **2,668 KB** peak RSS —
+  **#4 of 11** end-to-end, finishing ahead of LuaJIT, C++, and Go while
+  compiling from `.bb` source on every launch.
 
-| Execution mode | All-30 E2E geomean (ms) | Large-15 E2E geomean (ms) | Startup (ms) | Peak RSS (KB) |
-|---|---:|---:|---:|---:|
-| C (`gcc -O3`) | 0.920 | 1.055 | 0.482 | 1,800 |
-| Rust (`rustc -O`) | 1.100 | 1.234 | 0.649 | 2,136 |
-| **BBVM (standalone)** | **1.129** | **1.283** | **0.630** | **2,132** |
-| **BlueBird source** | **1.283** | **1.434** | **0.639** | **2,668** |
-| LuaJIT 2.1 | 1.554 | 1.740 | 0.873 | 3,104 |
-| C++ (`g++ -O3`) | 1.561 | 1.722 | 0.915 | 4,044 |
-| Go | 1.695 | 1.893 | 1.052 | 6,812 |
-| Lua 5.4 | 4.497 | 5.909 | 0.878 | 3,400 |
-| Java 25 | 24.199 | 25.039 | 19.976 | 55,936 |
-| CPython 3.14 | 27.860 | 34.893 | 9.828 | 10,084 |
-| Node.js 22 | 73.728 | 74.465 | 71.025 | 63,804 |
+### Cross-language summary (11 execution modes)
 
-Representative large workloads (median end-to-end milliseconds, lower is faster):
+| Execution mode | All-30 E2E geomean (ms) | Large-15 E2E geomean (ms) | Startup (ms) | Peak RSS (KB) | BBVM E2E wins |
+|---|---:|---:|---:|---:|---:|
+| C (`gcc -O3`) | 0.920 | 1.055 | 0.482 | 1,800 | 4 / 30 |
+| Rust (`rustc -O`) | 1.100 | 1.234 | 0.649 | 2,136 | 9 / 30 |
+| **BBVM (standalone)** | **1.129** | **1.283** | **0.630** | **2,132** | — |
+| **BlueBird source** | **1.283** | **1.434** | **0.639** | **2,668** | 25 / 30 |
+| LuaJIT 2.1 | 1.554 | 1.740 | 0.873 | 3,104 | 28 / 30 |
+| C++ (`g++ -O3`) | 1.561 | 1.722 | 0.915 | 4,044 | 29 / 30 |
+| Go | 1.695 | 1.893 | 1.052 | 6,812 | 29 / 30 |
+| Lua 5.4 | 4.497 | 5.909 | 0.878 | 3,400 | 30 / 30 |
+| Java 25 | 24.199 | 25.039 | 19.976 | 55,936 | 30 / 30 |
+| CPython 3.14 | 27.860 | 34.893 | 9.828 | 10,084 | 30 / 30 |
+| Node.js 22 | 73.728 | 74.465 | 71.025 | 63,804 | 30 / 30 |
 
-| Workload | BlueBird source | BBVM | C | Rust | LuaJIT | Lua 5.4 | CPython |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Startup | 0.639 | 0.630 | 0.482 | 0.649 | 0.873 | 0.878 | 9.828 |
-| Integer arithmetic (500,000) | 2.721 | 2.562 | 2.416 | 2.498 | 5.352 | 6.270 | 83.169 |
-| Float arithmetic (200,000) | 2.210 | 2.152 | 1.547 | 1.589 | 2.141 | 3.732 | 36.820 |
-| Recursive Fibonacci (26) | 1.503 | 1.299 | 0.844 | 1.031 | 2.055 | 7.734 | 20.904 |
-| Prime sieve (5,000) | 0.873 | 0.798 | 0.576 | 0.697 | 0.908 | 1.158 | 10.843 |
-| Matrix multiply (48×48) | 1.068 | 0.988 | 0.617 | 1.092 | 1.168 | 3.722 | 25.147 |
-| Call overhead (500,000) | 1.679 | 1.323 | 1.039 | 1.295 | 2.175 | 11.768 | 46.306 |
-| GC pressure (300,000) | 1.373 | 1.292 | 2.325 | 3.393 | 1.463 | 23.761 | 56.029 |
+### Large-workload breakdown (15 benchmarks + startup)
 
-These gains come from compact 16-byte `FastIns` lowering and computed-goto
-dispatch, basic-block escape analysis (SRA), compact 16-byte `Scalar` slots,
-unboxed `int64`/`float64` lists, a non-moving segregated 32 KiB slab +
-mark-bitmap GC, and a zero-dependency Linux x86-64 JIT (with loop register
-caching, hoisted unboxed list access, and register-passed pure `int64` calls).
-The JIT can be disabled at runtime with `BBVM_NO_JIT=1` or at build time with
-`-DBB_NO_JIT`, and non-x86-64 targets (including ARM64) use the portable C17
-slot VM. Note that the end-to-end table above includes process startup (which
-heavily penalizes Java and Node.js); see the full report for in-process
-steady-state timings alongside BlueBird's `estimated_workload_ms`.
+Median wall time in **milliseconds** from process launch to exit (lower is
+faster):
 
-[Full Opt 12 report (all 16 workloads and 11 modes)](benchmarks/optimization/opt12-jit2-linux-x86_64.md) ·
-[Opt 12 summary CSV](benchmarks/optimization/opt12-jit2-linux-x86_64_summary.csv) ·
+| Workload | BlueBird source | BBVM | C | Rust | LuaJIT | C++ | Go | Lua 5.4 | CPython |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Startup | 0.639 | 0.630 | 0.482 | 0.649 | 0.873 | 0.915 | 1.052 | 0.878 | 9.828 |
+| Array ops (800) | 1.224 | 1.017 | 0.823 | 0.720 | 1.692 | 1.321 | 1.296 | 4.446 | 38.192 |
+| Call overhead (500,000) | 1.679 | 1.323 | 1.039 | 1.295 | 2.175 | 1.680 | 1.504 | 11.768 | 46.306 |
+| Collatz (4,000) | 1.565 | 1.590 | 0.987 | 1.182 | 2.752 | 1.837 | 1.689 | 9.460 | 37.271 |
+| Float arithmetic (200,000) | 2.210 | 2.152 | 1.547 | 1.589 | 2.141 | 2.236 | 2.302 | 3.732 | 36.820 |
+| GC pressure (300,000) | 1.373 | 1.292 | 2.325 | 3.393 | 1.463 | 2.858 | 7.192 | 23.761 | 56.029 |
+| Insertion sort (768) | 1.327 | 0.973 | 0.807 | 0.842 | 1.305 | 1.253 | 1.187 | 3.471 | 26.306 |
+| Integer arithmetic (500,000) | 2.721 | 2.562 | 2.416 | 2.498 | 5.352 | 3.186 | 2.850 | 6.270 | 83.169 |
+| Iterative Fibonacci (20,000) | 1.727 | 1.554 | 0.780 | 0.866 | 1.369 | 1.447 | 1.593 | 6.425 | 72.546 |
+| Matrix multiply (48×48) | 1.068 | 0.988 | 0.617 | 1.092 | 1.168 | 1.719 | 1.642 | 3.722 | 25.147 |
+| Nested loops (600) | 1.331 | 1.076 | 0.966 | 1.282 | 1.821 | 1.474 | 1.649 | 4.416 | 36.772 |
+| Object alloc (200,000) | 1.137 | 1.092 | 2.226 | 2.342 | 1.426 | 3.232 | 4.531 | 20.698 | 41.900 |
+| Recursive Fibonacci (26) | 1.503 | 1.299 | 0.844 | 1.031 | 2.055 | 1.432 | 1.953 | 7.734 | 20.904 |
+| Prime sieve (5,000) | 0.873 | 0.798 | 0.576 | 0.697 | 0.908 | 1.142 | 1.059 | 1.158 | 10.843 |
+| Slot pressure (100,000) | 1.768 | 1.588 | 1.392 | 1.176 | 2.148 | 1.741 | 1.873 | 7.031 | 35.795 |
+| String build (20,000) | 0.979 | 0.956 | 0.539 | 0.782 | 1.104 | 0.991 | 1.030 | 2.845 | 20.396 |
+
+### Architecture & methodology notes
+
+- **VM & JIT stack**: Compact 16-byte `FastIns` lowering with superinstructions
+  and computed-goto dispatch, basic-block escape analysis (SRA), 16-byte
+  `Scalar` slots, unboxed `int64`/`float64` lists, a non-moving segregated
+  32 KiB slab + mark-bitmap GC, and a zero-dependency Linux x86-64 JIT
+  (register-cached loops, hoisted unboxed list pointers/lengths, register-passed
+  pure `int64` calls, and strictly monotonic W^X pages).
+- **Portability**: Disable the JIT at runtime with `BBVM_NO_JIT=1` or at compile
+  time with `-DBB_NO_JIT`; non-x86-64 platforms (including Linux ARM64) run on
+  the portable C17 slot VM.
+- **End-to-end vs. steady-state**: The tables above measure fresh-process
+  end-to-end latency (where VM startup heavily impacts Java and Node.js). The
+  full report also includes in-process steady-state timings for the other nine
+  runtimes alongside BlueBird's `estimated_workload_ms`.
+
+[Full benchmark report (all 16 workloads and 11 modes)](benchmarks/optimization/opt12-jit2-linux-x86_64.md) ·
+[Summary CSV](benchmarks/optimization/opt12-jit2-linux-x86_64_summary.csv) ·
 [Optimization history](benchmarks/optimization/history.md) ·
 [Methodology](benchmarks/METHODOLOGY.md)
-
-### Earlier VM optimization results (Round 1)
-
-Median runtime fell **58.8% for source execution** and **58.7% for standalone
-`bbvm`** across 30 compute cases after the initial VM optimizations. A separate
-51-sample startup recheck measured a 0.3% increase for source execution and
-effectively unchanged startup for standalone `bbvm`.
-
-The before-and-after comparison ran on one pinned Linux x86-64 core with
-GCC 15.2.0 and `-O3 -DNDEBUG`. Each build ran nine alternating samples per
-compute case and execution mode, with output verified.
-
-[Integration results and methodology](https://github.com/LueWasHere/BlueBird/pull/15) ·
-[Optimization measurements](benchmarks/optimization/)
-
-### Historical comparison across 11 execution modes
-
-These historical timings predate the optimizations documented in the [measurement history](benchmarks/optimization/history.md). To measure a development build, follow the [benchmark protocol](benchmarks/METHODOLOGY.md#collecting-new-results).
-
-In this run, BlueBird launched quickly, then lost ground as the work grew. CPython finished
-all 30 compute cases faster. Precompiled BBVM stayed within 2% of BlueBird
-source in every compute case, so the VM is the first place to investigate.
-
-| Program | BlueBird source | BBVM | C | Lua 5.4 | CPython |
-|---|---:|---:|---:|---:|---:|
-| Startup | 0.478 | 0.447 | 0.371 | 0.667 | 8.207 |
-| Recursive Fibonacci (26) | 216.597 | 215.707 | 0.673 | 6.926 | 17.878 |
-| Prime sieve (5,000) | 183.702 | 183.032 | 0.431 | 0.956 | 9.251 |
-
-Median milliseconds from launch to exit over nine runs on one Linux
-i7-12700H core. Lower is better. BlueBird has no in-process timings in this run.
-
-[All 16 workloads and 11 modes](benchmarks/results/cross-language-expanded-linux-x86_64.md) ·
-[Heatmap](benchmarks/results/timings.svg) · [Method and data](benchmarks/)
-
-### BlueBird and CPython scripts
-
-This earlier run used different build flags and CPU affinity.
-
-**Four of eight programs finished in under a millisecond from BlueBird
-source.** CPython finished the four longer workloads faster. The difference
-matters when choosing between a short command and a computation that spends
-most of its time in a loop.
-
-Median wall time in **milliseconds** for a fresh process, from launch to
-exit. Lower is faster. Bold marks the faster of the two default source
-commands. The other columns show how precompiling BlueBird and disabling
-Python's `site` initialization affect the comparison.
-
-| Workload | BlueBird source | CPython | Prebuilt BBVM | CPython `-S` |
-|:--|--:|--:|--:|--:|
-| Hello World | **0.536** | 8.134 | 0.473 | 5.149 |
-| Iterative Fibonacci · 47 | **0.566** | 8.325 | 0.526 | 5.222 |
-| FizzBuzz · 100 lines | **0.684** | 8.316 | 0.613 | 5.272 |
-| ISBN-13 · 4 codes | **0.644** | 8.267 | 0.545 | 5.323 |
-| Recursive Fibonacci · 22 | 32.793 | **10.104** | 32.219 | 6.901 |
-| Sum of squares · 100,000 | 59.973 | **16.144** | 59.838 | 12.731 |
-| Euclidean GCD · 10,000 pairs | 57.181 | **12.280** | 57.648 | 8.720 |
-| Count primes · 10,000 | 107.817 | **13.142** | 107.321 | 9.954 |
-
-On the four ISBNs, the BlueBird script took **0.644 ms** and CPython took
-**8.267 ms**. Counting primes through 10,000 reversed the result. CPython
-took **13.142 ms** and BlueBird took **107.817 ms**. The short runs include
-interpreter startup, so they tell us little about arithmetic throughput.
-
-<sub>Linux x86-64 · Intel Core i7-12700H · GCC 15.2 · CPython 3.14.4 ·
-24 timed launches per cell after three warmups · output checked every time</sub>
-
-[Paired programs and methodology](benchmarks/) ·
-[Raw timings](benchmarks/linux-x86_64.json) ·
-[Benchmark runner](tools/compare.py)
 
 ## Verified platforms
 
