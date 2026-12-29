@@ -251,3 +251,59 @@ Completed the audit-reproduction items that were not covered by Optimizations 6-
   - `-flto`: fib_par_100k -12.04%, empty_loop_1m -15.59% (clearly slower; consistent with the Optimization 5 LTO rejection at geomean 0.8180x).
   - None of the three flags helps; `-flto` is the worst. The portable default `-O2` (Makefile `CFLAGS ?= -O2 -g`) is the right choice and is kept. The audit's combined ~28% figure is plausible as the cumulative effect, but no individual flag is a win.
 - Conclusion: the remaining audit leads are either already addressed (Optimizations 6-7), not reproducible on this machine (ADD vs ADD_DYNAMIC), or confirm the existing portable defaults (build flags). No further code change is warranted from these leads.
+
+
+## Optimization 8: Compiler lowering, compact threaded VM, superinstructions, slab allocators, and string COW
+
+- Baseline commit (after catching `optimize` up to `dev`): `95f569d2eca41b10264f5ded6047715c0ad398c7`
+- Candidate commit: `2ba37c12cdf0d725f2e6d21da1fd8fea8d48daf5`
+- Goal: overhaul both bytecode lowering and the portable C17 slot VM execution engine to achieve well over 10x speedup across workloads and exceed CPython performance across the cross-language suite while preserving full BBVM wire compatibility, diagnostics, GC semantics, and C extension ABI.
+- Changes:
+  - **Compiler lowering (`src/compiler/portable.c`, `src/semantic/resolve.c`, `src/ast/node.h`)**:
+    - Direct literal (mode 2/3) and local-slot (mode 0) operands across `BINARY`, `INDEX`, `MEMBER`, `UNARY`, `LENGTH`, `CAST`, `RETURN`, `FIELD_SET`, `UPDATE`, `APPEND`, and branch conditions, preserving verifier type checks and expression diagnostic locations.
+    - Direct assignment destinations for single-output atomic expressions, eliminating redundant `MOV` temporaries and accidental deep instance clones on construction (`p = Point(...)`) and field reads (`p.x`, `this.x`).
+    - Short-circuit boolean control flow (`branch_false` / `branch_true`) for `if`, `while`, and conditional expressions, plus skipping double-`NOT` coercion on already-boolean `and`/`or` right operands.
+    - Direct unmutated `for` range iterator slots (eliminating per-iteration `RESET` + `MOV`), skipping `RESET` on plain unaddressed `for .. in` bindings, eliminating `MOV @d, @d` after direct calls that statically cannot return a reference (`returns_ref`), omitting dead `JMP` after terminating `if` arms, emitting `BB_OP_ADD` when either operand is statically numeric, and optimizing plain parallel swap/add assignments.
+  - **Compact Fast IR & Superinstruction Lowering (`src/bytecode/verify.c`, `src/bytecode/internal.h`)**:
+    - Compiles verified functions at load time into a compact 16-byte `FastIns` stream (with wire PCs in a parallel cold `fast_pc` array) supporting inline 64-bit integer and `float64` immediates in both source (`bluebird`) and release (`bbvm`) modes, without changing the `.bbc` wire format or verifier rules.
+    - Precomputes class metadata (`defaults_fn`, `init_fn`, `defaults_empty`, and `inline_init` for plain constructors), function fast-call/no-alloc flags (`FN_FAST_CALL`, `FN_PLAIN_RESULT`, `FN_NO_ALLOC`), and exact Barrett/magic multipliers for positive constant modulo.
+    - Liveness-checked superinstruction fusion across basic-block barriers: compare-and-branch (`LT`/`LE`/`GT`/`GE`/`EQ`/`NE` + `JF`), loop backedges (`INC_LT_JMP`, `INC_LE_JMP`, `ADD_LT_JMP`, `ADD_LE_JMP`, `DEC_GT0_JMP`), `MOD2_EQ_JF`, `DIV2_S`, `MOD2_S`, `MOD_POS_CONST`, `MUL_MOD_CONST`, `ADD_MOD_CONST`, `MADD_SSS`, `MUL_SI_ADD_S`, `MUL_SI_ADD_I`, `SUB_CALL_1`, `ADD_RET_FAST`, commutative constant-on-left normalization, and monomorphic field inline caches (`GET_IC`, `SET_IC`).
+  - **Threaded Portable C17 VM, Slab Call Stack & Lazy Error Sync (`src/vm/slots.c`, `src/vm/slots.h`, `src/bytecode/image.c`, `src/extensions/runtime.c`)**:
+    - Computed-goto threaded dispatch under GCC/Clang with portable `switch` fallback; pointer-based (`const Scalar *`) fast paths and `noinline`/`cold` slow-path helpers eliminate 32-byte per-operand stack copies and shrink `run_frames` stack/code footprint into L1 I-cache.
+    - Contiguous 128 KiB chunked `FrameSlab` call-frame stack replacing per-call `calloc`/`free`, with `Frame.func` and `Frame.dest_kind` caching for fast `CALL`/`RET`.
+    - Lazy error/trace synchronization (`bb_sync_frame`) materializes `b->current`, `b->offset`, `frame->site`, and `b->trace` only on faults, throws, and native transitions while preserving exact diagnostics and native stack frames.
+    - GC checks narrowed to allocating ops and `FOP_FALLBACK`.
+  - **Fast Slab Pool Allocator, String COW, Fast Numeric Parsing & Field IC (`src/vm/objects.c`, `src/vm/scalar.c`, `src/vm/members.c`)**:
+    - Per-`BBImage` 64 KiB `PoolSlab` and size-class free lists (`count = 0..8, bytes = 0`) with `bb_object_raw` and inline fast pop in `LIST`/`NEW`, recycled on sweep and freed on shutdown collection/`bb_free`.
+    - Copy-on-write geometric growth for string/bytes concatenation (`bb_concat_cow`) tracked via `HeapObject.refs`, plus a static 256-byte `bb_byte_table` for zero-retention 1-byte string indexing.
+    - Fast stack-buffered decimal integer parser in `parse_number` avoiding `allocate`/`calloc` for short strings.
+    - `bb_field_ic` populates monomorphic field caches on miss while preserving inheritance, private-access, readonly, and immutability checks.
+- Correctness validation:
+  - Added regression test `tests/programs/vm_fastpath_semantics.bb` covering short-circuit boolean side effects, string COW aliasing/self-concat/slicing, negative modulo/div2, polymorphic field IC, inline constructors vs subclasses/readonly instances, and fused loop/call paths.
+  - `make test`: 28/28 selftest suites and 6/6 C unit test binaries passed.
+  - `make sanitize` (ASan + UBSan): 28/28 selftest suites and 6/6 C unit test binaries passed with zero sanitizer findings or leaks.
+  - GCC/Clang cross-compiler parity (`make test-cross-compiler`): all 336 programs matched across GCC 15.2.0 and Clang in all 4 build profiles (`default`, `--strip`, `--release`, `--release --strip`), zero new warnings.
+  - `BBVM_GC_STRESS=1`: passed on `vm_fastpath_semantics.bb`, `cow_ownership.bb`, and `rec_fib.bb`.
+- Benchmark artifacts (controlled back-to-back clean-tree pair on the same machine, GCC 15.2.0, `CFLAGS="-O2 -DNDEBUG"`, CPU affinity `4`, 5 rounds + 2 warmups + 1 memory run, CPython 3.14.4 steady-state 6 warmups + 9 reps):
+  - Baseline (`95f569d`): `benchmarks/optimization/opt8-base-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+  - Candidate (`2ba37c1`): `benchmarks/optimization/opt8-fastvm-linux-x86_64{.json,.md,_summary.csv,_samples.csv,_memory.csv,_steady_samples.csv,_warmup_samples.csv}`
+- Results (controlled pair, median ms; baseline -> candidate, largest size per workload, plus CPython 3.14.4 e2e / steady):
+  - `startup`: BlueBird `0.80 -> 0.64` (1.25x) / BBVM `0.66 -> 0.60` (1.10x) | CPython e2e `10.18`
+  - `int_arith (500000)`: BlueBird `195.71 -> 4.20` (46.57x) / BBVM `208.59 -> 3.77` (55.34x) | CPython `87.90` / steady `76.95` (BBVM 20.42x faster than CPython steady)
+  - `float_arith (200000)`: BlueBird `103.44 -> 3.89` (26.56x) / BBVM `105.47 -> 4.10` (25.70x) | CPython `37.89` / steady `27.33` (BB source 7.02x / BBVM 6.66x faster than CPython steady)
+  - `iter_fib (20000)`: BlueBird `203.26 -> 6.59` (30.87x) / BBVM `221.22 -> 6.31` (35.07x) | CPython `67.82` / steady `54.80` (BBVM 8.69x faster than CPython steady)
+  - `rec_fib (26)`: BlueBird `96.89 -> 4.92` (19.70x) / BBVM `98.63 -> 4.44` (22.22x) | CPython `20.66` / steady `9.55` (BB source 1.94x / BBVM 2.15x faster than CPython steady)
+  - `sieve (5000)`: BlueBird `4.75 -> 1.15` (4.14x) / BBVM `4.90 -> 1.17` (4.17x) | CPython `11.11` / steady `1.04` (startup-floor bound; BBVM 9.5x faster than CPython e2e)
+  - `array_ops (800)`: BlueBird `124.23 -> 3.83` (32.44x) / BBVM `124.13 -> 3.86` (32.19x) | CPython `35.75` / steady `23.68` (BB source 6.18x faster than CPython steady)
+  - `matmul (48)`: BlueBird `56.39 -> 3.05` (18.50x) / BBVM `57.53 -> 2.54` (22.62x) | CPython `26.82` / steady `13.85` (BBVM 5.44x faster than CPython steady)
+  - `call_overhead (500000)`: BlueBird `168.38 -> 6.78` (24.84x) / BBVM `162.43 -> 6.82` (23.80x) | CPython `46.71` / steady `35.36` (BB source 5.22x faster than CPython steady)
+  - `string_build (20000)`: BlueBird `33.33 -> 1.80` (18.50x) / BBVM `32.19 -> 1.33` (24.28x) | CPython `21.41` / steady `10.60` (BBVM 7.99x faster than CPython steady)
+  - `object_alloc (200000)`: BlueBird `204.47 -> 4.62` (44.26x) / BBVM `208.09 -> 4.35` (47.85x) | CPython `42.20` / steady `36.95` (BBVM 8.50x faster than CPython steady)
+  - `gc_pressure (300000)`: BlueBird `198.40 -> 6.91` (28.71x) / BBVM `207.31 -> 6.67` (31.07x) | CPython `57.97` / steady `45.52` (BBVM 6.82x faster than CPython steady)
+  - `insertion_sort (768)`: BlueBird `83.93 -> 2.91` (28.80x) / BBVM `88.50 -> 2.74` (32.28x) | CPython `28.32` / steady `17.21` (BBVM 6.28x faster than CPython steady)
+  - `collatz (4000)`: BlueBird `122.12 -> 3.73` (32.76x) / BBVM `129.09 -> 3.51` (36.81x) | CPython `42.98` / steady `29.05` (BBVM 8.28x faster than CPython steady)
+  - `nested_loops (600)`: BlueBird `103.85 -> 3.63` (28.60x) / BBVM `104.82 -> 3.42` (30.65x) | CPython `34.96` / steady `27.84` (BBVM 8.14x faster than CPython steady)
+  - `slot_pressure (100000)`: BlueBird `152.38 -> 4.01` (37.97x) / BBVM `162.38 -> 3.83` (42.42x) | CPython `34.73` / steady `26.01` (BBVM 6.80x faster than CPython steady)
+  - Aggregate across all 60 non-startup cells vs baseline (`95f569d`): geomean speedup **23.05x** (median **25.67x**, range **2.41x to 55.34x**, zero regressions). BlueBird source (30 cells): geomean **21.67x** (median 24.90x). Standalone BBVM (30 cells): geomean **24.52x** (median 26.65x).
+  - Aggregate vs CPython 3.14.4 across all 30 non-startup cells: BlueBird source is **9.47x faster** end-to-end (geomean; range 4.20x–20.92x) and **4.62x faster** than CPython in-process steady-state (geomean); standalone BBVM is **10.32x faster** end-to-end (geomean; range 4.65x–23.32x) and **5.03x faster** than CPython in-process steady-state (geomean).
+  - Peak RSS delta vs baseline: median `+120 KB`, range `-488 KB` to `+260 KB`.
