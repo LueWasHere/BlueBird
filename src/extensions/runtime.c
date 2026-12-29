@@ -372,10 +372,16 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
         return fail(c, "invalid callback arguments");
     BBImage *b = c->image;
     Block *mark = b->blocks;
+    FrameSlab *saved_slab = b->frame_slab;
+    size_t saved_pos = b->frame_pos;
+    Frame *saved_active = b->active_frame;
     Id depth = b->trace_depth, current = b->current;
     size_t offset = b->offset;
     if (setjmp(c->trap)) {
         active = c;
+        b->frame_slab = saved_slab;
+        b->frame_pos = saved_pos;
+        b->active_frame = saved_active;
         release_until(b, mark);
         return fail(c, "callback failed");
     }
@@ -390,6 +396,9 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
     BBStatus status = bb_callback(b, c->frame, c->globals, target.length,
                                   args, (Id)count, out != NULL, &result);
     active = c;
+    b->frame_slab = saved_slab;
+    b->frame_pos = saved_pos;
+    b->active_frame = saved_active;
     release_until(b, mark);
     if (status == BB_PANIC) return fail(c, "callback failed");
     b->trace_depth = depth;

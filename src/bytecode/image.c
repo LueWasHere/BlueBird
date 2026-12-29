@@ -91,6 +91,7 @@ static void describe_location(BBImage *b) {
 }
 
 _Noreturn void reject(BBImage *b, const char *message) {
+    if (b->active_frame) bb_sync_frame(b);
     if (b->native_trap) {
         if (b->error != message) snprintf(b->error, b->capacity, "%s", message);
         longjmp(*b->native_trap, 1);
@@ -150,9 +151,18 @@ void bb_free(BBImage *b) {
     if (b->native) return;
     for (Id i = 0; i < b->runtime_error_count; i++) free(b->runtime_errors[i]);
     free(b->runtime_errors);
-    if (b->fn)
-        for (Id i = 0; i < b->functions; i++) free(b->fn[i].ins);
+    if (b->fn) {
+        for (Id i = 0; i < b->functions; i++) {
+            free(b->fn[i].ins);
+            free(b->fn[i].fast);
+            free(b->fn[i].fast_pc);
+            free(b->fn[i].ics);
+        }
+    }
+    free(b->mod_consts);
     free(b->constant_values);
+    bb_free_frames(b);
+    bb_free_pools(b);
     release_until(b, NULL);
     free(b->bytes);
     free(b);

@@ -298,9 +298,37 @@ void bb_print(BBImage *b, Scalar v) {
 }
 
 static Scalar parse_number(BBImage *b, Scalar value) {
-    Block *mark = b->blocks;
-    char *text = allocate(b, (size_t)value.length + 1, 1);
-    memcpy(text, value.text, value.length);
+    // Fast path for plain non-empty ASCII decimal integers without whitespace.
+    if (value.length >= 1 && value.length <= 18) {
+        const unsigned char *s = value.text;
+        Id len = value.length, i = 0;
+        bool neg = false;
+        if (s[0] == '-') { neg = true; i = 1; }
+        else if (s[0] == '+') { i = 1; }
+        if (i < len) {
+            uint64_t acc = 0;
+            bool ok = true;
+            for (; i < len; i++) {
+                unsigned c = (unsigned)(s[i] - '0');
+                if (c > 9) { ok = false; break; }
+                acc = acc * 10 + c;
+            }
+            if (ok) {
+                return (Scalar){.type=SIGNED, .i=neg ? -(int64_t)acc : (int64_t)acc};
+            }
+        }
+    }
+    char stack_buf[64];
+    Block *mark = NULL;
+    char *text;
+    if (value.length < sizeof stack_buf) {
+        text = stack_buf;
+    } else {
+        mark = b->blocks;
+        text = allocate(b, (size_t)value.length + 1, 1);
+    }
+    if (value.length) memcpy(text, value.text, value.length);
+    text[value.length] = 0;
     // Validate the complete decimal grammar before choosing a libc converter.
     // In particular, an 'e' inside a hex number must never select strtod.
     const char *start = text + strspn(text, " \t\n\r\f\v");
@@ -339,7 +367,7 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     if (errno == ERANGE && !floating) reject(b, "integer overflow");
     if (floating && errno == ERANGE && result.real != 0 && fabs(result.real) < DBL_MIN) errno = 0;
     if (errno || (floating && !isfinite(result.real))) reject(b, "invalid float");
-    release_until(b, mark);
+    if (mark) release_until(b, mark);
     return result;
 }
 

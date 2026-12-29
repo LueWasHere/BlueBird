@@ -16,7 +16,7 @@ struct Node {
     Node *left, *right, *body, *next, *args, *function, *otherwise;
     int slot_count;
     int entry, discard, through_ref, retain_ref;
-    int global, shared, referenced;
+    int global, shared, referenced, mutated, returns_ref;
     Node *binding;
     int immutable, declaration, slot, limit, addressed;
 };
