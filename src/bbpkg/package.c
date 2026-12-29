@@ -374,6 +374,19 @@ static bool collect_declared_spec(const ModuleMeta *meta,
     return true;
 }
 
+static void format_native_targets(char rels[MAX_MODULE_FILES][256],
+                                  const unsigned masks[MAX_MODULE_FILES], size_t count,
+                                  char *out, size_t cap) {
+    size_t used = 0;
+    out[0] = '\0';
+    for (size_t i = 0; i < count; i++) {
+        if (masks[i] == 0) continue;
+        int w = snprintf(out + used, cap - used, "%s%s", used ? ", " : "", rels[i]);
+        if (w < 0 || (size_t)w >= cap - used) break;
+        used += (size_t)w;
+    }
+}
+
 static bool load_pkg_from_dir(const char *dir_path, const char *expected_name,
                               LoadedPkg *out, char *err, size_t err_cap) {
     memset(out, 0, sizeof *out);
@@ -451,9 +464,11 @@ static bool load_pkg_from_dir(const char *dir_path, const char *expected_name,
         out->file_count++;
     }
     if (out->meta.has_native && native_found == 0) {
+        char checked[512];
+        format_native_targets(rels, masks, count, checked, sizeof checked);
+        snprintf(err, err_cap, "module '%s' has no built native library for any declared target (checked: %s)",
+                 out->meta.name, checked);
         free_loaded_pkg(out);
-        snprintf(err, err_cap, "module '%s' has no built native library for any declared target",
-                 out->meta.name);
         return false;
     }
     compute_tree_sha256(out);
@@ -590,9 +605,11 @@ static bool load_pkg_from_archive_bytes(const uint8_t *bytes, size_t size,
 
     bb_zip_free(&arc);
     if (out->meta.has_native && native_found == 0) {
+        char expected[512];
+        format_native_targets(rels, masks, declared_count, expected, sizeof expected);
+        snprintf(err, err_cap, "archive for '%s' contains no native library for any declared target (expected: %s)",
+                 out->meta.name, expected);
         free_loaded_pkg(out);
-        snprintf(err, err_cap, "archive for '%s' contains no native library for any declared target",
-                 out->meta.name);
         return false;
     }
     compute_tree_sha256(out);
