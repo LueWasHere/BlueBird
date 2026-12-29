@@ -5,11 +5,19 @@
    Type zero is an empty binding and can never be read as a value. */
 enum { BOOLEAN = 1, SIGNED = 5, UNSIGNED = 9, FLOATING = 11, STRING = 15, LIST = 16, DICT = 17, CLASS = 19, CALLABLE = 20, BOX = 21, ALIAS = 22, PREPARED = 23, FILE_HANDLE = 24, RESOURCE = 25, BYTES = 26 };
 struct Scalar {
-    Id type, length;
-    struct HeapObject *object;
-    bool readonly;
-    union { int64_t i; uint64_t u; double real; const unsigned char *text; };
+    Id type;
+    uint32_t length : 30;
+    uint32_t readonly : 1;
+    uint32_t owned : 1;
+    union {
+        int64_t i;
+        uint64_t u;
+        double real;
+        const unsigned char *text;
+        struct HeapObject *object;
+    };
 };
+_Static_assert(sizeof(struct Scalar) == 16, "Scalar must be 16 bytes");
 
 Scalar bb_constant(BBImage *b, Id id);
 Scalar bb_cast(BBImage *b, Id type, Scalar value);
@@ -18,31 +26,111 @@ Scalar bb_operation(BBImage *b, Id op, Scalar left, Scalar right);
 void bb_print(BBImage *b, Scalar value);
 
 enum { FINALIZE_NONE = 0, FINALIZE_FILE = 1, FINALIZE_RESOURCE = 2 };
+enum { ELEM_SCALAR = 0, ELEM_I64 = 1, ELEM_F64 = 2, ELEM_EMPTY = 3 };
+
+struct PoolSlab {
+    struct PoolSlab *next;
+    uint64_t alloc_bits[POOL_BITMAP_WORDS];
+    uint64_t mark_bits[POOL_BITMAP_WORDS];
+    uint64_t last_mask;
+    uint16_t stride;
+    uint16_t capacity;
+    uint16_t bump;
+    uint16_t scan_word;
+    uint16_t live_count;
+    uint16_t words;
+    uint8_t cls;
+    uint8_t has_finalizer;
+    max_align_t data[];
+};
 
 typedef struct HeapObject {
-    struct HeapObject *next, *gray;
-    size_t bytes;
-    Id count, trace_depth, refs;
+    struct HeapObject *gray;
+    void *link; /* next in b->heap when pool_class == 0; owning PoolSlab * when pooled */
+    Id bytes;
+    Id count;
+    Id refs;
+    union {
+        Id cap;
+        Id trace_depth;
+    };
     Binding binding;
-    bool marked;
-    uint8_t finalizer;
+    uint16_t slot_idx;
     uint8_t pool_class;
+    uint8_t elem_kind;
+    uint8_t finalizer;
+    uint8_t marked;
+    uint16_t pad_;
     Scalar items[];
 } HeapObject;
+_Static_assert(sizeof(HeapObject) == 48, "HeapObject must be 48 bytes");
 
 extern const unsigned char bb_byte_table[256];
+extern const uint16_t bb_pool_strides[NUM_POOL_CLASSES];
+extern const uint8_t bb_size_class[33];
 
-/* Collections and heap-owned strings/bytes participate in copy-on-write
-   ownership. Counts are exact after each GC and only increase between GCs,
-   so refs==1 proves exclusive ownership. */
+static inline void bb_set_finalizer(BBImage *b, HeapObject *o, uint8_t kind) {
+    o->finalizer = kind;
+    b->has_finalizers = true;
+    if (o->pool_class) ((PoolSlab *)o->link)->has_finalizer = 1;
+}
+
+static inline HeapObject *bb_alloc_pooled_fast(BBImage *b, Id count, uint8_t cls) {
+    PoolSlab *s = b->cur_slab[cls];
+    if (s && s->bump < s->capacity) {
+        size_t stride = s->stride;
+        if (stride <= MAX_MEMORY - b->live) {
+            uint16_t idx = s->bump++;
+            s->alloc_bits[idx >> 6] |= UINT64_C(1) << (idx & 63);
+            s->live_count++;
+            HeapObject *o = (HeapObject *)((unsigned char *)s->data + (size_t)idx * stride);
+            o->gray = NULL;
+            o->link = s;
+            o->bytes = (Id)stride;
+            o->count = count;
+            o->refs = 0;
+            o->cap = 0;
+            o->binding = (Binding){0};
+            o->slot_idx = idx;
+            o->pool_class = (uint8_t)(cls + 1);
+            o->elem_kind = ELEM_SCALAR;
+            o->finalizer = FINALIZE_NONE;
+            o->marked = 0;
+            b->live += stride;
+            return o;
+        }
+    }
+    return NULL;
+}
+
+static inline Scalar bb_list_get(const HeapObject *o, Id idx) {
+    if (o->elem_kind == ELEM_I64) return (Scalar){.type=SIGNED, .i=((const int64_t *)o->items)[idx]};
+    if (o->elem_kind == ELEM_F64) return (Scalar){.type=FLOATING, .real=((const double *)o->items)[idx]};
+    return o->items[idx];
+}
+
+static inline const unsigned char *bb_bytes(Scalar v) {
+    return v.owned ? (const unsigned char *)v.object->items : v.text;
+}
+
+static inline const unsigned char *bb_text(Scalar v) {
+    if (!v.owned) return v.text;
+    if (v.object->trace_depth) v = v.object->items[0];
+    return v.owned ? (const unsigned char *)v.object->items : v.text;
+}
+
+/* Collections and heap-owned buffers participate in copy-on-write ownership.
+   Counts are exact after each GC and only increase between GCs, so refs==1
+   proves exclusive ownership. */
 static inline void bb_retain(Scalar v) {
-    if ((v.type == LIST || v.type == DICT || v.type == STRING || v.type == BYTES) &&
-        v.object && v.object->refs < UINT32_MAX)
+    if (v.owned && v.object->refs < UINT32_MAX)
         v.object->refs++;
 }
 
 static inline void bb_slot_set(Scalar *slot, Scalar value) {
-    if (slot->type != value.type || slot->object != value.object) bb_retain(value);
+    if (slot->type != value.type || slot->owned != value.owned ||
+        (value.owned && slot->object != value.object))
+        bb_retain(value);
     *slot = value;
 }
 
@@ -53,11 +141,12 @@ struct Frame {
     size_t saved_pos;
     Id fn, site, dest, depth, ip;
     uint8_t dest_kind;
+    uint16_t stage;
     const FastIns *saved_fast;
     Scalar pending;
-    Id stage;
     Scalar slots[];
 };
+_Static_assert(offsetof(struct Frame, slots) % 16 == 0, "Frame.slots must be 16-byte aligned");
 
 Scalar bb_file_op(BBImage *b, Frame *frame, Scalar *globals, Id op, Scalar path, Scalar data);
 Scalar bb_open_file(BBImage *b, Frame *frame, Scalar *globals, Id error, Scalar path, Scalar mode);

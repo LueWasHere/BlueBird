@@ -38,8 +38,9 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
         bb_retain(item);
         o->items[i] = item;
     }
+    v.owned = 1;
     v.object = o;
-    v.readonly = false;
+    v.readonly = 0;
     return v;
 }
 
@@ -115,9 +116,10 @@ Scalar bb_field_ic(BBImage *b, Scalar receiver, Id name, Scalar *value, FieldIC 
         if (c.length == 4 && !memcmp(s, "type", 4))
             return bb_error_name(b, receiver.type);
         if (c.length == 7 && !memcmp(s, "message", 7)) {
-            if (receiver.object && receiver.object->trace_depth)
+            if (receiver.owned && receiver.object->trace_depth)
                 receiver = receiver.object->items[0];
             receiver.type = STRING;
+            receiver.readonly = 0;
             return receiver;
         }
     }

@@ -91,7 +91,7 @@ static COLD_NOINLINE Frame *alloc_frame_slow(BBImage *b, size_t need) {
     size_t cap = need > target ? need : target;
     size_t bytes = sizeof(FrameSlab) + cap;
     if (bytes > MAX_MEMORY - b->allocated) reject(b, "image memory limit exceeded");
-    FrameSlab *ns = malloc(bytes);
+    FrameSlab *ns = calloc(1, bytes);
     if (!ns) reject(b, "out of memory");
     b->allocated += bytes;
     ns->cap = cap;
@@ -128,15 +128,29 @@ static inline Frame *alloc_frame_bytes(BBImage *b, size_t need) {
     return alloc_frame_slow(b, need);
 }
 
+static inline void set_i64_slot(Scalar *s, int64_t v) {
+    s->type = SIGNED;
+    s->length = 0;
+    s->readonly = 0;
+    s->owned = 0;
+    s->i = v;
+}
+
 static inline void zero_slots(Scalar *slots, Id start, Id end) {
-    if (end - start <= 8) {
-        for (Id i = start; i < end; i++) {
-            slots[i].type = 0;
-            slots[i].object = NULL;
-            slots[i].readonly = false;
+    Id n = end - start;
+    if (LIKELY(n <= 8)) {
+        Scalar *p = slots + start;
+        /* Clear the 8-byte header (type + flags/owned) per 16-byte Scalar.
+           FrameSlab is calloc-initialized so payload bytes are never indeterminate,
+           and strided header writes avoid GCC emitting rep stosq on small frames. */
+        for (Id i = 0; i < n; i++) {
+            p[i].type = 0;
+            p[i].length = 0;
+            p[i].readonly = 0;
+            p[i].owned = 0;
         }
     } else {
-        memset(slots + start, 0, (size_t)(end - start) * sizeof(Scalar));
+        memset(slots + start, 0, (size_t)n * sizeof(Scalar));
     }
 }
 
@@ -256,12 +270,12 @@ static Scalar source(BBImage *b, Frame *frame, Scalar *globals, Id mode, Id x, I
 
 static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
     char msg[1024], detail[900];
-    display_fragment(detail, sizeof detail, value.text, value.length);
+    display_fragment(detail, sizeof detail, bb_text(value), value.length);
     snprintf(msg, sizeof msg, "%s: %s", kind, detail);
     if (value.type >= 256) {
         Scalar name = bb_error_name(b, value.type);
         size_t used = strlen(msg);
-        snprintf(msg + used, sizeof msg - used, " (%.*s)", (int)name.length, (const char *)name.text);
+        snprintf(msg + used, sizeof msg - used, " (%.*s)", (int)name.length, (const char *)bb_bytes(name));
     } else {
         size_t used = strlen(msg);
         snprintf(msg + used, sizeof msg - used, " (Error)");
@@ -270,12 +284,13 @@ static _Noreturn void report(BBImage *b, const char *kind, Scalar value) {
 }
 
 static Scalar save_trace(BBImage *b, Scalar error) {
-    if (!error.object || !error.object->trace_depth) {
+    if (!error.owned || !error.object->trace_depth) {
         size_t bytes = b->trace_depth * sizeof(TraceSite);
         HeapObject *saved = bb_object(b, 1, bytes);
         saved->items[0] = error;
         saved->trace_depth = b->trace_depth;
         memcpy(saved->items + 1, b->trace, bytes);
+        error.owned = 1;
         error.object = saved;
     }
     return error;
@@ -307,7 +322,7 @@ static Frame *propagate(BBImage *b, Frame *frame, Scalar error, Frame *stop, Sca
         *out = save_trace(b, error);
         return NULL;
     }
-    if (error.object && error.object->trace_depth) {
+    if (error.owned && error.object->trace_depth) {
         b->trace_depth = error.object->trace_depth;
         memcpy(b->trace, error.object->items + 1, b->trace_depth * sizeof(TraceSite));
         Id source_depth = b->trace_depth;
@@ -341,7 +356,7 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
     Class c = b->class[id];
     if (!frame->stage) {
         if (parent && parent->type) reject(b, "base already initialized");
-        bb_slot_set(&frame->pending, (Scalar){.type=c.type, .object=bb_object(b, c.fields + c.count, 0)});
+        bb_slot_set(&frame->pending, (Scalar){.type=c.type, .owned=1, .object=bb_object(b, c.fields + c.count, 0)});
         if (c.defaults_empty) frame->stage = 1;
     }
     while (frame->stage < 2) {
@@ -916,32 +931,28 @@ static inline int64_t mod_pos_const(int64_t v, const ModMagic *mm) {
 }
 
 static inline HeapObject *alloc_small_fast(BBImage *b, Id cnt) {
-    size_t size = sizeof(HeapObject) + cnt * sizeof(Scalar);
-    HeapObject *o = b->free_lists[cnt];
-    if (LIKELY(o && size <= MAX_MEMORY - b->live)) {
-        b->free_lists[cnt] = o->next;
-        o->gray = NULL;
-        o->bytes = size;
-        o->count = cnt;
-        o->trace_depth = 0;
-        o->refs = 0;
-        o->binding = (Binding){0};
-        o->marked = false;
-        o->finalizer = FINALIZE_NONE;
-        o->pool_class = (uint8_t)(cnt + 1);
-        o->next = b->heap;
-        b->heap = o;
-        b->live += size;
-        return o;
+    size_t size = sizeof(HeapObject) + (size_t)cnt * sizeof(Scalar);
+    if (LIKELY(size <= 512)) {
+        HeapObject *o = bb_alloc_pooled_fast(b, cnt, bb_size_class[(size + 15) >> 4]);
+        if (LIKELY(o != NULL)) return o;
     }
     return bb_object_raw(b, cnt, 0);
+}
+
+static inline HeapObject *alloc_bytes_fast(BBImage *b, size_t bytes) {
+    size_t size = sizeof(HeapObject) + bytes;
+    if (LIKELY(size <= 512)) {
+        HeapObject *o = bb_alloc_pooled_fast(b, 0, bb_size_class[(size + 15) >> 4]);
+        if (LIKELY(o != NULL)) return o;
+    }
+    return bb_object_raw(b, 0, bytes);
 }
 
 #define STORE_I64(idx, dk, val) do { \
     Scalar *dst_ = slots + (idx); \
     if (LIKELY((dk) <= DEST_I64)) { \
         if (LIKELY(dst_->type == SIGNED)) { dst_->i = (val); } \
-        else if (LIKELY(dst_->type != BOX)) { dst_->type = SIGNED; dst_->object = NULL; dst_->readonly = false; dst_->i = (val); } \
+        else if (LIKELY(dst_->type != BOX)) { *dst_ = (Scalar){.type=SIGNED, .i=(val)}; } \
         else slow_store_i64(b, frame, pc, (idx), (val)); \
     } else slow_store_i64(b, frame, pc, (idx), (val)); \
 } while (0)
@@ -950,7 +961,7 @@ static inline HeapObject *alloc_small_fast(BBImage *b, Id cnt) {
     Scalar *dst_ = slots + (idx); \
     if (LIKELY((dk) == DEST_PLAIN || (dk) == DEST_F64)) { \
         if (LIKELY(dst_->type == FLOATING)) { dst_->real = (val); } \
-        else if (LIKELY(dst_->type != BOX)) { dst_->type = FLOATING; dst_->object = NULL; dst_->readonly = false; dst_->real = (val); } \
+        else if (LIKELY(dst_->type != BOX)) { *dst_ = (Scalar){.type=FLOATING, .real=(val)}; } \
         else slow_store_f64(b, frame, pc, (idx), (val)); \
     } else slow_store_f64(b, frame, pc, (idx), (val)); \
 } while (0)
@@ -958,7 +969,7 @@ static inline HeapObject *alloc_small_fast(BBImage *b, Id cnt) {
 #define STORE_BOOL(idx, val) do { \
     Scalar *dst_ = slots + (idx); \
     if (LIKELY(dst_->type == BOOLEAN)) { dst_->i = (val); } \
-    else if (LIKELY(dst_->type != BOX)) { dst_->type = BOOLEAN; dst_->object = NULL; dst_->readonly = false; dst_->i = (val); } \
+    else if (LIKELY(dst_->type != BOX)) { *dst_ = (Scalar){.type=BOOLEAN, .i=(val)}; } \
     else slow_store_bool(b, frame, pc, (idx), (val)); \
 } while (0)
 
@@ -1124,9 +1135,7 @@ vm_dispatch_switch:
         VM_NEXT();
 
     VM_CASE(FOP_RESET):
-        slots[pc->a].type = 0;
-        slots[pc->a].object = NULL;
-        slots[pc->a].readonly = false;
+        slots[pc->a] = (Scalar){0};
         VM_NEXT();
 
     VM_CASE(FOP_MOV_SI):
@@ -1184,12 +1193,12 @@ vm_dispatch_switch:
             slow_reject(b, frame, pc, "float overflow");
         }
         if (pc->op == FOP_ADD_DYN_SS && pc->a == pc->b && pc->flags == DEST_PLAIN &&
-            x->type == STRING && y->type == STRING && x->object && x->object->refs == 1 &&
-            !x->object->count && x->text == (const unsigned char *)x->object->items && !b->stress) {
+            x->type == STRING && y->type == STRING && x->owned && x->object->refs == 1 &&
+            !x->object->count && !b->stress) {
             size_t cur = x->length, rlen = y->length, need = cur + rlen;
             size_t cap = x->object->bytes - sizeof(HeapObject);
             if (LIKELY(need <= cap)) {
-                if (rlen) memmove((unsigned char *)x->object->items + cur, y->text, rlen);
+                if (rlen) memmove((unsigned char *)x->object->items + cur, bb_bytes(*y), rlen);
                 slots[pc->a].length = (Id)need;
                 VM_NEXT();
             }
@@ -1289,9 +1298,8 @@ vm_dispatch_switch:
         if (LIKELY(pc->a == pc->b && pc->flags == DEST_PLAIN && !b->stress)) {
             Scalar *dst = slots + pc->a;
             const Scalar *rhs = b->constant_values + pc->aux.u.u0;
-            if (LIKELY(dst->type == STRING && dst->object && dst->object->refs == 1 &&
-                       !dst->object->count &&
-                       dst->text == (const unsigned char *)dst->object->items)) {
+            if (LIKELY(dst->type == STRING && dst->owned && dst->object->refs == 1 &&
+                       !dst->object->count)) {
                 size_t cur = dst->length, rlen = rhs->length, need = cur + rlen;
                 size_t cap = dst->object->bytes - sizeof(HeapObject);
                 if (LIKELY(need <= cap)) {
@@ -1501,10 +1509,17 @@ vm_dispatch_switch:
     VM_CASE(FOP_INDEX_EQ_SI_JF): {
         const Scalar *col = slots + pc->a, *idx = slots + pc->b;
         if (LIKELY(col->type == LIST && idx->type == SIGNED && (uint64_t)idx->i < col->length)) {
-            const Scalar *item = col->object->items + idx->i;
-            if (LIKELY(item->type == SIGNED)) {
-                if (item->i != (int8_t)pc->flags) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
+            const HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64)) {
+                if (((const int64_t *)o->items)[idx->i] != (int8_t)pc->flags) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
                 VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR) {
+                const Scalar *item = o->items + idx->i;
+                if (LIKELY(item->type == SIGNED)) {
+                    if (item->i != (int8_t)pc->flags) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
+                    VM_NEXT();
+                }
             }
         }
         if (slow_index_eq_si_jf(b, frame, pc)) { pc = base_pc + pc->aux.u.u0; VM_DISPATCH(); }
@@ -1782,17 +1797,9 @@ vm_dispatch_switch:
             child->dest_kind = pc->flags;
             child->depth = frame->depth + 1;
             child->saved_fast = NULL;
-            child->pending.type = 0;
-            child->pending.object = NULL;
+            child->pending = (Scalar){0};
             child->stage = 0;
-            if (LIKELY(a0->type == SIGNED)) {
-                child->slots[0].type = SIGNED;
-                child->slots[0].object = NULL;
-                child->slots[0].readonly = false;
-                child->slots[0].i = a0->i;
-            } else {
-                child->slots[0] = *a0;
-            }
+            child->slots[0] = *a0;
             if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, fn_total_slots(callee));
             frame = child;
             f = callee;
@@ -1822,13 +1829,9 @@ vm_dispatch_switch:
             child->dest_kind = pc->flags;
             child->depth = frame->depth + 1;
             child->saved_fast = NULL;
-            child->pending.type = 0;
-            child->pending.object = NULL;
+            child->pending = (Scalar){0};
             child->stage = 0;
-            child->slots[0].type = SIGNED;
-            child->slots[0].object = NULL;
-            child->slots[0].readonly = false;
-            child->slots[0].i = arg_val;
+            set_i64_slot(child->slots, arg_val);
             if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 1, fn_total_slots(callee));
             frame = child;
             f = callee;
@@ -1860,22 +1863,10 @@ vm_dispatch_switch:
             child->dest_kind = pc->flags;
             child->depth = frame->depth + 1;
             child->saved_fast = NULL;
-            child->pending.type = 0;
-            child->pending.object = NULL;
+            child->pending = (Scalar){0};
             child->stage = 0;
-            if (LIKELY(a0->type == SIGNED && a1->type == SIGNED)) {
-                child->slots[0].type = SIGNED;
-                child->slots[0].object = NULL;
-                child->slots[0].readonly = false;
-                child->slots[0].i = a0->i;
-                child->slots[1].type = SIGNED;
-                child->slots[1].object = NULL;
-                child->slots[1].readonly = false;
-                child->slots[1].i = a1->i;
-            } else {
-                child->slots[0] = *a0;
-                child->slots[1] = *a1;
-            }
+            child->slots[0] = *a0;
+            child->slots[1] = *a1;
             if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, 2, fn_total_slots(callee));
             frame = child;
             f = callee;
@@ -1909,8 +1900,7 @@ vm_dispatch_switch:
                 child->dest_kind = pc->flags;
                 child->depth = frame->depth + 1;
                 child->saved_fast = NULL;
-                child->pending.type = 0;
-                child->pending.object = NULL;
+                child->pending = (Scalar){0};
                 child->stage = 0;
                 for (Id i = 0; i < arity; i++) child->slots[i] = slots[pc->b + i];
                 if (!(callee->fast_flags & FN_NO_ALLOC)) zero_slots(child->slots, arity, fn_total_slots(callee));
@@ -1947,7 +1937,7 @@ vm_dispatch_switch:
                     Scalar *dst = slots + dest;
                     if (LIKELY(dk <= DEST_I64)) {
                         if (LIKELY(dst->type == SIGNED)) { dst->i = r; }
-                        else if (LIKELY(dst->type != BOX)) { dst->type = SIGNED; dst->object = NULL; dst->readonly = false; dst->i = r; }
+                        else if (LIKELY(dst->type != BOX)) { *dst = (Scalar){.type=SIGNED, .i=r}; }
                         else slow_store_i64(b, frame, caller->saved_fast, dest, r);
                     } else slow_store_i64(b, frame, caller->saved_fast, dest, r);
                 }
@@ -2004,7 +1994,7 @@ vm_dispatch_switch:
                 Scalar *dst = slots + dest;
                 if (LIKELY(dk <= DEST_I64)) {
                     if (LIKELY(dst->type == SIGNED)) { dst->i = r; }
-                    else if (LIKELY(dst->type != BOX)) { dst->type = SIGNED; dst->object = NULL; dst->readonly = false; dst->i = r; }
+                    else if (LIKELY(dst->type != BOX)) { *dst = (Scalar){.type=SIGNED, .i=r}; }
                     else slow_store_i64(b, frame, caller->saved_fast, dest, r);
                 } else slow_store_i64(b, frame, caller->saved_fast, dest, r);
             }
@@ -2071,23 +2061,35 @@ vm_dispatch_switch:
     VM_CASE(FOP_INDEX_SS): {
         const Scalar *col = slots + pc->b, *idx = slots + pc->c;
         if (LIKELY(col->type == LIST && idx->type == SIGNED && (uint64_t)idx->i < col->length)) {
-            const Scalar *item = col->object->items + idx->i;
-            if (LIKELY(item->type == SIGNED && pc->flags <= DEST_I64)) {
-                STORE_I64(pc->a, pc->flags, item->i);
+            const HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64 && pc->flags <= DEST_I64)) {
+                STORE_I64(pc->a, pc->flags, ((const int64_t *)o->items)[idx->i]);
                 VM_NEXT();
             }
-            if (LIKELY(item->type < LIST && pc->flags == DEST_PLAIN && slots[pc->a].type != BOX)) {
-                slots[pc->a] = *item;
+            if (o->elem_kind == ELEM_F64 && (pc->flags == DEST_PLAIN || pc->flags == DEST_F64)) {
+                STORE_F64(pc->a, pc->flags, ((const double *)o->items)[idx->i]);
                 VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR) {
+                const Scalar *item = o->items + idx->i;
+                if (LIKELY(item->type == SIGNED && pc->flags <= DEST_I64)) {
+                    STORE_I64(pc->a, pc->flags, item->i);
+                    VM_NEXT();
+                }
+                if (LIKELY(item->type < LIST && pc->flags == DEST_PLAIN && slots[pc->a].type != BOX)) {
+                    slots[pc->a] = *item;
+                    VM_NEXT();
+                }
             }
         } else if (col->type == STRING && idx->type == SIGNED && (uint64_t)idx->i < col->length &&
                    pc->flags == DEST_PLAIN && slots[pc->a].type != BOX) {
+            const unsigned char *p = col->owned ? (const unsigned char *)col->object->items : col->text;
             Scalar *dst = slots + pc->a;
             dst->type = STRING;
             dst->length = 1;
-            dst->object = NULL;
-            dst->readonly = false;
-            dst->text = bb_byte_table + col->text[idx->i];
+            dst->readonly = 0;
+            dst->owned = 0;
+            dst->text = bb_byte_table + p[idx->i];
             VM_NEXT();
         }
         slow_index_ss(b, frame, pc);
@@ -2098,14 +2100,25 @@ vm_dispatch_switch:
         const Scalar *col = slots + pc->b;
         int64_t idx = pc->aux.imm;
         if (LIKELY(col->type == LIST && (uint64_t)idx < col->length)) {
-            const Scalar *item = col->object->items + idx;
-            if (LIKELY(item->type == SIGNED && pc->flags <= DEST_I64)) {
-                STORE_I64(pc->a, pc->flags, item->i);
+            const HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64 && pc->flags <= DEST_I64)) {
+                STORE_I64(pc->a, pc->flags, ((const int64_t *)o->items)[idx]);
                 VM_NEXT();
             }
-            if (LIKELY(item->type < LIST && pc->flags == DEST_PLAIN && slots[pc->a].type != BOX)) {
-                slots[pc->a] = *item;
+            if (o->elem_kind == ELEM_F64 && (pc->flags == DEST_PLAIN || pc->flags == DEST_F64)) {
+                STORE_F64(pc->a, pc->flags, ((const double *)o->items)[idx]);
                 VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR) {
+                const Scalar *item = o->items + idx;
+                if (LIKELY(item->type == SIGNED && pc->flags <= DEST_I64)) {
+                    STORE_I64(pc->a, pc->flags, item->i);
+                    VM_NEXT();
+                }
+                if (LIKELY(item->type < LIST && pc->flags == DEST_PLAIN && slots[pc->a].type != BOX)) {
+                    slots[pc->a] = *item;
+                    VM_NEXT();
+                }
             }
         }
         slow_index_si(b, frame, pc);
@@ -2116,15 +2129,20 @@ vm_dispatch_switch:
         Scalar *col = slots + pc->a;
         const Scalar *idx = slots + pc->b, *val = slots + pc->c;
         if (LIKELY(col->type == LIST && col->object->refs == 1 &&
-                   idx->type == SIGNED && (uint64_t)idx->i < col->length &&
-                   val->type != 0 && val->type < LIST)) {
-            Scalar *item = col->object->items + idx->i;
-            if (LIKELY(val->type == SIGNED && item->type == SIGNED)) {
-                item->i = val->i;
-            } else {
-                *item = *val;
+                   idx->type == SIGNED && (uint64_t)idx->i < col->length)) {
+            HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64 && val->type == SIGNED)) {
+                ((int64_t *)o->items)[idx->i] = val->i;
+                VM_NEXT();
             }
-            VM_NEXT();
+            if (o->elem_kind == ELEM_F64 && val->type == FLOATING) {
+                ((double *)o->items)[idx->i] = val->real;
+                VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR && val->type != 0 && val->type < LIST) {
+                o->items[idx->i] = *val;
+                VM_NEXT();
+            }
         }
         MAYBE_GC();
         frame->saved_fast = pc; b->active_frame = frame;
@@ -2138,13 +2156,15 @@ vm_dispatch_switch:
         const Scalar *idx = slots + pc->b;
         if (LIKELY(col->type == LIST && col->object->refs == 1 &&
                    idx->type == SIGNED && (uint64_t)idx->i < col->length)) {
-            Scalar *item = col->object->items + idx->i;
-            if (LIKELY(item->type == SIGNED)) {
-                item->i = pc->aux.imm;
-            } else {
-                item->type = SIGNED; item->object = NULL; item->readonly = false; item->i = pc->aux.imm;
+            HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64)) {
+                ((int64_t *)o->items)[idx->i] = pc->aux.imm;
+                VM_NEXT();
             }
-            VM_NEXT();
+            if (o->elem_kind == ELEM_SCALAR) {
+                o->items[idx->i] = (Scalar){.type=SIGNED, .i=pc->aux.imm};
+                VM_NEXT();
+            }
         }
         slow_put_si(b, frame, globals, pc);
         VM_NEXT();
@@ -2153,10 +2173,20 @@ vm_dispatch_switch:
     VM_CASE(FOP_APPEND_S): {
         Scalar *col = slots + pc->a;
         const Scalar *val = slots + pc->b;
-        if (LIKELY(col->type == LIST && col->object->refs == 1 &&
-                   col->length < col->object->count && val->type != 0 && val->type < LIST)) {
-            col->object->items[col->length++] = *val;
-            VM_NEXT();
+        if (LIKELY(col->type == LIST && col->object->refs == 1)) {
+            HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64 && val->type == SIGNED && col->length < o->cap)) {
+                ((int64_t *)o->items)[col->length++] = val->i;
+                VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_F64 && val->type == FLOATING && col->length < o->cap) {
+                ((double *)o->items)[col->length++] = val->real;
+                VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR && col->length < o->count && val->type != 0 && val->type < LIST) {
+                o->items[col->length++] = *val;
+                VM_NEXT();
+            }
         }
         MAYBE_GC();
         frame->saved_fast = pc; b->active_frame = frame;
@@ -2167,11 +2197,16 @@ vm_dispatch_switch:
 
     VM_CASE(FOP_APPEND_I): {
         Scalar *col = slots + pc->a;
-        if (LIKELY(col->type == LIST && col->object->refs == 1 &&
-                   col->length < col->object->count)) {
-            Scalar *item = col->object->items + col->length++;
-            item->type = SIGNED; item->object = NULL; item->readonly = false; item->i = pc->aux.imm;
-            VM_NEXT();
+        if (LIKELY(col->type == LIST && col->object->refs == 1)) {
+            HeapObject *o = col->object;
+            if (LIKELY(o->elem_kind == ELEM_I64 && col->length < o->cap)) {
+                ((int64_t *)o->items)[col->length++] = pc->aux.imm;
+                VM_NEXT();
+            }
+            if (o->elem_kind == ELEM_SCALAR && col->length < o->count) {
+                o->items[col->length++] = (Scalar){.type=SIGNED, .i=pc->aux.imm};
+                VM_NEXT();
+            }
         }
         slow_append_i(b, frame, globals, pc);
         VM_NEXT();
@@ -2183,20 +2218,49 @@ vm_dispatch_switch:
         const Scalar *src = slots + pc->b;
         Scalar *dst = slots + pc->a;
         if (LIKELY(dst->type != BOX)) {
-            bool all_prim = true;
+            if (cnt == 0) {
+                frame->saved_fast = pc; b->active_frame = frame;
+                HeapObject *o = alloc_small_fast(b, 0);
+                o->elem_kind = ELEM_EMPTY;
+                o->refs = 1;
+                *dst = (Scalar){.type=LIST, .length=0, .owned=1, .object=o};
+                VM_NEXT();
+            }
+            bool all_i64 = true, all_f64 = true, all_prim = true;
             for (Id i = 0; i < cnt; i++) {
                 Id t = src[i].type;
+                if (t != SIGNED) all_i64 = false;
+                if (t != FLOATING) all_f64 = false;
                 if (UNLIKELY(!t || t >= LIST)) { all_prim = false; break; }
+            }
+            if (LIKELY(all_i64)) {
+                frame->saved_fast = pc; b->active_frame = frame;
+                HeapObject *o = alloc_bytes_fast(b, (size_t)cnt * sizeof(int64_t));
+                o->elem_kind = ELEM_I64;
+                o->cap = (Id)((o->bytes - sizeof(HeapObject)) / sizeof(int64_t));
+                o->refs = 1;
+                int64_t *items = (int64_t *)o->items;
+                for (Id i = 0; i < cnt; i++) items[i] = src[i].i;
+                *dst = (Scalar){.type=LIST, .length=cnt, .owned=1, .object=o};
+                VM_NEXT();
+            }
+            if (all_f64) {
+                frame->saved_fast = pc; b->active_frame = frame;
+                HeapObject *o = alloc_bytes_fast(b, (size_t)cnt * sizeof(double));
+                o->elem_kind = ELEM_F64;
+                o->cap = (Id)((o->bytes - sizeof(HeapObject)) / sizeof(double));
+                o->refs = 1;
+                double *items = (double *)o->items;
+                for (Id i = 0; i < cnt; i++) items[i] = src[i].real;
+                *dst = (Scalar){.type=LIST, .length=cnt, .owned=1, .object=o};
+                VM_NEXT();
             }
             if (LIKELY(all_prim)) {
                 frame->saved_fast = pc; b->active_frame = frame;
                 HeapObject *o = alloc_small_fast(b, cnt);
                 for (Id i = 0; i < cnt; i++) o->items[i] = src[i];
                 o->refs = 1;
-                dst->type = LIST;
-                dst->length = cnt;
-                dst->object = o;
-                dst->readonly = false;
+                *dst = (Scalar){.type=LIST, .length=cnt, .owned=1, .object=o};
                 VM_NEXT();
             }
         }
@@ -2237,7 +2301,8 @@ vm_dispatch_switch:
     VM_CASE(FOP_CAST_I64): {
         const Scalar *x = slots + pc->b;
         if (LIKELY(x->type == STRING && x->length == 1)) {
-            unsigned c = (unsigned)(x->text[0] - '0');
+            const unsigned char *p = LIKELY(!x->owned) ? x->text : (const unsigned char *)x->object->items;
+            unsigned c = (unsigned)(p[0] - '0');
             if (LIKELY(c <= 9)) {
                 STORE_I64(pc->a, pc->flags, (int64_t)c);
                 VM_NEXT();
@@ -2256,10 +2321,7 @@ vm_dispatch_switch:
     VM_CASE(FOP_CLASS): {
         Scalar *dst = slots + pc->a;
         if (LIKELY(dst->type != BOX)) {
-            dst->type = CLASS;
-            dst->length = pc->aux.u.u0;
-            dst->object = NULL;
-            dst->readonly = false;
+            *dst = (Scalar){.type=CLASS, .length=pc->aux.u.u0};
             VM_NEXT();
         }
         frame->saved_fast = pc; b->active_frame = frame;
@@ -2286,9 +2348,7 @@ vm_dispatch_switch:
                     HeapObject *o = alloc_small_fast(b, c->fields);
                     for (Id fi = 0; fi < c->fields; fi++)
                         o->items[fi] = args[c->init_map[fi]];
-                    dst->type = c->type;
-                    dst->object = o;
-                    dst->readonly = false;
+                    *dst = (Scalar){.type=c->type, .owned=1, .object=o};
                     VM_NEXT();
                 }
             }

@@ -137,7 +137,7 @@ static Scalar compare(BBImage *b, Id op, Scalar x, Scalar y) {
     case BYTES: case STRING: {
         if (x.type == BYTES && op > 0x31) reject(b, "ordering requires numbers or strings");
         Id prefix = x.length < y.length ? x.length : y.length;
-        order = prefix ? memcmp(x.text, y.text, prefix) : 0;
+        order = prefix ? memcmp(bb_bytes(x), bb_bytes(y), prefix) : 0;
         if (!order) order = (x.length > y.length) - (x.length < y.length);
         break;
     }
@@ -252,7 +252,7 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
         emit(b, out, v.type == LIST ? "[" : "{", 1);
         for (Id i = 0; i < v.length; i++) {
             if (i) emit(b, out, v.type == DICT && i%2 ? ": " : ", ", 2);
-            format(b, out, v.object->items[i], depth+1);
+            format(b, out, bb_list_get(v.object, i), depth+1);
         }
         emit(b, out, v.type == LIST ? "]" : "}", 1);
         return;
@@ -273,7 +273,7 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
             emit(b, out, "<", 1);
             emit(b, out, name.text, name.length);
             emit(b, out, ">", 1);
-        } else if (v.type == STRING || is_error(b, v.type)) emit(b, out, v.text, v.length);
+        } else if (v.type == STRING || is_error(b, v.type)) emit(b, out, bb_text(v), v.length);
         else reject(b, "invalid print operand");
         return;
     }
@@ -289,18 +289,18 @@ Scalar bb_format(BBImage *b, Scalar v) {
     out.data = (unsigned char *)o->items;
     out.length = 0;
     format(b, &out, v, 0);
-    return (Scalar){.type=STRING,.text=out.data,.object=o,.length=out.length};
+    return (Scalar){.type=STRING, .length=out.length, .owned=1, .object=o};
 }
 
 void bb_print(BBImage *b, Scalar v) {
     Scalar s = bb_format(b, v);
-    fwrite(s.text, 1, s.length, stdout);
+    fwrite(bb_bytes(s), 1, s.length, stdout);
 }
 
 static Scalar parse_number(BBImage *b, Scalar value) {
+    const unsigned char *s = bb_bytes(value);
     // Fast path for plain non-empty ASCII decimal integers without whitespace.
     if (value.length >= 1 && value.length <= 18) {
-        const unsigned char *s = value.text;
         Id len = value.length, i = 0;
         bool neg = false;
         if (s[0] == '-') { neg = true; i = 1; }
@@ -327,7 +327,7 @@ static Scalar parse_number(BBImage *b, Scalar value) {
         mark = b->blocks;
         text = allocate(b, (size_t)value.length + 1, 1);
     }
-    if (value.length) memcpy(text, value.text, value.length);
+    if (value.length) memcpy(text, s, value.length);
     text[value.length] = 0;
     // Validate the complete decimal grammar before choosing a libc converter.
     // In particular, an 'e' inside a hex number must never select strtod.
@@ -382,19 +382,20 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
         HeapObject *owner = bb_object(b, 0, v.length);
         unsigned char *data = (unsigned char *)owner->items;
         for (Id i = 0; i < v.length; i++) {
-            Scalar item = v.object->items[i];
+            Scalar item = bb_list_get(v.object, i);
             if (item.type == SIGNED && item.i >= 0 && item.i <= 255) data[i] = (unsigned char)item.i;
             else if (item.type == UNSIGNED && item.u <= 255) data[i] = (unsigned char)item.u;
             else reject(b, "expected byte in range 0..255");
         }
-        return (Scalar){.type=BYTES, .object=owner, .text=data, .length=v.length};
+        return (Scalar){.type=BYTES, .length=v.length, .owned=1, .object=owner};
     }
     if (t == LIST) {
         if (v.type != BYTES) reject(b, "expected bytes");
         HeapObject *owner = bb_object(b, v.length, 0);
+        const unsigned char *vp = bb_bytes(v);
         for (Id i = 0; i < v.length; i++)
-            owner->items[i] = (Scalar){.type=SIGNED, .i=v.text[i]};
-        return (Scalar){.type=LIST, .object=owner, .length=v.length};
+            owner->items[i] = (Scalar){.type=SIGNED, .i=vp[i]};
+        return (Scalar){.type=LIST, .length=v.length, .owned=1, .object=owner};
     }
     if (t == STRING) return bb_format(b, v);
     if (t == BOOLEAN && (v.type == SIGNED || v.type == UNSIGNED || v.type == FLOATING))

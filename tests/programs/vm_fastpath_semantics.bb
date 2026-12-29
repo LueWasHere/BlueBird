@@ -9,6 +9,8 @@
 # out: 21 6
 # out: 11 22
 # out: 35 8 64 11 59 80081
+# out: 12 45 7.5 1 99
+# out: [1, hi, 3, 4.5] [1.5, 2.5, 7, ok] 198
 
 # Short-circuit boolean control flow preserves side-effect order.
 hits = 0
@@ -142,3 +144,38 @@ fn str_growth_cow()
 
 ep = make_escaped(5, 6)
 print(sra_point_loop(5), sra_nested_cow(), sra_list_loop(4), ep.x + ep.y, escaped_list_checks(), str_growth_cow())
+
+# Unboxed homogeneous lists: empty->i64, empty->f64, geometric growth, COW aliasing,
+# mixed-type promotion via PUT and APPEND, bytes(list), and formatting.
+fn unboxed_list_semantics()
+    vi = []
+    for i in 0..12 { append(vi, i) }
+    sum_i = 0
+    for i in 0..10 { sum_i = sum_i + vi[i] }
+
+    vf = []
+    append(vf, 1.5)
+    append(vf, 2.5)
+    append(vf, 3.5)
+    sum_f = vf[0] + vf[1] + vf[2]
+
+    orig = [1, 2, 3]
+    alias_l = orig
+    orig[0] = 99
+    print(len(vi), sum_i, sum_f, alias_l[0], orig[0])
+
+    # Promote i64 -> boxed via PUT and APPEND
+    pi = [1, 2, 3]
+    pi[1] = "hi"
+    append(pi, 4.5)
+
+    # Promote f64 -> boxed via APPEND and PUT
+    pf = [1.5, 2.5]
+    append(pf, 7)
+    append(pf, "ok")
+
+    # bytes() conversion from unboxed i64 list
+    raw = bytes([65, 66, 67])
+    print(pi, pf, raw[0] + raw[1] + raw[2])
+
+unboxed_list_semantics()

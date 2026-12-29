@@ -8,6 +8,7 @@
 #define NONE (UINT32_MAX - 1)
 #define ABSENT16 UINT16_MAX
 enum { MAX_PROVIDERS = 128, MAX_FILE = 16 << 20, MAX_MEMORY = 128 << 20, MAX_SLOTS = 4096, MAX_DEPTH = 4096 };
+enum { NUM_POOL_CLASSES = 10, POOL_SLAB_BYTES = 32768, POOL_BITMAP_WORDS = 8 };
 
 typedef uint32_t Id;
 typedef struct Scalar Scalar;
@@ -215,8 +216,8 @@ struct BBImage {
     Handler *handler;
     Block *blocks;
     struct HeapObject *heap;
-    struct HeapObject *free_lists[9];
-    PoolSlab *slabs;
+    PoolSlab *slabs[NUM_POOL_CLASSES];
+    PoolSlab *cur_slab[NUM_POOL_CLASSES];
     FrameSlab *frame_slab;
     size_t frame_pos;
     Frame *active_frame;
