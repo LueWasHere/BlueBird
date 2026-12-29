@@ -111,10 +111,10 @@ static BBStatus native_resource_adopt(BBContext *c, Id kind, void *payload, BBSh
     if (!kind || !payload || !destroy || !out) return fail(c, "invalid native resource");
     HeapObject *object = bb_object(c->image, 0, sizeof(Resource));
     // Root creation can fail. Leave ownership with the provider until it succeeds.
-    local(c, (Scalar){.type=RESOURCE, .object=object}, out);
+    local(c, (Scalar){.type=RESOURCE, .owned=1, .object=object}, out);
     Resource resource = {.owner=c->module, .payload=payload, .destroy=destroy, .kind=kind};
     memcpy(object->items, &resource, sizeof resource);
-    object->finalizer = FINALIZE_RESOURCE;
+    bb_set_finalizer(c->image, object, FINALIZE_RESOURCE);
     return BB_OK;
 }
 
@@ -153,7 +153,7 @@ static Scalar string_value(BBContext *c, const char *data, size_t n) {
     if (!data && n) fault(c, "missing string bytes");
     HeapObject *o = bb_object(c->image, 0, n);
     if (n) memcpy(o->items, data, n);
-    return (Scalar){.type=STRING, .length=(Id)n, .text=(unsigned char *)o->items, .object=o};
+    return (Scalar){.type=STRING, .length=(Id)n, .owned=1, .object=o};
 }
 
 static BBStatus state(BBContext *c, void **out) {
@@ -215,19 +215,19 @@ static BBStatus view(BBContext *c, BBHandle h, const char **data, size_t *size) 
     require(c, data);
     require(c, size);
     Scalar v = bb_constrain(c->image, STRING, lookup(c, h));
-    *data = (const char *)v.text;
+    *data = (const char *)bb_bytes(v);
     *size = v.length;
     return BB_OK;
 }
 
 static BBStatus list(BBContext *c, BBHandle *out) {
     ENTER(c);
-    return local(c, (Scalar){.type=LIST, .object=bb_object(c->image,0,0)}, out);
+    return local(c, (Scalar){.type=LIST, .owned=1, .object=bb_object(c->image,0,0)}, out);
 }
 
 static BBStatus dictionary(BBContext *c, BBHandle *out) {
     ENTER(c);
-    return local(c, (Scalar){.type=DICT, .object=bb_object(c->image,0,0)}, out);
+    return local(c, (Scalar){.type=DICT, .owned=1, .object=bb_object(c->image,0,0)}, out);
 }
 
 static BBStatus length(BBContext *c, BBHandle h, size_t *out) {
@@ -372,10 +372,16 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
         return fail(c, "invalid callback arguments");
     BBImage *b = c->image;
     Block *mark = b->blocks;
+    FrameSlab *saved_slab = b->frame_slab;
+    size_t saved_pos = b->frame_pos;
+    Frame *saved_active = b->active_frame;
     Id depth = b->trace_depth, current = b->current;
     size_t offset = b->offset;
     if (setjmp(c->trap)) {
         active = c;
+        b->frame_slab = saved_slab;
+        b->frame_pos = saved_pos;
+        b->active_frame = saved_active;
         release_until(b, mark);
         return fail(c, "callback failed");
     }
@@ -390,6 +396,9 @@ static BBStatus callback(BBContext *c, BBHandle function, const BBHandle *handle
     BBStatus status = bb_callback(b, c->frame, c->globals, target.length,
                                   args, (Id)count, out != NULL, &result);
     active = c;
+    b->frame_slab = saved_slab;
+    b->frame_pos = saved_pos;
+    b->active_frame = saved_active;
     release_until(b, mark);
     if (status == BB_PANIC) return fail(c, "callback failed");
     b->trace_depth = depth;
@@ -413,7 +422,7 @@ static BBStatus packed_bytes(BBContext *c, const uint8_t *data, size_t n, BBHand
     if (!data && n) return fail(c, "missing packed bytes");
     HeapObject *owner = bb_object(c->image, 0, n);
     if (n) memcpy(owner->items, data, n);
-    Scalar v = {.type=BYTES, .length=(Id)n, .text=(const unsigned char *)owner->items, .object=owner};
+    Scalar v = {.type=BYTES, .length=(Id)n, .owned=1, .object=owner};
     return local(c, v, out);
 }
 
@@ -422,7 +431,7 @@ static BBStatus packed_view(BBContext *c, BBHandle handle, const uint8_t **data,
     require(c, data);
     require(c, size);
     Scalar v = bb_constrain(c->image, BYTES, lookup(c, handle));
-    *data = v.text;
+    *data = bb_bytes(v);
     *size = v.length;
     return BB_OK;
 }

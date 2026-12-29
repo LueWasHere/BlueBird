@@ -213,6 +213,7 @@ static void bind(Node *n, int local) {
         if (n->declaration) fail(offset, "duplicate declaration");
         if (old->immutable && n->form != WRITE) fail(offset, "immutable binding");
         old->referenced = 1;
+        old->mutated = 1;
         n->slot = old->slot;
     } else {
         if (n->form == WRITE) fail(offset, "undefined reference");
@@ -285,6 +286,7 @@ int resolve(Node *root) {
             if (!binding) fail(offset, "undefined variable '%s'", n->token->text);
             if (!n->through_ref && binding->immutable) fail(offset, "immutable binding");
             binding->referenced = 1;
+            binding->mutated = 1;
             n->binding = binding;
             n->slot = binding->slot;
             expression(n->left);
@@ -342,6 +344,7 @@ int resolve(Node *root) {
             if (current->constructor && n->left) fail(offset, "init cannot return a value");
             if (current->type && n->left && n->left->form == ADDRESS_OF)
                 fail(offset, "typed function cannot return a reference");
+            if (n->left && n->left->form == ADDRESS_OF) current->returns_ref = 1;
             if (current->type) {
                 int expects_value = strcmp(current->type->text, "none") != 0;
                 if (expects_value != (n->left != NULL))

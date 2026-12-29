@@ -90,7 +90,7 @@ int main(void) {
     bb_collect(b, NULL, NULL);
     assert(!b->live && !bb_native_retained(b));
     Scalar error = invoke(b, 4, BB_THROW);
-    assert(error.type == 18 && error.length == 9 && !memcmp(error.text, "bad\0input", 9));
+    assert(error.type == 18 && error.length == 9 && !memcmp(bb_text(error), "bad\0input", 9));
     invoke(b, 10, BB_OK);
     invoke(b, 14, BB_OK);
     invoke(b, 21, BB_OK);
@@ -117,7 +117,7 @@ int main(void) {
     assert(bb_native_call(b,"sample","increment",&cell,1,&out,NULL,NULL) == BB_PANIC);
     assert(bb_native_call(b,"sample","increment",NULL,0,&out,NULL,NULL) == BB_PANIC);
     assert(cleanups == 3);
-    Scalar items = {.type=LIST, .object=bb_object(b,0,0)};
+    Scalar items = {.type=LIST, .owned=1, .object=bb_object(b,0,0)};
     assert(bb_native_call(b,"sample","update",&items,1,&out,NULL,NULL) == BB_OK);
     assert(out.i == 42 && items.length == 0);
     bb_collect(b,NULL,NULL);
