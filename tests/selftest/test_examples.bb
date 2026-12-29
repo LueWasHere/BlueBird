@@ -62,7 +62,7 @@ fn example_cases()
             ["06_mutVimut.bb", "", "immutable binding"],
             ["07_class_staticVinstance.bb", "static-like\nn=5\n", "instance required"],
             ["08_inheritance_override.bb", "base\nbase\n…and sub\n", ""],
-            ["09_datatypes.bb", "", ""],
+            ["09_datatypes.bb", "2147483647 1.00002 A hello false true\n", ""],
             ["10_fib.bb", "55\n7540113804746346429\n7540113804746346429\n", ""],
             ["99_testAll.bb", "...\nFoo\nBar!\nBar!\nz\ny\nz\ntrue! What does mine say?\n", ""]]
 
@@ -110,8 +110,8 @@ fn examples(fixture)
 
     probe = temp_path(fixture) + "/probe.bb"
     source = read_text(root + "/09_datatypes.bb")
-    write_text(probe, source + "\nprint(Uint32, Ufloat32, some_char, t_string, some_bool, bool)\n")
-    expect_output(["build/bluebird", probe], "2147483647 1.00002 A asdasdasd false true\n")
+    write_text(probe, source + "\nprint(Uint32(42), Ufloat32(0.5), bool(0))\n")
+    expect_output(["build/bluebird", probe], "2147483647 1.00002 A hello false true\n42 0.5 false\n")
 
     source = read_text(root + "/10_fib.bb")
     write_text(probe, source + "\nfor n in 0..94 { print(fib_naive(n), fib_idiomatic(n)) }\n" +
@@ -148,7 +148,7 @@ fn readme_fibonacci(fixture)
         for item in cases
             path = temp_path(fixture) + "/" + name + "_" + string(item[0]) + ".bb"
             write_binary_fixture(path, bytes(source + "\nprint(" + name + "(" + string(item[0]) + "))\n"))
-            if item[0] == 94 { diagnose(path, "", "panic:", []) }
+            if item[0] == 94 { diagnose(path, "", "ValueError", []) }
             else { expect_output(["build/bluebird", path], item[1] + "\n") }
 
 run_fixtures_or_fail([test_case("original example snapshot", originals), test_case("current examples", examples),

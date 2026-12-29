@@ -38,8 +38,9 @@ static Scalar clone(BBImage *b, Scalar v, unsigned depth) {
         bb_retain(item);
         o->items[i] = item;
     }
+    v.owned = 1;
     v.object = o;
-    v.readonly = false;
+    v.readonly = 0;
     return v;
 }
 
@@ -108,21 +109,23 @@ Scalar bb_error_name(BBImage *b, Id type) {
     return (Scalar){.type=STRING, .length=strlen(name), .text=(const unsigned char *)name};
 }
 
-Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
+Scalar bb_field_ic(BBImage *b, Scalar receiver, Id name, Scalar *value, FieldIC *ic) {
     if (!value && is_error(b, receiver.type)) {
         Constant c = b->pool[name];
         const unsigned char *s = b->bytes+c.start;
         if (c.length == 4 && !memcmp(s, "type", 4))
             return bb_error_name(b, receiver.type);
         if (c.length == 7 && !memcmp(s, "message", 7)) {
-            // A new error built from .message starts its own trace.
-            if (receiver.object && receiver.object->trace_depth)
+            if (receiver.owned && receiver.object->trace_depth)
                 receiver = receiver.object->items[0];
             receiver.type = STRING;
+            receiver.readonly = 0;
             return receiver;
         }
     }
     if (!bb_instance(b, receiver.type)) reject(b, "expected instance");
+    Id orig_type = receiver.type;
+    Id orig_owner = b->named[orig_type - 256].owner;
     size_t budget = 65536;
     Id at = lookup(b, &receiver, name, false, 0, &budget);
     if (at == ABSENT) reject(b, "unknown field");
@@ -137,8 +140,18 @@ Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
         bb_store_fast(b, field, binding, *value);
     }
     if (!field->type) reject(b, "uninitialized field");
+    if (ic && id == orig_owner) {
+        ic->type = orig_type;
+        ic->field_idx = at;
+        ic->class_id = id;
+        ic->allow_fast = (!binding.type && !(binding.flags & 1)) ? 1 : 0;
+    }
     Scalar result = *field;
     if (bb_instance(b, result.type))
         result.readonly |= receiver.readonly || (binding.flags & 1);
     return result;
+}
+
+Scalar bb_field(BBImage *b, Scalar receiver, Id name, Scalar *value) {
+    return bb_field_ic(b, receiver, name, value, NULL);
 }

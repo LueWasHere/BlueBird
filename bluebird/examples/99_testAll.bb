@@ -1,8 +1,7 @@
 ###
 Author: LueWasHere
 Date: 9/30/2025
-Version: 1.0
-BlueBird Version: 1.0.0
+Language tour: functions, classes, and visibility
 ###
 
 fn foo -> none # Supports defining functions without explicitly defining arguments
@@ -30,8 +29,7 @@ class Dog {
 
         this.name = "Dog";
 
-        return 0
-        return "0" # This code is never reached, but if it were it would not cause errors as in the Animal class, as the return type of init is never stated
+        # Constructors initialize the receiver and do not return a value.
 
     fn speak { print("Woof!") } # Auto overide
 
@@ -44,6 +42,7 @@ Animal.speak() # Class function does not require class data so can be called
 
 # doggy = Dog() # Error, init expects a value.
 doggy = Dog("Max") # Create class, invokes the init method and returns the resulting object
+if doggy.name != "Dog" { panic ValueError("unexpected name after construction") }
 d = Dog # Alias
 
 foo()

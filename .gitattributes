@@ -1,3 +1,5 @@
+* text=auto eol=lf
+*.bbc -text
 *.bb linguist-language=BlueBird
 # Preserve the historical examples, including CRLF and intentional spacing.
 tests/original/*.bb -text -whitespace

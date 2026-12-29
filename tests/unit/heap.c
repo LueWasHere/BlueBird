@@ -9,7 +9,7 @@ static Scalar string(BBImage *b) {
 }
 
 static Scalar list(BBImage *b, Scalar item) {
-    Scalar v = {.type=LIST, .length=1, .object=bb_object(b, 1, 0)};
+    Scalar v = {.type=LIST, .length=1, .owned=1, .object=bb_object(b, 1, 0)};
     v.object->items[0] = item;
     return v;
 }
@@ -22,7 +22,7 @@ int main(void) {
     assert(bb_collect(&b, NULL, &root) > 0);
     assert(b.live < b.threshold);
     assert(root.object->items[0].object == child.object);
-    assert(memcmp(root.object->items[0].text, "bluebird", 8) == 0);
+    assert(memcmp(bb_bytes(root.object->items[0]), "bluebird", 8) == 0);
     size_t live = b.live;
     assert(live > 0);
     for (int round = 0; round < 100; round++) {

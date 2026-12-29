@@ -129,7 +129,7 @@ Tags in a range correspond to the listed types in ascending order.
 | 6–9 | Uint8, Uint16, Uint32, Uint64 | unsigned integer of named width |
 | 10–11 | float32, float64 | finite IEEE 754 binary32 or binary64 |
 | 12–13 | Ufloat32, Ufloat64 | same, nonnegative |
-| 14 | char | one byte |
+| 14 | char | one ASCII byte (0–127), materialized as a string |
 | 15 | string | vector(u8), valid UTF-8 |
 
 Strings may contain zero bytes. A name is a string constant ID with nonempty
@@ -280,9 +280,9 @@ until standard library linkage exists.
 File instructions require string sources. Reject statically known mismatches
 during verification and check dynamic sources before touching the filesystem.
 READ_FILE returns a singleton list containing the bytes on success, including
-an empty string for a zero-length file. Failure returns an empty list.
+an empty string for a zero-length file. Failure returns an empty list in the status-returning form.
 WRITE_FILE and APPEND_FILE create missing files and return a boolean.
-The [standard library](../../bluebird/std/) translates failures to catchable
+When the enclosing function declares a named `IOError` effect, these instructions propagate failures as that error with the path and cause. Other callers receive the original list or boolean status. The [standard library](../../bluebird/std/) exposes catchable
 `IOError`. Both runners use ordinary host permissions and the current working
 directory. Only regular files are supported. Reject empty paths, embedded NUL
 in paths, paths longer than 4095 bytes and reads over 16 MiB as I/O failures.
@@ -495,6 +495,7 @@ image runners, inspection and disassembly.
 - `bluebird main.bb` and `bluebird run main.bb` compile and run in memory.
   `bluebird check main.bb` compiles and verifies source in memory without
   running it. `run` and `check` also accept saved `.bbc` images.
+  Use `check --no-native` to disable native loading. For saved images, `check --module-root DIR` accepts a package directory. Structural checks skip provider loading and initialization, so they cannot confirm availability or ABI compatibility.
 - `bluebird build main.bb -o main.bbc` writes a portable image.
   `bluebird main.bbc` and standalone `bbvm main.bbc` use the same C
   loader, verifier and runtime. The standalone runner needs no compiler.
@@ -522,3 +523,20 @@ Keep the compiler front end shared with the future native backend.
 These extensions have no assigned wire representation in 0.1. The
 [proposed 0.2 profile](../extensions/bytecode.md) specifies callable values
 and native dependencies separately.
+
+### Native module limit
+
+A saved image can declare at most 128 native modules. The image reader and both launchers use this limit. The entry function runs only as the image entry point. It cannot be called as an ordinary function.
+
+## Reader and execution costs
+
+The verifier indexes exception handlers per function in declaration order.
+Definite initialization and reference freshness use one working bitset pair
+and snapshots at the function entry, jump targets and handler destinations.
+Straight-line code therefore needs one snapshot per function. Statically
+incompatible operand families fail verification. Dynamic operands and
+value-dependent conditions such as narrowing remain runtime checks.
+
+`bluebird inspect` reports decoded functions and cache bytes, including
+cached constants. The optional 16 MiB cache is separate from the image
+and verification budgets. Execution falls back to decoding uncached functions.

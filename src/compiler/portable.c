@@ -1,4 +1,5 @@
 #define _XOPEN_SOURCE 700
+#include "bytecode/opcodes.h"
 #include "compiler/modules.h"
 #include "compiler/portable.h"
 #include "bytecode/image.h"
@@ -18,7 +19,7 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct, callables;
+static bool direct, callables, preserve_arguments;
 static Buffer declarations;
 
 
@@ -43,17 +44,45 @@ static void patch(Section *s, Id at, Id x) {
     for (unsigned i = 0; i < 4; i++) p[at+i] = (unsigned char)(x >> (8*i));
 }
 
+// Keep offsets, not pointers: appending a constant can relocate the pool.
+// Bucket chains use one-based indices so zero denotes an empty bucket.
+typedef struct { Id offset, size, next; } PoolEntry;
+static Buffer entries;
+static Id buckets[16384];
+
+static Id intern(Id start) {
+    const unsigned char *bytes = (unsigned char *)pool.bytes.data + start;
+    Id size = pool.size - start;
+    uint32_t hash = 2166136261u;
+    for (Id i = 0; i < size; i++) hash = (hash ^ bytes[i]) * 16777619u;
+    Id *head = &buckets[hash % (sizeof buckets / sizeof *buckets)];
+    PoolEntry *items = entries.data;
+    for (Id link = *head; link; link = items[link-1].next) {
+        PoolEntry entry = items[link-1];
+        if (entry.size == size && !memcmp((unsigned char *)pool.bytes.data + entry.offset, bytes, size)) {
+            pool.size = start;
+            return link - 1;
+        }
+    }
+    items = reserve(&entries, pool.count + 1, sizeof *items, -1);
+    items[pool.count] = (PoolEntry){start, size, *head};
+    *head = pool.count + 1;
+    return pool.count++;
+}
+
 static Id text(const char *name) {
+    Id start = pool.size;
     size_t len = strlen(name);
     number(&pool, 15, 1);
     word(&pool, len);
     append(&pool, name, len);
-    return pool.count++;
+    return intern(start);
 }
 
 static Id literal(Token *t, Id *mode) {
     *mode = 2;
-    if (t->kind == STRING) return text(t->text);
+    Id start = pool.size;
+    if (t->kind == STRING) return text(t->literal);
     if (t->kind == NAME) {
         number(&pool, 1, 1);
         number(&pool, !strcmp(t->text, "true"), 1);
@@ -70,10 +99,10 @@ static Id literal(Token *t, Id *mode) {
         number(&pool, v.type == REAL ? 11 : v.type == U64 ? 9 : 5, 1);
         number(&pool, bits, 8);
     }
-    return pool.count++;
+    return intern(start);
 }
 
-static Class *owners[256];
+static Class *owners[LIMIT];
 static Id class_id(Class *owner) {
     for (Id i = 0; i < classes.count; i++) if (owners[i] == owner) return i;
     fail(-1, "unresolved class");
@@ -106,7 +135,7 @@ static Id annotation(Token *t) {
 
 typedef struct { Id type, flags, name, start; } Local;
 static struct {
-    Id id, start, arity, receiver, top, peak, last_location;
+    Id id, start, arity, receiver, result, top, peak, last_location;
     bool constructor;
     Local locals[LIMIT];
 } fn;
@@ -125,11 +154,15 @@ static Id temps(Id count) {
 }
 
 static void line(Token *t) {
-    if (options.strip || options.no_map || fn.last_location == pc()) return;
+    if (options.strip || options.no_map) return;
+    int col = t->column ? t->column : 1;
+    if (fn.last_location == pc() && locations.count) {
+        patch(&locations, locations.size - 12, t->module);
+        patch(&locations, locations.size - 8, t->line);
+        patch(&locations, locations.size - 4, col);
+        return;
+    }
     fn.last_location = pc();
-    const char *source_text = module_source(t->module);
-    int col = 1;
-    while (col <= t->offset && source_text[t->offset-col] != '\n') col++;
     word(&locations, fn.id);
     word(&locations, pc());
     word(&locations, t->module);
@@ -140,11 +173,11 @@ static void line(Token *t) {
 
 static void op(Id opcode, Id modes) { number(&code, opcode | (modes << 8), 2); }
 static void arg(Id x) { word(&code, x); }
-static void move(Id d, Id src, Id mode) { op(0x11, mode << 2); arg(d); arg(src); }
-static void branch(Id target) { op(0x40, 0); arg(target); }
+static void move(Id d, Id src, Id mode) { op(BB_OP_MOV, mode << 2); arg(d); arg(src); }
+static void branch(Id target) { op(BB_OP_JMP, 0); arg(target); }
 static Id jump(Id opcode, Id cond) {
     op(opcode, 0);
-    if (opcode != 0x40) arg(cond);
+    if (opcode != BB_OP_JMP) arg(cond);
     arg(0);
     return code.size-4;
 }
@@ -161,7 +194,7 @@ static void declare(Node *n) {
     }
 }
 
-static void reset(Id id) { op(0x10, 0); arg(id); }
+static void reset(Id id) { op(BB_OP_RESET, 0); arg(id); }
 static void expression(Node *n, Id d);
 static Id evaluate(Node *n) {
     Id d = temps(1);
@@ -177,7 +210,7 @@ static Id arguments(Node *args, Id *count, bool preserve) {
     for (Node *a = args; a; a = a->next, i++) {
         if (preserve && a->form == READ) {
             reset(i);
-            op(0xb3, a->global ? 4 : 0);
+            op(BB_OP_PREP_ARG, a->global ? 4 : 0);
             arg(i);
             arg(a->global ? (Id)a->binding->entry : slot(a));
         } else if (preserve && (a->form == CALL || a->form == INDIRECT || a->form == METHOD)) {
@@ -187,7 +220,7 @@ static Id arguments(Node *args, Id *count, bool preserve) {
             a->retain_ref = 1;
             expression(a, temp);
             reset(i);
-            op(0xb3, 0); arg(i); arg(temp);
+            op(BB_OP_PREP_ARG, 0); arg(i); arg(temp);
             fn.top = temp;
         } else expression(a, i);
     }
@@ -204,7 +237,7 @@ static Id receiver(Node *n) {
         Id held = temps(1);
         reset(held);
         line(n->token);
-        op(0x67, 0); arg(held); arg(slot(n));
+        op(BB_OP_BORROW_RECEIVER, 0); arg(held); arg(slot(n));
         return held;
     }
     if (n->form == MEMBER) {
@@ -212,7 +245,7 @@ static Id receiver(Node *n) {
         Id child = temps(1);
         reset(child);
         line(n->token);
-        op(0x66, 0); arg(child); arg(parent); arg(text(n->token->text));
+        op(BB_OP_BORROW_FIELD, 0); arg(child); arg(parent); arg(text(n->token->text));
         return child;
     }
     return evaluate(n);
@@ -224,24 +257,91 @@ static bool literal_string(Node *n) {
            (n->form == CAST && !strcmp(n->token->text, "string"));
 }
 
+static bool numeric_expr(Node *n) {
+    if (n->form == LITERAL) return n->token->kind == NUMBER;
+    if (n->form == READ && !n->global) {
+        Id type = fn.locals[slot(n)].type;
+        return type >= 2 && type <= 13;
+    }
+    if (n->form == BINARY) {
+        int k = n->token->kind;
+        return k == '-' || k == '*' || k == '/' || k == '%';
+    }
+    return false;
+}
+
+static bool non_numeric_literal(Node *n) {
+    return n->form == LITERAL && n->token->kind != NUMBER;
+}
+
 static Id binary(Node *n) {
     switch (n->token->kind) {
     case '+':
-        if (literal_string(n->left) && literal_string(n->right)) return 0xa2;
-        if (n->left->form == LITERAL && n->left->token->kind == NUMBER) return 0x20;
-        return 0x27;
-    case '-': return 0x21;
-    case '*': return 0x22;
-    case '/': return 0x23;
-    case '%': return 0x24;
-    case EQ: return 0x30;
-    case NE: return 0x31;
-    case '<': return 0x32;
-    case LE: return 0x33;
-    case '>': return 0x34;
-    case GE: return 0x35;
+        if (literal_string(n->left) && literal_string(n->right)) return BB_OP_CONCAT;
+        if ((numeric_expr(n->left) && !non_numeric_literal(n->right)) ||
+            (numeric_expr(n->right) && !non_numeric_literal(n->left))) return BB_OP_ADD;
+        return BB_OP_ADD_DYNAMIC;
+    case '-': return BB_OP_SUB;
+    case '*': return BB_OP_MUL;
+    case '/': return BB_OP_DIV;
+    case '%': return BB_OP_MOD;
+    case EQ: return BB_OP_EQ;
+    case NE: return BB_OP_NE;
+    case '<': return BB_OP_LT;
+    case LE: return BB_OP_LE;
+    case '>': return BB_OP_GT;
+    case GE: return BB_OP_GE;
     default: fail(n->token->offset, "unsupported binary operator");
     }
+}
+
+/* Check whether a direct operand (local slot or literal) satisfies verifier
+   type rules for the given opcode so runtime error tests are never rejected. */
+static bool local_ok_for_op(Id opcode, Id type, bool first) {
+    if (!type) return true;
+    if (opcode >= BB_OP_ADD && opcode <= BB_OP_POS) return type >= 2 && type <= 13;
+    if (opcode == BB_OP_ADD_DYNAMIC) return type >= 2 && type <= 15;
+    if (opcode == BB_OP_CONCAT) return type == 15;
+    if (opcode == BB_OP_NOT || opcode == BB_OP_JT || opcode == BB_OP_JF) return type == 1;
+    if (opcode == BB_OP_INDEX || opcode == BB_OP_LEN)
+        return !first || type == 15 || type == 16 || type == 17 || type == 26;
+    if (opcode == BB_OP_GET) return !first || type >= 256 || type == 18;
+    return true;
+}
+
+static bool literal_ok_for_op(Id opcode, Token *t, bool first) {
+    if (opcode >= BB_OP_ADD && opcode <= BB_OP_POS) return t->kind == NUMBER;
+    if (opcode == BB_OP_ADD_DYNAMIC) return t->kind == NUMBER || t->kind == STRING;
+    if (opcode == BB_OP_CONCAT) return t->kind == STRING;
+    if (opcode == BB_OP_NOT || opcode == BB_OP_JT || opcode == BB_OP_JF) return t->kind == NAME;
+    if (opcode == BB_OP_INDEX || opcode == BB_OP_LEN) return !first || t->kind == STRING;
+    if (opcode == BB_OP_GET) return !first;
+    return true;
+}
+
+static Id direct_operand(Node *n, Id opcode, bool first, bool can_read_local, Id *mode) {
+    if (n->form == LITERAL && literal_ok_for_op(opcode, n->token, first))
+        return literal(n->token, mode);
+    if (can_read_local && n->form == READ && !n->global) {
+        Id local = slot(n);
+        if (local_ok_for_op(opcode, fn.locals[local].type, first)) {
+            *mode = 0;
+            return local;
+        }
+    }
+    if (can_read_local && n->form == THIS && local_ok_for_op(opcode, fn.locals[fn.receiver].type, first)) {
+        *mode = 0;
+        return fn.receiver;
+    }
+    *mode = 0;
+    return evaluate(n);
+}
+
+static bool terminates(Node *n) {
+    if (!n) return false;
+    while (n->next) n = n->next;
+    return n->form == RETURN || n->form == BREAK || n->form == CONTINUE ||
+           n->form == THROW || n->form == PANIC;
 }
 
 /* True when evaluating n cannot call user code or mutate a binding. Used to
@@ -263,6 +363,68 @@ static bool pure(Node *n) {
     }
 }
 
+static bool is_boolean_expr(Node *n) {
+    if (!n) return false;
+    if (n->form == LITERAL && n->token->kind == NAME) return true;
+    if (n->form == AND || n->form == OR) return true;
+    if (n->form == UNARY && n->token->kind != '-' && n->token->kind != '+') return true;
+    if (n->form == BINARY) {
+        int k = n->token->kind;
+        return k == EQ || k == NE || k == '<' || k == LE || k == '>' || k == GE;
+    }
+    return false;
+}
+
+static void link_cond(Id opcode, Id cond, Id mode, Id *head) {
+    op(opcode, mode); arg(cond); arg(*head);
+    *head = code.size - 4;
+}
+
+static void resolve_jumps(Id at);
+static void branch_true(Node *n, Id *true_jumps);
+
+static void branch_false(Node *n, Id *false_jumps) {
+    Id saved = fn.top;
+    if (n->form == AND) {
+        branch_false(n->left, false_jumps);
+        branch_false(n->right, false_jumps);
+    } else if (n->form == OR) {
+        Id true_jumps = 0;
+        branch_true(n->left, &true_jumps);
+        branch_false(n->right, false_jumps);
+        resolve_jumps(true_jumps);
+    } else if (n->form == UNARY && n->token->kind != '-' && n->token->kind != '+') {
+        branch_true(n->left, false_jumps);
+    } else {
+        Id mc = 0;
+        Id cond = direct_operand(n, BB_OP_JF, true, true, &mc);
+        line(n->token);
+        link_cond(BB_OP_JF, cond, mc, false_jumps);
+    }
+    fn.top = saved;
+}
+
+static void branch_true(Node *n, Id *true_jumps) {
+    Id saved = fn.top;
+    if (n->form == OR) {
+        branch_true(n->left, true_jumps);
+        branch_true(n->right, true_jumps);
+    } else if (n->form == AND) {
+        Id false_jumps = 0;
+        branch_false(n->left, &false_jumps);
+        branch_true(n->right, true_jumps);
+        resolve_jumps(false_jumps);
+    } else if (n->form == UNARY && n->token->kind != '-' && n->token->kind != '+') {
+        branch_false(n->left, true_jumps);
+    } else {
+        Id mc = 0;
+        Id cond = direct_operand(n, BB_OP_JT, true, true, &mc);
+        line(n->token);
+        link_cond(BB_OP_JT, cond, mc, true_jumps);
+    }
+    fn.top = saved;
+}
+
 /* Each expression owns its temporaries until its destination is complete.
    Argument windows are reserved before lowering any nested calls. */
 static void expression(Node *n, Id d) {
@@ -280,34 +442,37 @@ static void expression(Node *n, Id d) {
     case THIS: move(d, fn.receiver, 0); break;
     case FUNCTION_VALUE:
         callables = true;
-        op(0xb0, 0); arg(d); arg(n->function->provider != NULL); arg(n->function->entry);
+        op(BB_OP_LOAD_FUNCTION, 0); arg(d); arg(n->function->provider != NULL); arg(n->function->entry);
         break;
-    case CLASS_NAME: op(0x60, 0); arg(d); arg(class_id(n->klass)); break;
+    case CLASS_NAME: op(BB_OP_CLASS, 0); arg(d); arg(class_id(n->klass)); break;
     case FILE_OPEN:
         x = evaluate(n->left);
         y = evaluate(n->right);
         line(t);
         callables = true; // OPEN_FILE is part of the experimental 0.2 profile.
-        op(0xc4, 0); arg(d); arg(descriptor("IOError")); arg(x); arg(y);
+        op(BB_OP_OPEN_FILE, 0); arg(d); arg(descriptor("IOError")); arg(x); arg(y);
         break;
     case FILE_READ: case FILE_WRITE: case FILE_APPEND:
         x = evaluate(n->left);
         y = n->right ? evaluate(n->right) : 0;
         line(t);
-        op(n->form == FILE_READ ? 0xc1 : n->form == FILE_WRITE ? 0xc2 : 0xc3, 0);
+        op(n->form == FILE_READ ? BB_OP_READ_FILE : n->form == FILE_WRITE ? BB_OP_WRITE_FILE : BB_OP_APPEND_FILE, 0);
         arg(d); arg(x);
         if (n->right) arg(y);
         break;
-    case MAKE_ERROR: case MEMBER:
-        x = evaluate(n->left);
+    case MAKE_ERROR: case MEMBER: {
+        Id mx = 0;
+        if (n->form == MEMBER) x = direct_operand(n->left, BB_OP_GET, true, true, &mx);
+        else x = evaluate(n->left);
         line(t);
-        if (n->form == MEMBER) { op(0x62, 0); arg(d); arg(x); arg(text(t->text)); }
-        else { op(0x90, 0); arg(d); arg(descriptor(t->text)); arg(x); }
+        if (n->form == MEMBER) { op(BB_OP_GET, mx << 2); arg(d); arg(x); arg(text(t->text)); }
+        else { op(BB_OP_ERROR, 0); arg(d); arg(descriptor(t->text)); arg(x); }
         break;
+    }
     case ARRAY: case MAP:
         base = arguments(n->args, &count, false);
         line(t);
-        op(n->form == ARRAY ? 0x70 : 0x71, 0);
+        op(n->form == ARRAY ? BB_OP_LIST : BB_OP_DICT, 0);
         arg(d); window(base, count);
         break;
     case METHOD: case SUPER_INIT: case CONSTRUCT: case INDIRECT: case CALL:
@@ -316,79 +481,76 @@ static void expression(Node *n, Id d) {
         if (n->form == INDIRECT && n->left) x = evaluate(n->left);
         else if (n->form == CONSTRUCT || n->form == INDIRECT) {
             x = temps(1);
-            if (n->klass) { op(0x60, 0); arg(x); arg(class_id(n->klass)); }
+            if (n->klass) { op(BB_OP_CLASS, 0); arg(x); arg(class_id(n->klass)); }
             else if (n->global) move(x, n->binding->entry, 1);
             else move(x, slot(n), 0);
         }
-        base = arguments(n->args, &count, callables || uses_function_values());
+        base = arguments(n->args, &count, preserve_arguments);
         line(t);
         if (n->form == CALL) {
-            op(n->function->provider ? 0xb2 : 0x50, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
-        } else if (n->form == INDIRECT && (uses_function_values() || callables)) {
+            op(n->function->provider ? BB_OP_CALL_EXTERNAL : BB_OP_CALL, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
+        } else if (n->form == INDIRECT && preserve_arguments) {
             callables = true;
-            op(0xb1, 0); arg(n->discard ? ABSENT : d); arg(x);
+            op(BB_OP_CALL_INDIRECT, 0); arg(n->discard ? ABSENT : d); arg(x);
         } else if (n->form == METHOD) {
             bool super = n->left->form == SUPER;
-            op(super ? 0x65 : 0x51, 0); arg(n->discard ? ABSENT : d);
+            op(super ? BB_OP_SUPER : BB_OP_INVOKE, 0); arg(n->discard ? ABSENT : d);
             arg(super ? class_id(n->left->klass) : x); arg(text(t->text));
-        } else if (n->form == SUPER_INIT) { op(0x64, 0); arg(class_id(n->klass)); }
-        else { op(0x61, 0); arg(d); arg(x); }
+        } else if (n->form == SUPER_INIT) { op(BB_OP_BASE, 0); arg(class_id(n->klass)); }
+        else { op(BB_OP_NEW, 0); arg(d); arg(x); }
         window(base, count);
-        if ((n->form == CALL || n->form == INDIRECT || n->form == METHOD) && !n->discard && !n->retain_ref)
-            move(d, d, 0);
+        if ((n->form == CALL || n->form == INDIRECT || n->form == METHOD) && !n->discard && !n->retain_ref) {
+            if (n->form != CALL || (!n->function->provider && n->function->returns_ref))
+                move(d, d, 0);
+        }
         break;
-    case CAST:
-        x = evaluate(n->left);
+    case CAST: {
+        Id mx = 0;
+        x = direct_operand(n->left, BB_OP_CAST, true, true, &mx);
         y = descriptor(t->text);
         if (y == 16) callables = true;
         else if (y > 15 && y != 26) fail(t->offset, "cast requires scalar target");
         line(t);
-        op(0xa0, 0); arg(d); arg(y); arg(x);
-        break;
-    case UNARY: case LENGTH:
-        x = evaluate(n->left);
-        line(t);
-        op(n->form == LENGTH ? 0x75 : t->kind == '-' ? 0x25 : t->kind == '+' ? 0x26 : 0x36, 0);
-        arg(d); arg(x);
-        break;
-    case INDEX: case BINARY: {
-        x = ABSENT;
-        if (n->left->form == READ && !n->left->global && pure(n->right)) {
-            Id local = slot(n->left), type = fn.locals[local].type;
-            // Keep the temporary where a typed operand could make the
-            // verifier reject an expression that normally fails at runtime.
-            if (n->form == INDEX || !type || (type >= 2 && type <= 13)) x = local;
-        }
-        if (x == ABSENT) x = evaluate(n->left);
-        // The operation consumes the right operand after the left has settled,
-        // so a pure local read needs no temporary copy of its own.
-        y = ABSENT;
-        if (n->form == BINARY && n->right->form == READ && !n->right->global && pure(n->left)) {
-            Id local = slot(n->right), type = fn.locals[local].type;
-            if (!type || (type >= 2 && type <= 13)) y = local;
-        }
-        if (y == ABSENT) y = evaluate(n->right);
-        line(t);
-        op(n->form == INDEX ? 0x72 : binary(n), 0); arg(d); arg(x); arg(y);
+        op(BB_OP_CAST, mx << 2); arg(d); arg(y); arg(x);
         break;
     }
-    case CONDITIONAL:
-        x = evaluate(n->left);
+    case UNARY: case LENGTH: {
+        Id opc = n->form == LENGTH ? BB_OP_LEN : t->kind == '-' ? BB_OP_NEG : t->kind == '+' ? BB_OP_POS : BB_OP_NOT;
+        Id mx = 0;
+        x = direct_operand(n->left, opc, true, true, &mx);
         line(t);
-        x = jump(0x42, x);
+        op(opc, mx << 2);
+        arg(d); arg(x);
+        break;
+    }
+    case INDEX: case BINARY: {
+        Id opc = n->form == INDEX ? BB_OP_INDEX : binary(n);
+        Id mx = 0, my = 0;
+        x = direct_operand(n->left, opc, true, pure(n->right), &mx);
+        y = direct_operand(n->right, opc, false, true, &my);
+        line(t);
+        op(opc, (mx << 2) | (my << 4)); arg(d); arg(x); arg(y);
+        break;
+    }
+    case CONDITIONAL: {
+        Id false_jumps = 0;
+        branch_false(n->left, &false_jumps);
         expression(n->right, d);
-        y = jump(0x40, 0);
-        patch(&code, x, pc());
+        y = jump(BB_OP_JMP, 0);
+        resolve_jumps(false_jumps);
         expression(n->otherwise, d);
         patch(&code, y, pc());
         break;
+    }
     case AND: case OR:
         expression(n->left, d);
-        x = jump(n->form == AND ? 0x42 : 0x41, d);
+        x = jump(n->form == AND ? BB_OP_JF : BB_OP_JT, d);
         expression(n->right, d);
-        line(t);
-        op(0x36, 0); arg(d); arg(d);
-        op(0x36, 0); arg(d); arg(d);
+        if (!is_boolean_expr(n->right)) {
+            line(t);
+            op(BB_OP_NOT, 0); arg(d); arg(d);
+            op(BB_OP_NOT, 0); arg(d); arg(d);
+        }
         patch(&code, x, pc());
         break;
     default: fail(t->offset, "unsupported portable expression");
@@ -415,14 +577,14 @@ static void resolve_jumps(Id at) {
    cell as explicit STORE_GLOBAL writes from other functions. */
 static void link_global(Node *n) {
     if (n->shared) {
-        op(0x13, 0); arg(n->entry); arg(slot(n));
+        op(BB_OP_LINK_GLOBAL, 0); arg(n->entry); arg(slot(n));
     }
 }
 
 static void assignment(Node *n, Id src) {
     line(n->token);
     if (n->global) {
-        op(0x12, 0); arg(n->binding->entry); arg(src);
+        op(BB_OP_STORE_GLOBAL, 0); arg(n->binding->entry); arg(src);
         return;
     }
     if (n->declaration) { declare(n); reset(slot(n)); }
@@ -435,39 +597,55 @@ static void statements(Node *root, Loop *outer);
 static void repeat(Node *n) {
     Loop loop = {0};
     Id begin = pc(), cond, index = 0, limit = 0;
-    if (n->form == WHILE) cond = evaluate(n->left);
-    else {
-        declare(n);
-        if (n->form == LOOP) {
-            index = evaluate(n->left);
-            limit = evaluate(n->right);
-        } else {
-            Id items = slot(n) + 1;
-            expression(n->left, items);
-            op(0x77, 0); arg(items); arg(items);
-            index = temps(1);
-            move(index, 0, 3);
-            limit = temps(1);
-            op(0x75, 0); arg(limit); arg(items);
-        }
-        begin = pc();
-        cond = temps(1);
-        op(0x32, 0); arg(cond); arg(index); arg(limit);
+    bool direct_iter = false;
+    if (n->form == WHILE) {
+        Id exits = 0;
+        branch_false(n->left, &exits);
+        line(n->token);
+        statements(n->body, &loop);
+        resolve_jumps(loop.continues);
+        branch(begin);
+        resolve_jumps(exits);
+        resolve_jumps(loop.breaks);
+        return;
     }
-    Id end = jump(0x42, cond);
+    declare(n);
+    if (n->form == LOOP) {
+        direct_iter = !n->addressed && !n->shared && !n->mutated &&
+                      !n->immutable && !n->type && n->referenced;
+        if (direct_iter) {
+            index = slot(n);
+            expression(n->left, index);
+        } else index = evaluate(n->left);
+        limit = evaluate(n->right);
+    } else {
+        Id items = slot(n) + 1;
+        expression(n->left, items);
+        op(BB_OP_SNAPSHOT, 0); arg(items); arg(items);
+        index = temps(1);
+        move(index, 0, 3);
+        limit = temps(1);
+        op(BB_OP_LEN, 0); arg(limit); arg(items);
+    }
+    begin = pc();
+    cond = temps(1);
+    op(BB_OP_LT, 0); arg(cond); arg(index); arg(limit);
+    Id end = jump(BB_OP_JF, cond);
     line(n->token);
     // Detach a promoted iterator cell on each successful iteration. When the
-    // iterator is unused, its per-iteration reset and copy are unobservable.
+    // iterator is unused or held directly in its own slot, skip reset and copy.
     bool dead = n->form == LOOP && !n->addressed && !n->shared && !n->referenced;
-    if (n->form != WHILE && !dead) reset(slot(n));
-    if (n->form == LOOP && !dead) move(slot(n), index, 0);
+    bool skip_reset = dead || direct_iter ||
+                      (n->form == EACH && !n->addressed && !n->shared && !n->immutable && !n->type);
+    if (n->form != WHILE && !skip_reset) reset(slot(n));
+    if (n->form == LOOP && !dead && !direct_iter) move(slot(n), index, 0);
     if (n->form == EACH) {
-        op(0x72, 0); arg(slot(n)); arg(slot(n)+1); arg(index);
+        op(BB_OP_INDEX, 0); arg(slot(n)); arg(slot(n)+1); arg(index);
     }
     statements(n->body, &loop);
     resolve_jumps(loop.continues);
     if (n->form != WHILE) {
-        op(0x20, 48); arg(index); arg(index); arg(1);
+        op(BB_OP_ADD, 48); arg(index); arg(index); arg(1);
     }
     branch(begin);
     patch(&code, end, pc());
@@ -493,12 +671,16 @@ static void guarded(Node *n, Loop *loop) {
 }
 
 static void update_collection(Node *n) {
-    Id first = evaluate(n->left);
-    Id second = n->right ? evaluate(n->right) : 0;
+    Id opc = n->through_ref ? (n->right ? BB_OP_PUT_REF : BB_OP_APPEND_REF)
+                            : (n->right ? BB_OP_PUT : BB_OP_APPEND);
+    Id mf = 0, ms = 0;
+    Id first = direct_operand(n->left, opc, true, pure(n->right), &mf);
+    Id second = n->right ? direct_operand(n->right, opc, false, true, &ms) : 0;
     Id dest = slot(n);
+    Id modes = (mf << 2) | (ms << 4);
     line(n->token);
     if (n->through_ref) {
-        op(n->right ? 0x78 : 0x79, 0); arg(dest); arg(first);
+        op(opc, modes); arg(dest); arg(first);
         if (n->right) arg(second);
         return;
     }
@@ -507,13 +689,13 @@ static void update_collection(Node *n) {
     // replace the named binding only after the collection operation succeeds.
     // Bindings that can never hold a reference cell update in place.
     if (!n->binding->addressed && !n->binding->shared) {
-        op(n->right ? 0x73 : 0x74, 0); arg(dest); arg(first);
+        op(opc, modes); arg(dest); arg(first);
         if (n->right) arg(second);
         return;
     }
     Id copy = temps(1);
     move(copy, dest, 0);
-    op(n->right ? 0x73 : 0x74, 0); arg(copy); arg(first);
+    op(opc, modes); arg(copy); arg(first);
     if (n->right) arg(second);
     move(dest, copy, 0);
 }
@@ -528,11 +710,12 @@ static void statements(Node *root, Loop *outer) {
             Id exits = 0;
             Node *arm = n;
             do {
-                x = jump(0x42, evaluate(arm->left));
+                Id false_jumps = 0;
+                branch_false(arm->left, &false_jumps);
                 fn.top = saved;
                 statements(arm->body, outer);
-                link_jump(&exits);
-                patch(&code, x, pc());
+                if (arm->otherwise && !terminates(arm->body)) link_jump(&exits);
+                resolve_jumps(false_jumps);
                 arm = arm->otherwise;
             } while (arm && arm->form == IF && !arm->next);
             statements(arm, outer);
@@ -548,11 +731,11 @@ static void statements(Node *root, Loop *outer) {
         case THROW: case PANIC:
             x = evaluate(n->left);
             line(n->token);
-            op(n->form == THROW ? 0x91 : 0x92, 0); arg(x);
+            op(n->form == THROW ? BB_OP_THROW : BB_OP_PANIC, 0); arg(x);
             break;
         case PRINT:
             x = arguments(n->args, &y, false);
-            op(0xc0, 0); number(&code, 0, 2); window(x, y);
+            op(BB_OP_SERVICE, 0); number(&code, 0, 2); window(x, y);
             break;
         case RETURN:
             if (fn.constructor) {
@@ -560,43 +743,84 @@ static void statements(Node *root, Loop *outer) {
                 op(1, 0);
             } else if (!n->left) op(1, 0);
             else if (n->left->form == ADDRESS_OF) { op(3, 0); arg(slot(n->left)); }
-            else { x = evaluate(n->left); op(2, 0); arg(x); }
+            else {
+                Id mx = 0;
+                if (!fn.result) x = direct_operand(n->left, BB_OP_RET, true, true, &mx);
+                else x = evaluate(n->left);
+                op(2, mx); arg(x);
+            }
             break;
         case METHOD: case CONSTRUCT: case INDIRECT: case CALL: case SUPER_INIT:
             evaluate(n);
             break;
-        case FIELD_SET:
+        case FIELD_SET: {
+            Id my = 0;
             x = receiver(n->left);
-            y = evaluate(n->right);
+            y = direct_operand(n->right, BB_OP_SET, false, true, &my);
             line(n->token);
-            op(0x63, 0); arg(x); arg(text(n->token->text)); arg(y);
+            op(BB_OP_SET, my << 2); arg(x); arg(text(n->token->text)); arg(y);
             break;
+        }
         case UPDATE: case APPEND:
             update_collection(n);
             break;
         case WRITE:
             x = evaluate(n->left);
-            op(0x81, 0); arg(slot(n)); arg(x);
+            op(BB_OP_WRITE, 0); arg(slot(n)); arg(x);
             break;
         case REF:
             if (n->declaration) { declare(n); reset(slot(n)); }
-            op(n->declaration ? 0x80 : 0x82, 0); arg(slot(n)); arg(slot(n->left));
+            op(n->declaration ? BB_OP_REF : BB_OP_REBIND_REF, 0); arg(slot(n)); arg(slot(n->left));
             link_global(n);
             break;
         case ASSIGN:
-            if (!n->global && !n->body && (n->left->form == CALL || n->left->form == INDIRECT || n->left->form == METHOD)) {
-                if (n->declaration) { declare(n); reset(slot(n)); }
-                n->left->retain_ref = 1;
-                expression(n->left, slot(n));
-                link_global(n);
-            } else {
-                x = evaluate(n->left);
-                if (n->body) {
-                    y = evaluate(n->body->left);
-                    assignment(n->body, y);
+            if (!n->global && !n->body) {
+                Form form = n->left->form;
+                if (form == CALL || form == INDIRECT || form == METHOD) {
+                    if (n->declaration) { declare(n); reset(slot(n)); }
+                    n->left->retain_ref = 1;
+                    expression(n->left, slot(n));
+                    link_global(n);
+                    break;
                 }
-                assignment(n, x);
+                bool atomic = form == LITERAL || form == READ || form == THIS || form == BINARY ||
+                              form == UNARY || form == INDEX || form == LENGTH || form == CAST ||
+                              form == MEMBER || form == CONSTRUCT || form == ARRAY || form == MAP ||
+                              form == CLASS_NAME || form == FUNCTION_VALUE || form == MAKE_ERROR;
+                if (atomic) {
+                    Id dest = slot(n);
+                    Id dest_type = n->declaration ? annotation(n->type) : fn.locals[dest].type;
+                    bool safe_direct = !(dest_type && (form == LITERAL || form == READ || form == THIS ||
+                                         form == FUNCTION_VALUE || form == CLASS_NAME));
+                    if (safe_direct) {
+                        if (n->declaration) {
+                            declare(n);
+                            if (n->addressed || n->immutable || n->shared || n->type) reset(dest);
+                        }
+                        line(n->token);
+                        expression(n->left, dest);
+                        link_global(n);
+                        break;
+                    }
+                }
             }
+            if (n->body && !n->global && !n->body->global && !n->declaration && !n->body->declaration &&
+                slot(n) != slot(n->body) && n->left->form == READ && !n->left->global &&
+                pure(n->body->left) && !fn.locals[slot(n)].type && !fn.locals[slot(n->body)].type &&
+                !n->binding->addressed && !n->body->binding->addressed) {
+                y = evaluate(n->body->left);
+                line(n->token);
+                move(slot(n), slot(n->left), 0);
+                line(n->body->token);
+                move(slot(n->body), y, 0);
+                break;
+            }
+            x = evaluate(n->left);
+            if (n->body) {
+                y = evaluate(n->body->left);
+                assignment(n->body, y);
+            }
+            assignment(n, x);
             break;
         default: fail(n->token->offset, "unsupported portable statement");
         }
@@ -614,6 +838,7 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     Id result = !n || defaults || n->constructor ? NONE : annotation(n->type);
     memset(&fn, 0, sizeof fn);
     fn.constructor = n && n->constructor;
+    fn.result = result;
     fn.start = code.size;
     fn.id = functions.count++;
     if (direct) {
@@ -638,18 +863,18 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
             if (m->form != ASSIGN) continue;
             line(m->token);
             Id saved = fn.top, value = evaluate(m->left);
-            op(0x63, 0); arg(fn.receiver); arg(text(m->token->text)); arg(value);
+            op(BB_OP_SET, 0); arg(fn.receiver); arg(text(m->token->text)); arg(value);
             fn.top = saved;
         }
     } else statements(root, NULL);
     if (main_fn) {
         if (main_fn->args) fail(main_fn->token->offset, "automatic main takes no arguments");
         line(main_fn->token);
-        op(0x50, 0); arg(ABSENT); arg(main_fn->entry); window(0, 0);
+        op(BB_OP_CALL, 0); arg(ABSENT); arg(main_fn->entry); window(0, 0);
     }
     // Every branch to the function end targets a real instruction.
     if (n) line(n->token);
-    if (result && result != NONE) { op(0x92, 2); arg(text("missing return value")); }
+    if (result && result != NONE) { op(BB_OP_PANIC, 2); arg(text("missing return value")); }
     else op(1, 0);
     const char *name = !n ? "<entry>" : defaults ? "<defaults>" : n->token->text;
     char qualified[2 * sizeof n->token->text + 9];
@@ -821,6 +1046,9 @@ static void generate(Node *root, int slots) {
             }
         }
     }
+    // Freeze call lowering before emission. Incidental profile upgrades
+    // such as OPEN_FILE must not affect later argument or call opcodes.
+    preserve_arguments = callables || uses_function_values();
     function(NULL, root, slots, main_fn);
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION && !n->provider) {
@@ -868,7 +1096,7 @@ static int write_image(const char *path, const char *output) {
     }
     if (offset > MAX_FILE) fail(-1, "bytecode image too large");
     patch(&header, 24, offset);
-    if (!output) {
+    if (!output || !strcmp(output, "-")) {
         // Run the same packed sections used for .bbc, without touching disk.
         unsigned char *bytes = malloc(offset);
         if (!bytes) fail(-1, "out of memory");
@@ -881,12 +1109,22 @@ static int write_image(const char *path, const char *output) {
         }
         char error[512];
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
-        if (!image) fail(0, "%s", error);
+        if (!image) fail(-1, "internal: generated bytecode rejected: %s", error);
         if (options.check) { bb_free(image); return 0; }
+        if (output) {
+            bool written = fwrite(bytes, 1, offset, stdout) == offset && !fflush(stdout);
+            bb_free(image);
+            if (!written) perror("stdout");
+            return !written;
+        }
         BBSource context = {0};
         bool ok = load_providers(image, options.launch, source_manifest, error, sizeof error);
         select_module(0);
         if (ok) ok = bb_execute_source(image, &context, error, sizeof error);
+        if (fflush(stdout) || ferror(stdout)) {
+            fputs("cannot write standard output\n", stderr);
+            if (ok) { bb_free(image); return 1; }
+        }
         int where = 0;
         if (!ok && context.line) {
             select_module(context.file);

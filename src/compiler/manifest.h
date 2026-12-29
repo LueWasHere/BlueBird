@@ -11,4 +11,6 @@ typedef struct {
 } Manifest;
 
 void read_manifest(Manifest *, const char *path, Token *via);
-Node *link_interface(Manifest *, Node *decls, Node *source);
+Node *link_interface(Manifest *, Node *decls, Node *source,
+                     const char *interface_path, const char *interface_text,
+                     const char *source_path, const char *source_text);

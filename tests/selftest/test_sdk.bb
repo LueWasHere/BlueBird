@@ -14,7 +14,7 @@ from std.string import trim
 fn stage_sdk()
     fixture = temp_dir()
     root = temp_path(fixture)
-    invoke(["env", "-u", "MAKEFLAGS", "-u", "MFLAGS", "make", "-s", "install-sdk",
+    invoke(["env", "-u", "MAKEFLAGS", "-u", "MFLAGS", "make", "-s", "stage-sdk",
             "PREFIX=/opt/bluebird", "DESTDIR=" + root + "/stage"], 0)
     invoke(["mv", "--", root + "/stage/opt/bluebird", root + "/relocated sdk"], 0)
     return fixture

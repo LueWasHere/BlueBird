@@ -3,12 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const BBApi *api;
+static _Atomic(const BBApi *) api;
 static BBContext *outer;
 static BBPersistent saved_fn, saved_cell;
 
 static void event(char ch) {
-    FILE *fp = fopen(getenv("BB_TEST_MARKER"), "a");
+    const char *path = getenv("BB_TEST_MARKER");
+    if (!path) return;
+    FILE *fp = fopen(path, "a");
     if (fp) { fputc(ch, fp); fclose(fp); }
 }
 

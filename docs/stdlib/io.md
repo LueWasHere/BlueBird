@@ -166,6 +166,15 @@ See also [`write_text`](#write_text), [`append_text`](#append_text).
 
 Replace the entire contents of `path` with `data`. Creates a missing file when the parent directory exists. Use an empty string to clear the file. Returns no value.
 
+The VM writes a sibling temporary file, synchronizes and closes it, then
+renames it over the target. A failed write preserves the previous contents.
+This requires a writable directory. New files use private permissions and
+existing regular files retain their ordinary permission bits. Replacement
+creates a new inode, so existing open handles and hard links still refer to
+the old content. Symbolic link destinations are rejected. Append and explicit
+file handles still operate in place. File failures include the path and OS
+reason when available.
+
 ```bluebird
 write_text("draft.txt", "long version")
 write_text("draft.txt", "short")

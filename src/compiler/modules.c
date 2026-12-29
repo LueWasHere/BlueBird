@@ -12,12 +12,12 @@
 typedef struct {
     struct stat identity;
     const char *path;
-    Buffer input, tokens, imports, sibling, filename;
+    Buffer input, tokens, strings, imports, sibling, filename;
     int count;
     Node *first, *last;
     int loaded, standard;
     Manifest manifest;
-    Buffer manifest_path, interface_path, interface_input, interface_tokens;
+    Buffer manifest_path, interface_path, interface_input, interface_tokens, interface_strings;
 } Module;
 
 // Bounded DFS keeps buffers stable for the storage registry and caps recursion.
@@ -26,6 +26,11 @@ static Module files[MAX_MODULES];
 static int total;
 static Node *program, **tail = &program;
 static const char *destination;
+static const char *module_root_dir;
+
+void set_module_root(const char *root) {
+    module_root_dir = (root && *root) ? root : NULL;
+}
 
 const char *source_manifest(const char *name) {
     for (int i = 0; i < total; i++) {
@@ -55,7 +60,10 @@ static int same(const struct stat *a, const struct stat *b) {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
 }
 
-static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
+static Token *read_tokens(Module *m, Buffer *input, Buffer *storage, Buffer *strings) {
+    struct stat info;
+    if (stat(m->path, &info)) { perror(m->path); exit(1); }
+    if (!S_ISREG(info.st_mode)) fail(-1, "%s: expected a regular source file", m->path);
     FILE *file = fopen(m->path, "rb");
     if (!file) { perror(m->path); exit(1); }
     enum { CHUNK = 16 * 1024 };
@@ -64,17 +72,25 @@ static Token *read_tokens(Module *m, Buffer *input, Buffer *storage) {
     do {
         source = reserve(input, n + CHUNK + 1, 1, -1);
         size_t got = fread(source + n, 1, CHUNK, file);
-        if (ferror(file) || memchr(source + n, 0, got)) {
+        const char *nul = memchr(source + n, 0, got);
+        if (nul) {
             fclose(file);
-            fail(-1, "expected a readable text file");
+            fail(-1, "%s: unexpected NUL at byte %zu", m->path, (size_t)(nul - source));
+        }
+        if (ferror(file)) {
+            fclose(file);
+            fail(-1, "%s: expected a readable text file", m->path);
         }
         n += got;
     } while (!feof(file));
     fclose(file);
     source[n] = 0;
     diagnostic_source(m->path, source);
-    Token *tokens = lex(source, storage);
-    for (Token *t = tokens; t->kind; t++) t->module = m - files;
+    Token *tokens = lex(source, storage, strings);
+    for (Token *t = tokens; ; t++) {
+        t->module = m - files;
+        if (!t->kind) break;
+    }
     return tokens;
 }
 
@@ -115,11 +131,35 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
     memcpy(path + dir + length, ".bb", 4);
     if (!standard) {
         struct stat info;
-        int sibling = !stat(path, &info);
+        int sibling_bb = !stat(path, &info);
         char *suffix = path + dir + length;
         strcpy(suffix, "/bluebird.toml");
-        if (stat(path, &info)) strcpy(suffix, ".bb");
-        else if (sibling) fail(file->offset, "ambiguous module '%s'", file->text);
+        int sibling_pkg = !stat(path, &info);
+        if (sibling_bb && sibling_pkg) fail(file->offset, "ambiguous module '%s'", file->text);
+        if (!sibling_pkg) {
+            if (sibling_bb) strcpy(suffix, ".bb");
+            else if (module_root_dir) {
+                size_t rlen = strlen(module_root_dir);
+                char *rpath = reserve(&m->sibling, rlen + 1 + length + 24, 1, file->offset);
+                memcpy(rpath, module_root_dir, rlen);
+                rpath[rlen] = '/';
+                memcpy(rpath + rlen + 1, file->text, length);
+                char *rsuf = rpath + rlen + 1 + length;
+                strcpy(rsuf, ".bb");
+                int root_bb = !stat(rpath, &info);
+                strcpy(rsuf, "/bluebird.toml");
+                int root_pkg = !stat(rpath, &info);
+                if (root_bb && root_pkg) fail(file->offset, "ambiguous module '%s'", file->text);
+                if (!root_pkg) strcpy(rsuf, ".bb");
+                path = rpath;
+            } else strcpy(suffix, ".bb");
+        }
+    }
+    if (standard) {
+        struct stat info;
+        if (stat(path, &info) || !S_ISREG(info.st_mode))
+            fail(file->offset, "missing module '%s' at %s (set BLUEBIRD_STDLIB to the standard library directory)",
+                 file->text, path);
     }
     Module *dep = load(path, file, standard);
     select_module(m - files);
@@ -138,6 +178,10 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
 static Token *import_one(Module *m, Token *t) {
     int standard = !strcmp(t[1].text, "std") && t[2].kind == '.';
     Token *file = t + (standard ? 3 : 1);
+    if (file->kind == NAME && file[1].kind == '-')
+        fail(file[1].offset, "module names cannot contain hyphens");
+    if (file->kind == NAME && file[1].kind == NAME && file[2].kind == NAME && file[3].kind == ',')
+        fail(file[3].offset, "use one import per line");
     if (t->indent || file->kind != NAME || file[1].kind != NAME ||
         strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
         (file[3].kind && file[3].line == t->line))
@@ -230,16 +274,20 @@ static Module *load(const char *path, Token *via, int standard) {
         module_file(path, "bluebird.toml", &m->interface_path, via);
         read_manifest(pkg, path, via);
         m->path = module_file(path, pkg->interface, &m->interface_path, via);
-        decls = parse_interface(read_tokens(m, &m->interface_input, &m->interface_tokens));
+        decls = parse_interface(read_tokens(m, &m->interface_input, &m->interface_tokens, &m->interface_strings));
         if (pkg->source) m->path = module_file(path, pkg->source, &m->filename, via);
     } else m->path = strcpy(reserve(&m->filename, strlen(path)+1, 1, -1), path);
     if (!decls || pkg->source) {
-        Token *t = read_tokens(m, &m->input, &m->tokens);
+        Token *t = read_tokens(m, &m->input, &m->tokens, &m->strings);
         while (t->kind == NAME && !strcmp(t->text, "from") && t[1].kind == NAME)
             t = import_one(m, t);
         m->first = parse(t);
     }
-    if (decls) m->first = link_interface(pkg, decls, m->first);
+    if (decls) {
+        m->first = link_interface(pkg, decls, m->first, m->interface_path.data, m->interface_input.data,
+                                  m->path, m->input.data);
+        select_module(m - files);
+    }
     for (Node *n = m->first; n; n = n->next) {
         if (via && n->form != FUNCTION)
             fail(n->token->offset, "imported modules may only declare functions");

@@ -1,8 +1,8 @@
 # BlueBird documentation
 
-**[Run your first program](getting-started/README.md)** · [Build a scoreboard](tutorial/README.md) · [Read and write files](stdlib/io.md)
+**[Run your first program](getting-started/README.md)** · [Build a scoreboard](tutorial/README.md) · [Read and write files](stdlib/io.md) · [Manage packages with `bbpkg`](bbpkg/README.md)
 
-These pages describe the compiler and VM in this checkout. Use the same
+These pages describe the compiler, VM and [`bbpkg`](bbpkg/README.md) package manager in this checkout. Use the same
 branch for the documentation and the binaries, especially for experimental
 BBVM 0.2 features.
 
@@ -20,12 +20,13 @@ BBVM 0.2 features.
 | Look up a library function | [Standard library index](stdlib/README.md) |
 | Open a TCP connection or listen on a socket | [TCP sockets](networking/README.md) |
 | Write and run tests in BlueBird | [Test library](testing/README.md) |
+| Add, pack, install or verify project dependencies | [Package manager (`bbpkg`)](bbpkg/README.md) |
 | Find a complete program | [Example sources](../bluebird/examples/) |
 
 ## Extending and maintaining BlueBird
 
 - [Linux C SDK](extensions/sdk.md), [mixed modules](extensions/README.md), [ABI](extensions/abi.md), [native runtime](extensions/runtime.md) and [linkage](extensions/bytecode.md)
-- [Architecture](architecture/README.md) and [bytecode specification](bytecode/README.md)
+- [Architecture](architecture/README.md), [bytecode specification](bytecode/README.md) and [package format (`bbpkg`)](bbpkg/README.md)
 - [Testing guide](../tests/README.md) and [roadmap](../README.md#roadmap)
 
 Run `make docs-test` from the repository root to check the programmer examples.

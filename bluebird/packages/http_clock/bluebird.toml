@@ -1,0 +1,11 @@
+format = 1
+[module]
+name = "http_clock"
+version = "0.1.0"
+interface = "http_clock.bbi"
+[native]
+abi = "0.3"
+functions = ["monotonic_ms"]
+[native.targets]
+linux-x86_64 = "http_clock.so"
+linux-arm64 = "http_clock.so"

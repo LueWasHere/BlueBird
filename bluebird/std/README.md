@@ -40,20 +40,20 @@ functions they need, so standalone BBVM needs no library directory.
 
 **Run only trusted programs.** Both launchers automatically use the current
 user's OS permissions. Relative paths use the process working directory.
-File operations follow symlinks. Writes are synchronous and can partially
-modify a file on failure. No encoding conversion or newline is added.
+`write_text` stages a sibling regular file and replaces the target after a
+successful write. Append and explicit handle writes can leave partial data. No encoding conversion or newline is added.
 
 ```bluebird
 try
     print(read_text("notes.txt"))
 catch err: IOError
-    print(err.message)
+    print(err.type)
 ```
 
 **Output**
 
 ```text
-cannot read file
+IOError
 ```
 
 The modules throw `IOError` on filesystem failure, empty or NUL-containing

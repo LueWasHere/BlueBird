@@ -132,9 +132,15 @@ static inline int bb_compatible_v3(const BBApiV3 *api) {
            api->base.base.struct_size >= sizeof *api && api->base.base.flags == 0;
 }
 
-BBStatus bb_module_init_v3(const BBApiV3 *, BBModule *);
-BBStatus bb_module_init_v2(const BBApiV2 *, BBModule *);
-BBStatus bb_module_init_v1(const BBApi *, BBModule *);
+#if defined(__GNUC__) || defined(__clang__)
+#define BB_EXPORT __attribute__((visibility("default")))
+#else
+#define BB_EXPORT
+#endif
+
+BB_EXPORT BBStatus bb_module_init_v3(const BBApiV3 *, BBModule *);
+BB_EXPORT BBStatus bb_module_init_v2(const BBApiV2 *, BBModule *);
+BB_EXPORT BBStatus bb_module_init_v1(const BBApi *, BBModule *);
 
 #ifdef __cplusplus
 }

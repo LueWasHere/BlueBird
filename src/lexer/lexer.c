@@ -1,10 +1,19 @@
+#include <stdbool.h>
 #include "core/storage.h"
-#include <ctype.h>
 #include <string.h>
 #include "lexer/token.h"
 #include "diagnostics/error.h"
 
+static bool letter(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static bool digit(unsigned char c) {
+    return c >= '0' && c <= '9';
+}
+
 static Buffer *storage;
+static char *output;
 static Token *tokens;
 static int count;
 static const char *source;
@@ -25,7 +34,7 @@ static char *quoted(char *p, int line, int indent, int depth, int formatted) {
     char quote = *p++;
     if (formatted) emit('(', line, indent, opening);
     Token *part = emit(STRING, line, indent, opening);
-    size_t n = 0;
+    part->literal = output;
     while (*p && *p != quote && *p != '\n') {
         char c = *p++;
         if (c == '\\') {
@@ -39,20 +48,23 @@ static char *quoted(char *p, int line, int indent, int depth, int formatted) {
             if (*p == c) p++;
             else if (c == '}') fail(p - source - 1, "unmatched closing brace");
             else {
+                *output++ = 0;
                 emit('+', line, indent, p - 1);
-                strcpy(emit(NAME, line, indent, p - 1)->text, "string");
+                Token *conversion = emit(NAME, line, indent, p - 1);
+                conversion->interpolation = 1;
+                strcpy(conversion->text, "string");
                 emit('(', line, indent, p - 1);
                 p = scan(p, line, indent, depth + 1);
                 emit(')', line, indent, p - 1);
                 emit('+', line, indent, p - 1);
                 part = emit(STRING, line, indent, p);
-                n = 0;
+                part->literal = output;
                 continue;
             }
         }
-        if (n + 1 >= sizeof part->text) fail(p - source - 1, "token too long");
-        part->text[n++] = c;
+        *output++ = c;
     }
+    *output++ = 0;
     if (*p != quote) fail(opening - source, "unterminated string");
     if (formatted) emit(')', line, indent, p - 1);
     return p + 1;
@@ -60,13 +72,18 @@ static char *quoted(char *p, int line, int indent, int depth, int formatted) {
 
 static char *scan(char *p, int line, int indent, int depth) {
     if (depth > 32) fail(p - source, "interpolation too deep");
-    int start = !depth, braces = 0;
+    int start = !depth, braces = 0, whitespace = 0;
     while (*p) {
         if (depth) {
             if (*p == '\n') fail(p - source, "unterminated interpolation");
+            if (*p == ':' && !braces) fail(p - source, "interpolation format specifiers are not supported");
             if (*p == '{') braces++;
             if (*p == '}') {
-                if (!braces) return p + 1;
+                if (!braces) {
+                    if (count >= 2 && tokens[count - 1].kind == '(' && tokens[count - 2].interpolation)
+                        fail(p - source, "empty interpolation");
+                    return p + 1;
+                }
                 braces--;
             }
         }
@@ -77,7 +94,7 @@ static char *scan(char *p, int line, int indent, int depth) {
             p++;
             continue;
         }
-        if (!depth && !strncmp(p, "###", 3)) {
+        if (!depth && !strncmp(p, "###", 3) && p[3] != '#') {
             int opening = p - source;
             p += 3;
             while (*p && strncmp(p, "###", 3)) {
@@ -95,8 +112,12 @@ static char *scan(char *p, int line, int indent, int depth) {
             while (*p && *p != '\n') p++;
             continue;
         }
-        if (isspace((unsigned char)*p)) {
-            if (start) indent += *p == '\t' ? 4 : 1;
+        if ((*p >= '\t' && *p <= '\r') || *p == ' ') {
+            if (start && (*p == ' ' || *p == '\t')) {
+                if (indent && whitespace != *p) fail(p - source, "mixed indentation");
+                whitespace = *p;
+                indent += *p == '\t' ? 4 : 1;
+            }
             p++;
             continue;
         }
@@ -109,20 +130,20 @@ static char *scan(char *p, int line, int indent, int depth) {
         Token *t = emit(0, line, indent, p);
         char *begin = p;
         unsigned char c = *p++;
-        if (isalpha(c) || c == '_') {
+        if (letter(c) || c == '_') {
             t->kind = NAME;
-            while (isalnum((unsigned char)*p) || *p == '_') p++;
-        } else if (isdigit(c)) {
+            while (letter(*p) || digit(*p) || *p == '_') p++;
+        } else if (digit(c)) {
             t->kind = NUMBER;
-            while (isdigit((unsigned char)*p)) p++;
-            if (*p == '.' && isdigit((unsigned char)p[1])) {
+            while (digit(*p)) p++;
+            if (*p == '.' && digit(p[1])) {
                 p++;
-                while (isdigit((unsigned char)*p)) p++;
+                while (digit(*p)) p++;
             }
             if (*p == 'e' || *p == 'E') {
                 p++;
                 if (*p == '+' || *p == '-') p++;
-                while (isdigit((unsigned char)*p)) p++;
+                while (digit(*p)) p++;
             }
         } else if (c == '-' && *p == '>') {
             t->kind = ARROW;
@@ -152,10 +173,22 @@ static char *scan(char *p, int line, int indent, int depth) {
     return p;
 }
 
-Token *lex(char *text, Buffer *buffer) {
+Token *lex(char *text, Buffer *buffer, Buffer *strings) {
+    // Each part terminator replaces a quote or interpolation opener.
+    // Reserve once so nested strings cannot invalidate earlier pointers.
+    output = reserve(strings, strlen(text) + 1, 1, 0);
     storage = buffer;
     source = text;
     count = 0;
+    if (!strncmp(text, "\xef\xbb\xbf", 3)) text += 3;
     scan(text, 1, 0, 0);
+    // Token offsets are ordered, including synthetic interpolation tokens.
+    int begin = 0;
+    for (int i = 0, pos = 0; i < count; i++) {
+        while (pos < tokens[i].offset) {
+            if (source[pos++] == '\n') begin = pos;
+        }
+        tokens[i].column = tokens[i].offset - begin + 1;
+    }
     return tokens;
 }

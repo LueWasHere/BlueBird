@@ -2,8 +2,7 @@
 
 [Standard library](README.md) · [Documentation](../README.md)
 
-Pass comparable numeric operands to the first three functions. Convert
-integers to floats explicitly before mixing numeric families. Invalid
+Pass comparable numeric operands to the first three functions. Use explicit casts for mixed arithmetic. Ordering accepts mixed numeric values. Invalid
 numeric operations are fatal. Only the cases marked `ValueError` below
 raise catchable errors.
 
@@ -78,3 +77,42 @@ print(gcd(-54, 24), gcd(0, 0))
 ```
 
 See also [`max`](#max).
+
+## sign
+
+`sign(value) -> int64`
+
+Returns -1, 0 or 1 for a numeric value.
+
+```bluebird
+from std.math import sign
+print(sign(-3.5), sign(0), sign(42))
+```
+
+**Output**
+
+```text
+-1 0 1
+```
+
+## lcm
+
+`lcm(x: int64, y: int64) -> int64`
+
+Returns the nonnegative least common multiple.
+Zero with any other integer gives zero. An unrepresentable result raises
+`ValueError`. Multiplication follows division by the common factor.
+
+`min`, `max` and `clamp` compare integers with floats directly and preserve the
+selected operand. Two strings use bytewise lexicographic order.
+
+```bluebird
+from std.math import lcm
+print(lcm(12, 18), lcm(0, 4))
+```
+
+**Output**
+
+```text
+36 0
+```

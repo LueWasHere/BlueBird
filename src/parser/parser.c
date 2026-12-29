@@ -50,6 +50,12 @@ static Token *expect(int kind) {
     if (!take(kind)) {
         if (kind == NAME) fail(at->offset, "unexpected token: expected a name");
         if (kind == END) fail(at->offset, "unexpected token after program");
+        static const char *const spelling[] = {
+            [RANGE] = "..", [ARROW] = "->", [EQ] = "==", [NE] = "!=",
+            [LE] = "<=", [GE] = ">="
+        };
+        if (kind >= RANGE && kind <= GE)
+            fail(at->offset, "unexpected token: expected '%s'", spelling[kind]);
         fail(at->offset, "unexpected token: expected '%c'", kind);
     }
     return at - 1;
@@ -58,6 +64,11 @@ static Token *expect(int kind) {
 static Node *expression(void);
 static Node *block(int indent, int braces);
 static int nesting;
+
+static Token *binding_type(void) {
+    if (word("none")) fail(at->offset, "none is only valid as a result type");
+    return expect(NAME);
+}
 
 static Node *arguments(int parameters) {
     Node *head = NULL, **tail = &head;
@@ -68,12 +79,14 @@ static Node *arguments(int parameters) {
                 *tail = node(ASSIGN, expect(NAME));
                 if (take(':')) {
                     if (word("ref")) { at++; (*tail)->through_ref = 1; }
-                    (*tail)->type = expect(NAME);
+                    (*tail)->type = binding_type();
                     if ((*tail)->through_ref && !type_name((*tail)->type->text))
                         fail((*tail)->type->offset, "invalid reference parameter");
                 }
             } else *tail = expression();
             tail = &(*tail)->next;
+            if (at->kind == ',' && at[1].kind == ')')
+                fail(at->offset, "trailing comma in argument list");
         } while (take(','));
         expect(')');
     }
@@ -91,6 +104,8 @@ static Node *atom(void) {
                 expect(':');
                 (*tail)->next = expression();
                 tail = &(*tail)->next->next;
+                if (at->kind == ',' && (at[1].kind == ']' || at[1].kind == '}'))
+                    fail(at->offset, "trailing comma in collection");
             } while (take(','));
             expect('}');
         }
@@ -103,6 +118,8 @@ static Node *atom(void) {
             do {
                 *tail = expression();
                 tail = &(*tail)->next;
+                if (at->kind == ',' && (at[1].kind == ']' || at[1].kind == '}'))
+                    fail(at->offset, "trailing comma in collection");
             } while (take(','));
             expect(']');
         }
@@ -118,7 +135,7 @@ static Node *atom(void) {
         return node(LITERAL, t);
     }
     Node *n = node(READ, expect(NAME));
-    if (at->kind == '(') {
+    if (at->kind == '(' && at->line == t->line) {
         n->form = CALL;
         n->args = arguments(0);
     }
@@ -137,7 +154,7 @@ static int precedence(void) {
 }
 
 static Node *parse_expr(int minimum) {
-    if (++nesting > 128) fail(at->offset, "expression too deep");
+    if (++nesting > 128) fail(at->offset, "expression too deep (parser nesting limit: 128)");
     Node *value;
     if (word("not") || at->kind == '!' || at->kind == '-' || at->kind == '+') {
         int level = word("not") ? 3 : 6;
@@ -156,7 +173,7 @@ static Node *parse_expr(int minimum) {
         if (take('.')) {
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
-            if (at->kind == '(') {
+            if (at->kind == '(' && at->line == at[-1].line) {
                 member->form = METHOD;
                 member->args = arguments(0);
             }
@@ -169,7 +186,7 @@ static Node *parse_expr(int minimum) {
         expect(']');
         value = index;
     }
-    while (precedence() >= minimum) {
+    while (at->line == at[-1].line && precedence() >= minimum) {
         int level = precedence();
         Form form = level == 1 ? OR : level == 2 ? AND : BINARY;
         Node *binary = node(form, at++);
@@ -181,7 +198,9 @@ static Node *parse_expr(int minimum) {
         Node *choice = node(CONDITIONAL, at++);
         choice->right = value;
         choice->left = parse_expr(1);
-        if (!word("else")) fail(at->offset, "expected else in conditional expression");
+        if (!word("else") || at->line != at[-1].line) {
+            fail(at->offset, "expected else in conditional expression");
+        }
         at++;
         choice->otherwise = parse_expr(1);
         value = choice;
@@ -204,6 +223,12 @@ static Node *suite(Token *start) {
 // Only a single-target assignment has an unambiguous comma here.
 // Keep commas as separators in calls, collections and parallel assignments.
 static void grouped_integer(void) {
+    if ((at->kind == '-' || at->kind == '+') && at[1].kind == NUMBER && at[2].kind == ',') {
+        Token sign = *at++;
+        grouped_integer();
+        *--at = sign;
+        return;
+    }
     if (at->kind != NUMBER || at[1].kind != ',') return;
     Token *first = at;
     size_t length = strlen(first->text);
@@ -224,6 +249,8 @@ static void grouped_integer(void) {
 
 static Node *statement_body(void) {
     Token *start = at;
+    if (word("from") || word("import")) fail(at->offset, "imports must precede statements");
+    if (at->kind == ';') fail(at->offset, "empty statement");
     if (word("class")) {
         at++;
         Node *n = node(CLASS, expect(NAME));
@@ -263,7 +290,11 @@ static Node *statement_body(void) {
             handler->body = suite(keyword);
             *tail = handler;
             tail = &handler->next;
-            if (!handler->type || !strcmp(handler->type->text, "Error")) break;
+            if (!handler->type || !strcmp(handler->type->text, "Error")) {
+                if (word("catch") && (at->line == at[-1].line || at->indent == start->indent))
+                    fail(at->offset, "unreachable catch after catch-all handler");
+                break;
+            }
         } while (word("catch") && (at->line == at[-1].line || at->indent == start->indent));
         return n;
     }
@@ -315,6 +346,7 @@ static Node *statement_body(void) {
     }
     if (word("print")) {
         at++;
+        if (at->line != start->line) fail(at->offset, "expected '(' on the same line as print");
         Node *n = node(PRINT, start);
         n->args = arguments(0);
         return n;
@@ -344,7 +376,7 @@ static Node *statement_body(void) {
         at++;
         int wrapped = take('(');
         Node *n = node(LOOP, expect(NAME));
-        if (take(':')) n->type = expect(NAME);
+        if (take(':')) n->type = binding_type();
         if (!word("in")) fail(at->offset, "expected in");
         at++;
         n->left = expression();
@@ -377,6 +409,7 @@ static Node *statement_body(void) {
         Node *n = node(ASSIGN, expect(NAME));
         n->global = 1;
         expect('=');
+        grouped_integer();
         n->left = expression();
         return n;
     }
@@ -395,14 +428,17 @@ static Node *statement_body(void) {
         return n;
     }
     n->immutable = immutable;
-    if (!write && take(':')) n->type = expect(NAME);
+    if (!write && take(':')) n->type = binding_type();
     n->declaration = declaration || n->type;
     if (!write && !n->declaration && take(','))
         n->body = node(ASSIGN, expect(NAME));
+    if (n->body && !strcmp(n->token->text, n->body->token->text))
+        fail(n->body->token->offset, "duplicate assignment target");
     expect('=');
     if (!n->body) grouped_integer();
     if (!write && !n->body && word("ref")) {
         at++;
+        if (n->type) fail(n->type->offset, "typed binding cannot hold a reference");
         n->form = REF;
         n->left = node(READ, expect(NAME));
     } else n->left = expression();
@@ -418,6 +454,8 @@ static Node *statement(void) {
     int visible = priv || word("pub");
     if (visible) at++;
     Node *n = statement_body();
+    if (visible && depth == 1 && n->form == ASSIGN)
+        fail(n->token->offset, "visibility requires a function or class member");
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");
     n->private_member = priv;
@@ -479,6 +517,8 @@ Node *parse_interface(Token *tokens) {
                 if (!type_name(a->type->text)) fail(a->type->offset, "invalid interface parameter");
                 *param = a;
                 param = &a->next;
+                if (at->kind == ',' && (at[1].kind == ']' || at[1].kind == '}'))
+                    fail(at->offset, "trailing comma in collection");
             } while (take(','));
             expect(')');
         }

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const BBApiV3 *packed;
+static _Atomic(const BBApiV3 *) packed;
 
 static BBStatus bb_impl_make_packet(BBContext *ctx) {
     uint8_t data[] = {0, 255, 128, 65};

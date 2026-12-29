@@ -84,7 +84,7 @@ fn higher_order(fixture)
 
 fn imports(fixture)
     write_text(temp_path(fixture) + "/helper.bb", "pub fn inc(x) { return x + 1 }")
-    check(fixture, "from helper import inc\n" +
+    check(fixture, "from helper import inc\nfrom std.math import gcd\n" +
         "f = inc\n" +
         "g = gcd\n" +
         "print(f(9), g(10, 15))\n", "10 5\n", "")
@@ -168,7 +168,7 @@ fn enforcement(fixture)
 fn typed_operand_error(fixture)
     root = temp_path(fixture)
     write_text(root + "/app.bb", "left: string = \"left\"\nprint(\"before\")\nprint(left - 1)\n")
-    error = "type mismatch or out of range"
+    error = "arithmetic type mismatch: string and int64"
     assert_equal(command(root, "bluebird", ["app.bb"], error), "before\n", "source runs before fault")
     command(root, "bluebird", ["build", "app.bb"], "")
     for exe in ["bluebird", "bbvm"]

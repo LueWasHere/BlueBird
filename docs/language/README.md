@@ -9,11 +9,13 @@
 All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. Examples 06 and 07 intentionally fail on their final statements.
 
 - Use one statement per line or separate statements with semicolons.
-  A single # starts a line comment. Paired `###` delimit block comments.
+  Indent each line with spaces or tabs, without mixing them on one line. A tab counts as four spaces.
+  A single # or a ruler of four or more hashes starts a line comment. Paired `###` delimit block comments.
   Tabs count as four spaces.
 - Assignments create mutable bindings. Use mut for clarity or imut to
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
+- Names and numeric tokens are limited to 127 bytes. String literals and interpolated text segments use source-sized storage.
 - Values include booleans, single- or double-quoted strings with escapes,
   and decimal integers. Integer arithmetic is checked for overflow.
   Use int8, int16, int32, int64 or their Uint counterparts. Smaller widths
@@ -35,7 +37,8 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   print(r) to read it and @r = 3 to write through it. Plain r = 3
   replaces the alias. Typed bindings cannot hold references yet.
 - At the start of a single-target assignment, integers may group digits
-  in threes, as in `x = 2,147,483,647`. Commas still separate arguments,
+  in threes, as in `x = 2,147,483,647`, `x = -1,000` or
+  `global x = 1,000`. In a return expression use `1000` without commas. Commas still separate arguments,
   list elements and values in parallel assignments.
 - Two-target assignment evaluates both expressions before storing.
   print accepts comma-separated expressions and separates results with spaces.
@@ -44,6 +47,10 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   `for (i: Uint64 in 1..n)` checks each iteration value against the annotation.
   Each loop chooses braces or indentation independently. A brace must
   close with a brace. See tests/integration/mixed.bb.
+
+The parser accepts up to 128 nested expression calls, including the outer
+expression. The resolver separately limits the expression tree to 256 levels,
+including left-associated operators. Split larger expressions into assignments.
 
 ### Branches and loops
 
@@ -79,6 +86,7 @@ print(total)
   instance state, modify a copy and write it back explicitly.
   Arguments and results normally pass by value.
 - A zero-argument free function named `main` runs after top-level code.
+  The entry file reserves this name for automatic execution. A `main` with parameters is a compile error.
   An explicit call also runs at its written location.
 - A bare return or fallthrough produces no value. A function declared
   -> none cannot return a value. A typed result must be present on the
@@ -136,7 +144,7 @@ print(apply(operation, 21))  # 42
 A `callable` binding accepts named free functions, including visible imports
 and standard library functions such as `gcd`. It carries no fixed signature.
 The target retains its own parameter checks, result contract, error behavior
-and reference-return semantics. A local binding shadows a function name.
+and reference-return semantics. A local binding shadows a function name. Type conversions and `len` in call position always resolve to the builtin, even if a variable shares that spelling.
 The callee is evaluated once before the arguments. Calls can chain, as in
 `choose()(3)` or `operations[0](3)`. Calls used as statements discard results.
 
@@ -167,12 +175,13 @@ an identifier. The compiler looks for a sibling file with that name and a
 `.bb` extension, independent of the working directory. No package search
 or network lookup occurs.
 
-Public [standard library](../../bluebird/std/) functions are available
+Calls to public [standard library](../../bluebird/std/) functions resolve
 automatically in the entry file and local modules. For example,
 `print(gcd(54, 24))` prints `6`. Local function and class declarations
 reserve their names throughout the file, so calling them before declaration
 still fails. Explicit imports also override the defaults. You may still
-write `from std.math import gcd` to make the dependency explicit.
+write `from std.math import gcd` to make the dependency explicit. A bare
+function value such as `callback = gcd` requires that explicit import.
 
 - Use `pub fn` to export a function. Plain `fn` and `priv fn` are file-local.
   Import each desired name explicitly. Imports are private to the importing
@@ -202,8 +211,17 @@ See [the SDK example](../extensions/sdk.md#provider-owned-resources).
 
 ## Operators and collections
 
-Equality (`==` and `!=`) compares scalar values of the same type. Ordering
-(`<`, `<=`, `>`, `>=`) compares numbers. Parentheses group expressions.
+Equality (`==` and `!=`) compares scalar values of the same type. Signed and unsigned integers compare by mathematical value. Ordering
+(`<`, `<=`, `>`, `>=`) accepts integer and floating-point operands together;
+an integer is compared exactly even beyond the precision of a double.
+Negating an unsigned integer produces a signed integer when it fits.
+List, string and byte indices accept nonnegative signed or unsigned integers.
+
+When a list or dictionary is nested 128 levels deep, formatting replaces
+the remaining subtree with `[...]` or `{...}`. This affects only the display.
+To edit an object held in a collection, assign the element to a local,
+change that copy and assign it back. A field assignment or standalone
+method call directly on the indexed temporary is rejected. Two strings order lexicographically by byte value. Parentheses group expressions.
 
 From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
 `*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then
@@ -391,7 +409,7 @@ counter
 5
 ```
 
-Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. Constructors run through the class call and cannot be called as ordinary methods.
+Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. A constructor can use a bare `return`, but cannot return a value. Constructors run through the class call and cannot be called as ordinary methods.
 
 Declare a class before using it. Each construction evaluates field defaults,
 then calls `init` if present. Calling the class produces the instance.
@@ -423,3 +441,16 @@ state. A parameter annotated with the base class accepts a subclass.
 
 See [the original inheritance example](../../bluebird/examples/08_inheritance_override.bb)
 and [the class integration test](../../tests/integration/classes.bb).
+
+## Compilation and execution limits
+
+A frame supports 4,096 slots including parameters, the receiver and
+temporaries. Disjoint lexical scopes can reuse untyped mutable locals;
+typed bindings and address-taken values keep dedicated slots. The compiler
+allows up to 4,096 classes, 4,096 fields and 4,096 methods per program,
+subject to the bytecode size and descriptor limits.
+
+The VM counts the entry frame toward the 4,096-frame stack limit.
+Exceeding the limit is a fatal `call stack overflow`. Use an explicit stack
+for traversal that can exceed this depth. The trace shows both ends of
+a deep call sequence and the number of omitted frames.

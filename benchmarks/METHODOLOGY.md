@@ -385,7 +385,7 @@ every summary.
 
 The reusable visualizer and dashboard generator
 ([`../tools/visualize_benchmarks.py`](../tools/visualize_benchmarks.py),
-run with matplotlib, numpy and plotly) reads actual
+run with dependencies installed via `python3 -m pip install -r tools/requirements.txt`) reads actual
 recorded JSON or summary CSV, validates schema 2, recomputes raw-vs-statistics
 consistency and cross-checks the adjacent summary CSV, and never hardcodes
 measured values. It generates 22 deterministic PNG + SVG static figures under
@@ -543,3 +543,18 @@ sh tools/measure.sh
   flags, CPU pinning and available modes and did not directly measure steady
   state. Its numbers remain available for history only; final conclusions use
   the expanded dataset.
+
+## Collecting new results
+
+Use a clean checkout for repository output. The runner checks Git status before
+creating the output directory. For local experiments, set an external
+`--output-prefix` and retain the dirty flag in the JSON. Keep the generated
+JSON, CSV and report together and regenerate them as a set when inputs change.
+The historical tables above describe their original runs. New defaults use
+21 launches, 21 steady samples and three RSS runs. Lua and LuaJIT steady
+samples measure CPU time, so the report omits their wall-time ratios to Python.
+
+Before publication the harness substitutes `<repo>/`, `<build>/` and
+`<home>/` for checkout, temporary compilation and home directory prefixes in
+the JSON, CSV files and Markdown. These placeholders describe the original
+run environment and can be replaced with local paths when replaying commands.

@@ -3,8 +3,7 @@
 [Standard library](README.md) · [Documentation](../README.md)
 
 Comparisons are case-sensitive. Offsets and lengths count bytes, including
-when the source is UTF-8. Only an empty separator passed to `split` raises
-a catchable exception. Invalid operand types are fatal.
+when the source is UTF-8. Invalid ranges, a negative repeat count and empty search separators raise catchable errors. Invalid operand types are fatal.
 
 ## starts_with
 
@@ -64,7 +63,7 @@ See also [`starts_with`](#starts_with), [`ends_with`](#ends_with).
 
 `trim(text: string) -> string`
 
-Return `text` without leading or trailing spaces, tabs, carriage returns or line feeds. Interior whitespace is preserved.
+Return `text` without leading or trailing ASCII whitespace (space, tab, LF, VT, FF and CR). Unicode whitespace such as a nonbreaking space is preserved. Interior whitespace is preserved.
 
 ```bluebird
 print(trim("  blue bird\n"))
@@ -114,3 +113,105 @@ blue-bird
 ```
 
 See also [`split`](#split).
+
+## byte_slice
+
+`byte_slice(data: bytes, first: int64, last: int64) -> bytes`
+
+Copy a half-open range of bytes. Invalid bounds raise `ValueError`.
+
+```bluebird
+from std.string import byte_slice
+print(string(byte_slice(bytes("blue"), 1, 3)))
+```
+
+**Output**
+
+```text
+lu
+```
+
+## slice_text
+
+`slice_text(text: string, first: int64, last: int64) -> string`
+
+Slice by byte offset, including the start and excluding the end. Invalid bounds raise `ValueError`. Use UTF-8 character boundaries to keep a valid UTF-8 result.
+
+```bluebird
+from std.string import slice_text
+print(slice_text("bluebird", 4, 8))
+```
+
+**Output**
+
+```text
+bird
+```
+
+## lower
+
+`lower(text: string) -> string`
+
+Lowercase ASCII letters. Other bytes are preserved.
+
+```bluebird
+from std.string import lower
+print(lower("BlueBIRD"))
+```
+
+**Output**
+
+```text
+bluebird
+```
+
+## upper
+
+`upper(text: string) -> string`
+
+Uppercase ASCII letters. Other bytes are preserved.
+
+```bluebird
+from std.string import upper
+print(upper("BlueBird"))
+```
+
+**Output**
+
+```text
+BLUEBIRD
+```
+
+## replace
+
+`replace(text: string, old: string, replacement: string) -> string`
+
+Replace non-overlapping matches left to right. An empty search string raises `ValueError`.
+
+```bluebird
+from std.string import replace
+print(replace("one and one", "one", "two"))
+```
+
+**Output**
+
+```text
+two and two
+```
+
+## repeat
+
+`repeat(text: string, copies: int64) -> string`
+
+Repeat a string a nonnegative number of times. A negative count raises `ValueError`.
+
+```bluebird
+from std.string import repeat
+print(repeat("ha", 3))
+```
+
+**Output**
+
+```text
+hahaha
+```
