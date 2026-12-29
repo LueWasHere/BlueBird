@@ -289,10 +289,72 @@ Only run code you trust.
 
 ## Performance
 
-### VM optimization results
+### Current cross-language results (Optimization 12)
+
+Across the 15-workload (30 compute-cell) cross-language suite on Linux x86-64
+(commit `f16befa` vs. the December 22 baseline `7d82234`, GCC 15.2.0
+`-O3 -DNDEBUG`, pinned core `4` on an Intel Core i7-12700H, 9 timed rounds after
+2 warmups, 3 memory runs, output verified every run):
+
+- **Standalone `bbvm`**: **1.129 ms** all-30 end-to-end geometric mean
+  (**150.46×** faster than the Dec 22 baseline `169.890 ms`; **209.82×** on the
+  15 large workloads `269.208 → 1.283 ms`, peaking at **342.66×** on
+  `iter_fib(20,000)`), **0.630 ms** startup, **2,132 KB** peak RSS. That ranks
+  **#3 of 11** end-to-end (2.6% behind Rust, **3.98×** faster than Lua 5.4, and
+  **24.67×** faster than CPython 3.14).
+- **BlueBird source (`bluebird`)**: **1.283 ms** all-30 end-to-end geometric
+  mean (**133.44×** faster than `171.220 ms`; **189.06×** on the 15 large
+  workloads `271.133 → 1.434 ms`), **0.639 ms** startup, **2,668 KB** peak RSS
+  — **#4 of 11** end-to-end, ahead of LuaJIT, C++, and Go even while compiling
+  from `.bb` source on every launch.
+
+| Execution mode | All-30 E2E geomean (ms) | Large-15 E2E geomean (ms) | Startup (ms) | Peak RSS (KB) |
+|---|---:|---:|---:|---:|
+| C (`gcc -O3`) | 0.920 | 1.055 | 0.482 | 1,800 |
+| Rust (`rustc -O`) | 1.100 | 1.234 | 0.649 | 2,136 |
+| **BBVM (standalone)** | **1.129** | **1.283** | **0.630** | **2,132** |
+| **BlueBird source** | **1.283** | **1.434** | **0.639** | **2,668** |
+| LuaJIT 2.1 | 1.554 | 1.740 | 0.873 | 3,104 |
+| C++ (`g++ -O3`) | 1.561 | 1.722 | 0.915 | 4,044 |
+| Go | 1.695 | 1.893 | 1.052 | 6,812 |
+| Lua 5.4 | 4.497 | 5.909 | 0.878 | 3,400 |
+| Java 25 | 24.199 | 25.039 | 19.976 | 55,936 |
+| CPython 3.14 | 27.860 | 34.893 | 9.828 | 10,084 |
+| Node.js 22 | 73.728 | 74.465 | 71.025 | 63,804 |
+
+Representative large workloads (median end-to-end milliseconds, lower is faster):
+
+| Workload | BlueBird source | BBVM | C | Rust | LuaJIT | Lua 5.4 | CPython |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Startup | 0.639 | 0.630 | 0.482 | 0.649 | 0.873 | 0.878 | 9.828 |
+| Integer arithmetic (500,000) | 2.721 | 2.562 | 2.416 | 2.498 | 5.352 | 6.270 | 83.169 |
+| Float arithmetic (200,000) | 2.210 | 2.152 | 1.547 | 1.589 | 2.141 | 3.732 | 36.820 |
+| Recursive Fibonacci (26) | 1.503 | 1.299 | 0.844 | 1.031 | 2.055 | 7.734 | 20.904 |
+| Prime sieve (5,000) | 0.873 | 0.798 | 0.576 | 0.697 | 0.908 | 1.158 | 10.843 |
+| Matrix multiply (48×48) | 1.068 | 0.988 | 0.617 | 1.092 | 1.168 | 3.722 | 25.147 |
+| Call overhead (500,000) | 1.679 | 1.323 | 1.039 | 1.295 | 2.175 | 11.768 | 46.306 |
+| GC pressure (300,000) | 1.373 | 1.292 | 2.325 | 3.393 | 1.463 | 23.761 | 56.029 |
+
+These gains come from compact 16-byte `FastIns` lowering and computed-goto
+dispatch, basic-block escape analysis (SRA), compact 16-byte `Scalar` slots,
+unboxed `int64`/`float64` lists, a non-moving segregated 32 KiB slab +
+mark-bitmap GC, and a zero-dependency Linux x86-64 JIT (with loop register
+caching, hoisted unboxed list access, and register-passed pure `int64` calls).
+The JIT can be disabled at runtime with `BBVM_NO_JIT=1` or at build time with
+`-DBB_NO_JIT`, and non-x86-64 targets (including ARM64) use the portable C17
+slot VM. Note that the end-to-end table above includes process startup (which
+heavily penalizes Java and Node.js); see the full report for in-process
+steady-state timings alongside BlueBird's `estimated_workload_ms`.
+
+[Full Opt 12 report (all 16 workloads and 11 modes)](benchmarks/optimization/opt12-jit2-linux-x86_64.md) ·
+[Opt 12 summary CSV](benchmarks/optimization/opt12-jit2-linux-x86_64_summary.csv) ·
+[Optimization history](benchmarks/optimization/history.md) ·
+[Methodology](benchmarks/METHODOLOGY.md)
+
+### Earlier VM optimization results (Round 1)
 
 Median runtime fell **58.8% for source execution** and **58.7% for standalone
-`bbvm`** across 30 compute cases after the VM optimizations. A separate
+`bbvm`** across 30 compute cases after the initial VM optimizations. A separate
 51-sample startup recheck measured a 0.3% increase for source execution and
 effectively unchanged startup for standalone `bbvm`.
 
