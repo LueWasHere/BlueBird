@@ -353,7 +353,9 @@ faster):
   pure `int64` calls, and strictly monotonic W^X pages).
 - **Portability**: Disable the JIT at runtime with `BBVM_NO_JIT=1` or at compile
   time with `-DBB_NO_JIT`; non-x86-64 platforms (including Linux ARM64) run on
-  the portable C17 slot VM.
+  the portable C17 slot VM. The runtime checks for the presence of
+  `BBVM_NO_JIT`, so even `0` disables it. Unset the variable to restore
+  the default.
 - **End-to-end vs. steady-state**: The tables above measure fresh-process
   end-to-end latency (where VM startup heavily impacts Java and Node.js). The
   full report also includes in-process steady-state timings for the other nine

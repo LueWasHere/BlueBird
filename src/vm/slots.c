@@ -532,6 +532,8 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         bb_slot_set(frame->slots + d, bb_field(b, target, fields[2], NULL));
         break;
     case 0x67:
+        if (is_error(b, target.type)) reject(b, "error fields are read-only and have no methods");
+        if (target.type == DICT) reject(b, "dictionary does not support methods or field assignment");
         if (target.type != CLASS && target.type != FILE_HANDLE && !bb_instance(b, target.type))
             reject(b, "expected instance");
         bb_slot_set(frame->slots + d, target);

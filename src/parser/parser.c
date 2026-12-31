@@ -134,6 +134,8 @@ static Node *atom(void) {
         at++;
         return node(LITERAL, t);
     }
+    if (t->kind == '.' && t[1].kind == NUMBER)
+        fail(t->offset, "expected a digit before the decimal point");
     Node *n = node(READ, expect(NAME));
     if (at->kind == '(' && at->line == t->line) {
         n->form = CALL;
@@ -171,6 +173,8 @@ static Node *parse_expr(int minimum) {
             continue;
         }
         if (take('.')) {
+            if (value->form == LITERAL && value->token->kind == NUMBER && at->kind != NAME)
+                fail(at[-1].offset, "expected a digit after the decimal point");
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
             if (at->kind == '(' && at->line == at[-1].line) {

@@ -83,6 +83,9 @@ started
 ### Handle methods
 
 Wrong access mode, invalid arguments and use after close raise `IOError`.
+On open handles the messages `unknown file operation` and
+`wrong argument count for file operation` distinguish a misspelled method
+from a call with too many or too few arguments.
 Byte offsets and sizes are integers. Methods marked `none` produce no value.
 
 | Method | Result and behavior |

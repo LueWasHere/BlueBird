@@ -247,7 +247,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 74 | APPEND | L S | append value copy to list |
 | 75 | LEN | D S | length as int64 |
 | 76 | KEYS | D S | list of keys in insertion order |
-| 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys |
+| 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys, or preserve bytes in 0.2 |
 | 78 | PUT_REF | L S S | update an indexed collection through a required alias |
 | 79 | APPEND_REF | L S | append to a list through a required alias |
 | 80 | REF | D L | bind a fresh alias to a cell |

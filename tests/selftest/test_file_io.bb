@@ -244,6 +244,12 @@ fn case_append(fixture)
         "f.close()",
         "abcd\n", [bytes("abcd")], false, false, true, false)
 
+fn dispatch_errors(fixture)
+    code = "f = open(\"data\",\"w\")\n" +
+           "try { f.typo() } catch e: IOError { print(e.message) }\n" +
+           "try { f.tell(1) } catch e: IOError { print(e.message) }\nf.close()\n"
+    check(fixture,code,"unknown file operation\nwrong argument count for file operation\n",[],false,false,true,false)
+
 fn case_errors(fixture)
     cases = ["open(\"missing\", \"r\")", "open(\".\", \"w\")", "open(\"data\", \"x\")",
         "open(\"data\", \"rbb\")", "open(\"data\", \"\")", "open(\"data\", \"rw\")",
@@ -331,6 +337,7 @@ run_fixtures_or_fail([test_case("verifier vectors", verifier_vectors),
     test_case("shared", case_shared),
     test_case("append", case_append),
     test_case("errors", case_errors),
+    test_case("file dispatch errors", dispatch_errors),
     test_case("stream", case_stream),
     test_case("line boundary", case_line_boundary),
     test_case("no gc stress", case_no_gc_stress),

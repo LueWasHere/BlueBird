@@ -96,6 +96,7 @@ fn sdk_sources(fixture)
         assert_equal(examples[i][2], read_text("bluebird/examples/vector/" + files[i]), "SDK snippet mismatch")
 
 fn library_signatures(fixture)
+    calls = ""
     index = read_text("docs/stdlib/README.md")
     for module in list_files("bluebird/std", ".bb")
         page = split(module, ".bb")[0] + ".md"
@@ -104,11 +105,23 @@ fn library_signatures(fixture)
             if starts_with(line, "pub fn ")
                 signature = split(line, "pub fn ")[1]
                 name = split(signature, "(")[0]
+                # Resolve every public function without importing it. Use
+                # check so the dummy arguments never perform any I/O.
+                params = split(split(signature,"(")[1],")")[0]
+                args = ""
+                if len(params) > 0
+                    for param in split(params,",")
+                        if len(args) > 0 { args = args + "," }
+                        args = args + "0"
+                calls = calls + name + "(" + args + ")\n"
                 heading = "## " + name + "\n"
                 assert_true(find(index, "(" + page + "#" + name + ")") >= 0, "missing stdlib index entry")
                 assert_true(find(text, heading + "\n`" + signature + "`") >= 0, "signature differs: " + name)
                 section = split(split(text, heading)[1], "\n## ")[0]
                 assert_true(len(blocks(section, "```bluebird")) > 0, "missing stdlib example: " + name)
+    path = temp_path(fixture) + "/defaults.bb"
+    write_text(path,calls)
+    invoke(["build/bluebird","check",path],0)
 
 fn local_links(fixture)
     for page in pages()

@@ -208,6 +208,9 @@ static const struct { const char *name, *module; } defaults[] = {
     {"trim", "string"}, {"split", "string"}, {"join", "string"},
 };
 
+// Keep the call cache separate from each file's explicit import namespace.
+static Node *resolved_defaults[MAX_MODULES][sizeof defaults / sizeof defaults[0]];
+
 // Resolution calls this only after checking actual bindings, including
 // parameters and loop variables. Newly parsed dependencies join the tail
 // of the program so the same top-level resolution pass checks their bodies.
@@ -216,6 +219,7 @@ Node *default_function(Token *name) {
     if (m->standard) return NULL;
     for (size_t i = 0; i < sizeof defaults / sizeof defaults[0]; i++) {
         if (strcmp(name->text, defaults[i].name)) continue;
+        if (resolved_defaults[name->module][i]) return resolved_defaults[name->module][i];
         // A later declaration reserves this name but is not yet callable.
         for (Node *n = m->first; n; n = n->next) {
             if ((n->form == FUNCTION || n->form == CLASS) &&
@@ -225,7 +229,7 @@ Node *default_function(Token *name) {
         Token file = *name;
         strcpy(file.text, defaults[i].module);
         // A default call must never bind the name for bare reads or declarations.
-        return import_function(m, &file, name, 1);
+        return resolved_defaults[name->module][i] = import_function(m, &file, name, 1);
     }
     return NULL;
 }

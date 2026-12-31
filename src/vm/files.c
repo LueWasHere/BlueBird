@@ -334,25 +334,39 @@ Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count
     OpenFile *file = (OpenFile *)self.object->items;
     Id error = file->error;
     Scalar none = {0};
-    if (named(b, method, "close") && !count)
+    if (named(b, method, "close")) {
+        if (count) return failure(error, "wrong argument count for file operation");
         return close_file(file) ? none : failure(error, "cannot close file");
+    }
     if (file->fd < 0) return failure(error, "file is closed");
     Scalar first = count ? bb_read(args[0]) : none;
-    if (named(b, method, "read") && count <= 1)
+    if (named(b, method, "read")) {
+        if (count > 1) return failure(error, "wrong argument count for file operation");
         return read_chunk(b, file, false, false, count, first);
-    if (named(b, method, "read_bytes") && count <= 1)
+    }
+    if (named(b, method, "read_bytes")) {
+        if (count > 1) return failure(error, "wrong argument count for file operation");
         return read_chunk(b, file, false, true, count, first);
-    if (named(b, method, "readline") && count <= 1)
+    }
+    if (named(b, method, "readline")) {
+        if (count > 1) return failure(error, "wrong argument count for file operation");
         return read_chunk(b, file, true, false, count, first);
-    if (named(b, method, "write") && count == 1)
+    }
+    if (named(b, method, "write")) {
+        if (count != 1) return failure(error, "wrong argument count for file operation");
         return write_chunk(b, file, first);
-    if (named(b, method, "flush") && !count)
+    }
+    if (named(b, method, "flush")) {
+        if (count) return failure(error, "wrong argument count for file operation");
         return !file->writable || !fsync(file->fd) ? none : failure(error, "cannot flush file");
-    if (named(b, method, "tell") && !count) {
+    }
+    if (named(b, method, "tell")) {
+        if (count) return failure(error, "wrong argument count for file operation");
         off_t pos = lseek(file->fd, 0, SEEK_CUR);
         return pos < 0 ? failure(error, "cannot get position") : number(pos);
     }
-    if (named(b, method, "seek") && (count == 1 || count == 2)) {
+    if (named(b, method, "seek")) {
+        if (count != 1 && count != 2) return failure(error, "wrong argument count for file operation");
         int64_t offset, origin = 0;
         if (!integer(first, &offset) || (count == 2 && !integer(bb_read(args[1]), &origin)) ||
             origin < 0 || origin > 2) return failure(error, "invalid seek arguments");
@@ -360,7 +374,8 @@ Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count
         off_t pos = lseek(file->fd, offset, whence[origin]);
         return pos < 0 ? failure(error, "cannot seek file") : number(pos);
     }
-    if (named(b, method, "truncate") && count <= 1) {
+    if (named(b, method, "truncate")) {
+        if (count > 1) return failure(error, "wrong argument count for file operation");
         int64_t size;
         if (!file->writable) return failure(error, "file is not writable");
         if (!count) size = lseek(file->fd, 0, SEEK_CUR);
@@ -368,5 +383,5 @@ Scalar bb_file_method(BBImage *b, Scalar self, Id method, Scalar *args, Id count
         if (size < 0 || resize_or_write(file->fd, NULL, 0, size)) return failure(error, "cannot truncate file");
         return none;
     }
-    return failure(error, "unknown file operation or wrong argument count");
+    return failure(error, "unknown file operation");
 }

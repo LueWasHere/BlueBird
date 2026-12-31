@@ -86,6 +86,7 @@ static Id lookup(BBImage *b, Scalar *v, Id name, bool method, unsigned depth, si
 }
 
 Id bb_method(BBImage *b, Scalar *receiver, Id name, Id flags) {
+    if (receiver->type == DICT) reject(b, "dictionary does not support methods");
     Class c = b->class[owner(b, *receiver)];
     if (flags) {
         for (Id i = 0; i < c.methods; i++)
@@ -110,7 +111,8 @@ Scalar bb_error_name(BBImage *b, Id type) {
 }
 
 Scalar bb_field_ic(BBImage *b, Scalar receiver, Id name, Scalar *value, FieldIC *ic) {
-    if (!value && is_error(b, receiver.type)) {
+    if (is_error(b, receiver.type)) {
+        if (value) reject(b, "error fields are read-only");
         Constant c = b->pool[name];
         const unsigned char *s = b->bytes+c.start;
         if (c.length == 4 && !memcmp(s, "type", 4))
@@ -128,7 +130,11 @@ Scalar bb_field_ic(BBImage *b, Scalar receiver, Id name, Scalar *value, FieldIC 
     Id orig_owner = b->named[orig_type - 256].owner;
     size_t budget = 65536;
     Id at = lookup(b, &receiver, name, false, 0, &budget);
-    if (at == ABSENT) reject(b, "unknown field");
+    if (at == ABSENT) {
+        if (!value && lookup(b, &receiver, name, true, 0, &budget) != ABSENT)
+            reject(b, "method must be called, cannot read it as a field");
+        reject(b, "unknown field");
+    }
     Id id = owner(b, receiver);
     Binding binding = b->class[id].field[at];
     if ((binding.flags & 2) && b->fn[b->current].owner != id)

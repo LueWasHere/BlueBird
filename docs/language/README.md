@@ -11,7 +11,10 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
 - Use one statement per line or separate statements with semicolons.
   Indent each line with spaces or tabs, without mixing them on one line. A tab counts as four spaces.
   A single # or a ruler of four or more hashes starts a line comment. Paired `###` delimit block comments.
-  Tabs count as four spaces.
+  Tabs count as four spaces. Whitespace following a leading inline block
+  comment does not add to the indentation before the comment.
+  A trailing binary operator or assignment sign continues the expression
+  on the next line. Put the operator on the first line of a continuation.
 - Assignments create mutable bindings. Use mut for clarity or imut to
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
@@ -30,7 +33,10 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   and decimal digits with an optional decimal point and exponent. At least
   one digit is required before the exponent. An exponent begins with
   `e` or `E`, optionally followed by a sign, then one or more digits.
-  For example, `.25`, `1.` and `-1.2e3` are valid. Base prefixes,
+  For example, `.25`, `1.` and `-1.2e3` are valid strings.
+  In source literals, use `0.25` and `1.0`. Decimal text with a point or
+  exponent passes through binary floating point, which can round before
+  integer conversion. For exact integer input, use integer text. Base prefixes,
   separators, trailing whitespace and nonfinite values are rejected.
   See [numeric examples](../../tests/integration/numbers.bb).
 - Assignment copies the current value. Use r = ref x to alias a binding,
@@ -93,7 +99,8 @@ print(total)
   executed path. A statement call discards any result.
 
 For a reference parameter, pass an explicit reference to a mutable binding
-of the exact declared type. An untyped target or different width fails the
+of the exact declared type. Every alias along the reference chain must
+also be mutable. An untyped target or different width fails the
 call. Ordinary arguments capture their value when evaluated. A parameter such as
 `x: ref int32` requires a reference. Write through it with `@x`. If a later
 argument changes the target, a reference observes that change while an
@@ -257,7 +264,7 @@ no name
 0
 ```
 
-`len` counts string bytes, list elements or dictionary entries. Update a
+`len` counts bytes in strings and byte sequences, list elements or dictionary entries. Update a
 single index or key on a mutable binding. Updating a copy leaves the original
 unchanged. An ordinary indexed assignment or `append(r, value)` replaces
 the named binding with the updated collection. If `r` is an alias, this
@@ -456,6 +463,8 @@ declared base class. Omit the comma and argument for a zero-argument
 base constructor. Each successful construction must initialize the base
 exactly once. A subclass method with the same name overrides the base
 method. Lookup starts at the receiver and falls back to its base.
+An inherited method runs with the base object as its receiver, so calls
+through `this` inside that method start lookup on the base object.
 `super(Base).method()` selects the base implementation and its own field
 state. A parameter annotated with the base class accepts a subclass.
 
