@@ -227,7 +227,7 @@ From highest to lowest precedence, use indexing, unary `+` / `-` / `!`,
 `*` / `/` / `%`, addition and subtraction, comparisons, `not`, `and`, then
 `or`. Boolean operators require booleans. Both `and` and `or` short-circuit.
 Integer division truncates toward zero. Remainders follow the dividend.
-Division by zero and arithmetic overflow terminate execution.
+Division and remainder by zero throw `ZeroDivisionError`. Arithmetic overflow throws `OverflowError`.
 
 Strings concatenate with `+`. Single and double quotes support escaped
 quotes, backslashes, tabs, carriage returns and newlines. Prefix a string
@@ -238,7 +238,25 @@ zero and iteration give integers from 0 through 255. Use `+` to concatenate
 two sequences and `==` or `!=` to compare their contents. To edit one,
 convert to a list, change the list, then convert back to bytes.
 
-Lists can mix types. Index from zero. Dictionaries use unique string keys.
+Lists can mix types. Index from zero. Out-of-bounds list, string and byte
+reads and list writes throw `IndexError`. Dictionaries use unique string keys.
+A missing key on read or a duplicate key during construction throws
+`KeyError`. Assigning a new key inserts it.
+
+```bluebird
+d = {"count": 0}
+try { print(d["name"]) }
+catch e: KeyError { print("no name") }
+print(d["count"])
+```
+
+**Output**
+
+```text
+no name
+0
+```
+
 `len` counts string bytes, list elements or dictionary entries. Update a
 single index or key on a mutable binding. Updating a copy leaves the original
 unchanged. An ordinary indexed assignment or `append(r, value)` replaces
@@ -383,7 +401,9 @@ reports a contract violation. Omit the annotation or use `| !Error`
 to permit any error.
 
 `panic` always terminates execution, even inside a matching try block.
-Ordinary VM diagnostics remain fatal. Error types currently carry one
+See [recoverable runtime errors](error-recovery.md) for the five named
+errors raised by new builds. Rebuild older bytecode to opt in. Other VM
+diagnostics remain fatal. Error types currently carry one
 message and support no custom fields or error subclass hierarchy.
 
 ## Classes and methods

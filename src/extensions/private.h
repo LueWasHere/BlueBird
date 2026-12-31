@@ -42,7 +42,6 @@ typedef struct NativeRuntime {
 
 uint64_t native_id(void);
 uint64_t native_thread(void);
-Id native_error_type(BBImage *, const char *, bool);
 BBStatus native_fail(NativeRuntime *, const char *);
 BBStatus native_define(BBModule *, const char *, const char *, const BBExport *,
                        size_t, void *, BBShutdown);

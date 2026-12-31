@@ -59,7 +59,7 @@ static const char *type_label(Id type) {
     return type < sizeof names / sizeof *names ? names[type] : "object";
 }
 
-Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
+static Scalar constrain(BBImage *b, Id t, Scalar v, bool cast) {
     if (!t || t == v.type || (t == 18 && is_error(b, v.type))) return v;
     if (v.type >= 256 && t >= 256 && bb_subclass(b, v.type, t)) return v;
     if (t == 14 && v.type == STRING && v.length == 1) return v;
@@ -73,10 +73,16 @@ Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
             return (Scalar){.type=UNSIGNED, .u=n};
     }
     if (v.type == FLOATING && t >= 10 && t <= 13) {
-        if (t >= 12 && v.real < 0) reject(b, "negative unsigned float");
+        if (t >= 12 && v.real < 0) {
+            if (cast) bb_raise(b, "OverflowError", "negative unsigned float");
+            reject(b, "negative unsigned float");
+        }
         if (!(t & 1)) {
             // The midpoint above FLT_MAX rounds to infinity under ties-to-even.
-            if (fabs(v.real) >= (double)FLT_MAX + 0x1p103) reject(b, "float overflow");
+            if (fabs(v.real) >= (double)FLT_MAX + 0x1p103) {
+                if (cast) bb_raise(b, "OverflowError", "float overflow");
+                reject(b, "float overflow");
+            }
             v.real = (float)v.real;
         }
         return v;
@@ -90,7 +96,15 @@ Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
         snprintf(reason, sizeof reason, "integer %" PRIu64 " out of range for %s", v.u, type_label(t));
     else
         snprintf(reason, sizeof reason, "type mismatch: expected %s, got %s", type_label(t), type_label(v.type));
+    if (cast && t >= 2 && t <= 9 && (v.type == SIGNED || v.type == UNSIGNED))
+        bb_raise(b, "OverflowError", reason);
+    if (cast && t == 14 && v.type == STRING)
+        bb_raise(b, "ValueError", reason);
     reject(b, reason);
+}
+
+Scalar bb_constrain(BBImage *b, Id t, Scalar v) {
+    return constrain(b, t, v, false);
 }
 
 static bool integer_type(Id type) {
@@ -163,7 +177,7 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
             reject(b, "expected numeric operand");
         if (op == 0x26) return x;
         if (x.type == UNSIGNED) {
-            if (x.u > (UINT64_C(1) << 63)) reject(b, "integer overflow");
+            if (x.u > (UINT64_C(1) << 63)) bb_raise(b, "OverflowError", "integer overflow");
             return (Scalar){.type=SIGNED, .i=x.u == (UINT64_C(1) << 63) ? INT64_MIN : -(int64_t)x.u};
         }
         if (x.type == FLOATING) return (Scalar){.type=FLOATING, .real=-x.real};
@@ -183,31 +197,31 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
     }
     if (x.type == FLOATING) {
         if (op == 0x24) reject(b, "remainder requires integers");
-        if (op == 0x23 && y.real == 0) reject(b, "division by zero");
+        if (op == 0x23 && y.real == 0) bb_raise(b, "ZeroDivisionError", "division by zero");
         double n = op == 0x20 ? x.real + y.real : op == 0x21 ? x.real - y.real :
                    op == 0x22 ? x.real * y.real : x.real / y.real;
-        if (!isfinite(n)) reject(b, "float overflow");
+        if (!isfinite(n)) bb_raise(b, "OverflowError", "float overflow");
         return (Scalar){.type=FLOATING, .real=n};
     }
     if (x.type == UNSIGNED) {
         uint64_t a = x.u, d = y.u;
         if ((op == 0x20 && a > UINT64_MAX-d) || (op == 0x21 && a < d) ||
-            (op == 0x22 && d && a > UINT64_MAX/d)) reject(b, "integer overflow");
-        if (op >= 0x23 && !d) reject(b, "division by zero");
+            (op == 0x22 && d && a > UINT64_MAX/d)) bb_raise(b, "OverflowError", "integer overflow");
+        if (op >= 0x23 && !d) bb_raise(b, "ZeroDivisionError", "division by zero");
         return (Scalar){.type=UNSIGNED, .u=op == 0x20 ? a+d : op == 0x21 ? a-d :
             op == 0x22 ? a*d : op == 0x23 ? a/d : a%d};
     }
     if (x.type != SIGNED) reject(b, "expected numbers");
     int64_t a = x.i, d = y.i;
     if (op == 0x20 && (d > 0 ? a > INT64_MAX-d : a < INT64_MIN-d))
-        reject(b, "integer overflow");
+        bb_raise(b, "OverflowError", "integer overflow");
     if (op == 0x21 && (d > 0 ? a < INT64_MIN+d : a > INT64_MAX+d))
-        reject(b, "integer overflow");
+        bb_raise(b, "OverflowError", "integer overflow");
     if (op == 0x22 && ((a > 0 && (d > INT64_MAX/a || d < INT64_MIN/a)) ||
         (a < 0 && ((d > 0 && a < INT64_MIN/d) || (d < 0 && a < INT64_MAX/d)))))
-        reject(b, "integer overflow");
-    if (op >= 0x23 && !d) reject(b, "division by zero");
-    if (op >= 0x23 && a == INT64_MIN && d == -1) reject(b, "integer overflow");
+        bb_raise(b, "OverflowError", "integer overflow");
+    if (op >= 0x23 && !d) bb_raise(b, "ZeroDivisionError", "division by zero");
+    if (op >= 0x23 && a == INT64_MIN && d == -1) bb_raise(b, "OverflowError", "integer overflow");
     return (Scalar){.type=SIGNED, .i=op == 0x20 ? a+d : op == 0x21 ? a-d :
         op == 0x22 ? a*d : op == 0x23 ? a/d : a%d};
 }
@@ -346,10 +360,10 @@ static Scalar parse_number(BBImage *b, Scalar value) {
         p++;
         if (*p == '-' || *p == '+') p++;
         size_t exponent = strspn(p, "0123456789");
-        if (!exponent) reject(b, "invalid numeric conversion");
+        if (!exponent) goto invalid;
         p += exponent;
     }
-    if (!digits || p != text + value.length) reject(b, "invalid numeric conversion");
+    if (!digits || p != text + value.length) goto invalid;
     char *end;
     Scalar result;
     errno = 0;
@@ -363,12 +377,16 @@ static Scalar parse_number(BBImage *b, Scalar value) {
                                  (Scalar){.type=SIGNED, .i=(int64_t)x};
     }
     if (end == start || end != text + value.length)
-        reject(b, "invalid numeric conversion");
-    if (errno == ERANGE && !floating) reject(b, "integer overflow");
-    if (floating && errno == ERANGE && result.real != 0 && fabs(result.real) < DBL_MIN) errno = 0;
-    if (errno || (floating && !isfinite(result.real))) reject(b, "invalid float");
+        goto invalid;
+    int range_error = errno;
+    if (floating && range_error == ERANGE && result.real != 0 && fabs(result.real) < DBL_MIN) range_error = 0;
     if (mark) release_until(b, mark);
+    if (range_error == ERANGE && !floating) bb_raise(b, "OverflowError", "integer overflow");
+    if (range_error || (floating && !isfinite(result.real))) bb_raise(b, "OverflowError", "invalid float");
     return result;
+invalid:
+    if (mark) release_until(b, mark);
+    bb_raise(b, "ValueError", "invalid numeric conversion");
 }
 
 Scalar bb_cast(BBImage *b, Id t, Scalar v) {
@@ -385,6 +403,8 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
             Scalar item = bb_list_get(v.object, i);
             if (item.type == SIGNED && item.i >= 0 && item.i <= 255) data[i] = (unsigned char)item.i;
             else if (item.type == UNSIGNED && item.u <= 255) data[i] = (unsigned char)item.u;
+            else if (item.type == SIGNED || item.type == UNSIGNED)
+                bb_raise(b, "ValueError", "expected byte in range 0..255");
             else reject(b, "expected byte in range 0..255");
         }
         return (Scalar){.type=BYTES, .length=v.length, .owned=1, .object=owner};
@@ -408,7 +428,7 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
             if (t >= 6 && v.real >= 0 && v.real < 0x1p64)
                 v = (Scalar){.type=UNSIGNED, .u=(uint64_t)v.real};
             else {
-                if (v.real < -0x1p63 || v.real >= 0x1p63) reject(b, "out of range");
+                if (v.real < -0x1p63 || v.real >= 0x1p63) bb_raise(b, "OverflowError", "out of range");
                 v = (Scalar){.type=SIGNED, .i=(int64_t)v.real};
             }
         }
@@ -417,5 +437,5 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
     }
     if (t >= 10 && t <= 13 && (v.type == SIGNED || v.type == UNSIGNED))
         v = (Scalar){.type=FLOATING, .real=v.type == SIGNED ? (double)v.i : (double)v.u};
-    return bb_constrain(b, t, v);
+    return constrain(b, t, v, true);
 }

@@ -622,10 +622,10 @@ static COLD_NOINLINE void slow_store_bool(BBImage *b, Frame *frame, const FastIn
     bb_store(b, frame->slots + d, slot_binding(frame->func, d), (Scalar){.type=BOOLEAN, .i=val});
 }
 
-static COLD_NOINLINE _Noreturn void slow_reject(BBImage *b, Frame *frame, const FastIns *pc, const char *msg) {
+static COLD_NOINLINE _Noreturn void slow_arithmetic_error(BBImage *b, Frame *frame, const FastIns *pc, const char *name, const char *msg) {
     frame->saved_fast = pc;
     b->active_frame = frame;
-    reject(b, msg);
+    bb_raise(b, name, msg);
 }
 
 static COLD_NOINLINE void slow_mov_ss(BBImage *b, Frame *frame, const FastIns *pc) {
@@ -1018,7 +1018,7 @@ static COLD_NOINLINE const FastIns *jit_try_enter(BBImage *b, Frame **io_frame, 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #endif
-static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *stop, Scalar *out) {
+static BBStatus dispatch_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *stop, Scalar *out) {
 #if USE_THREADED
     static const void *const dispatch[FOP_COUNT] = {
         [FOP_FALLBACK] = &&L_FOP_FALLBACK,
@@ -1223,12 +1223,12 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         if (LIKELY(x->type == FLOATING && y->type == FLOATING)) {
             double r = x->real + y->real;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         if (pc->op == FOP_ADD_DYN_SS && pc->a == pc->b && pc->flags == DEST_PLAIN &&
             x->type == STRING && y->type == STRING && x->owned && x->object->refs == 1 &&
@@ -1253,12 +1253,12 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         if (LIKELY(x->type == FLOATING && y->type == FLOATING)) {
             double r = x->real - y->real;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_ss(b, frame, globals, pc, BB_OP_SUB);
         VM_NEXT();
@@ -1272,12 +1272,12 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         if (LIKELY(x->type == FLOATING && y->type == FLOATING)) {
             double r = x->real * y->real;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_ss(b, frame, globals, pc, BB_OP_MUL);
         VM_NEXT();
@@ -1290,15 +1290,16 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, x->i / y->i);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, y->i == 0 ? "division by zero" : "integer overflow");
+            slow_arithmetic_error(b, frame, pc, y->i == 0 ? "ZeroDivisionError" : "OverflowError",
+                                  y->i == 0 ? "division by zero" : "integer overflow");
         }
         if (LIKELY(x->type == FLOATING && y->type == FLOATING)) {
             if (LIKELY(y->real != 0.0)) {
                 double r = x->real / y->real;
                 if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-                slow_reject(b, frame, pc, "float overflow");
+                slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
             }
-            slow_reject(b, frame, pc, "division by zero");
+            slow_arithmetic_error(b, frame, pc, "ZeroDivisionError", "division by zero");
         }
         slow_binop_ss(b, frame, globals, pc, BB_OP_DIV);
         VM_NEXT();
@@ -1311,7 +1312,8 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, x->i % y->i);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, y->i == 0 ? "division by zero" : "integer overflow");
+            slow_arithmetic_error(b, frame, pc, y->i == 0 ? "ZeroDivisionError" : "OverflowError",
+                                  y->i == 0 ? "division by zero" : "integer overflow");
         }
         slow_binop_ss(b, frame, globals, pc, BB_OP_MOD);
         VM_NEXT();
@@ -1326,7 +1328,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_binop_si(b, frame, pc, pc->op == FOP_ADD_SI ? BB_OP_ADD : BB_OP_ADD_DYNAMIC, pc->aux.imm);
         VM_NEXT();
@@ -1359,7 +1361,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_binop_si(b, frame, pc, BB_OP_SUB, pc->aux.imm);
         VM_NEXT();
@@ -1373,7 +1375,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_binop_si(b, frame, pc, BB_OP_MUL, pc->aux.imm);
         VM_NEXT();
@@ -1458,7 +1460,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_mul_mod_const(b, frame, pc);
         VM_NEXT();
@@ -1473,7 +1475,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_add_mod_const(b, frame, pc);
         VM_NEXT();
@@ -1487,7 +1489,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, res);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_madd_sss(b, frame, pc);
         VM_NEXT();
@@ -1501,7 +1503,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, res);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_mul_si_add_s(b, frame, pc);
         VM_NEXT();
@@ -1515,7 +1517,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags, res);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_mul_si_add_i(b, frame, pc);
         VM_NEXT();
@@ -1529,7 +1531,7 @@ vm_dispatch_switch:
                 STORE_I64(pc->a, pc->flags & 3, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         if (LIKELY(x->type == FLOATING && y->type == FLOATING && z->type == FLOATING)) {
             double t = x->real + y->real;
@@ -1538,7 +1540,7 @@ vm_dispatch_switch:
                 STORE_F64(pc->a, pc->flags & 3, r);
                 VM_NEXT();
             }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_add3_sss(b, frame, globals, pc);
         VM_NEXT();
@@ -1569,7 +1571,7 @@ vm_dispatch_switch:
         if (LIKELY(x->type == FLOATING)) {
             double r = x->real + pc->aux.fimm;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_sf(b, frame, pc, BB_OP_ADD, pc->aux.fimm);
         VM_NEXT();
@@ -1580,7 +1582,7 @@ vm_dispatch_switch:
         if (LIKELY(x->type == FLOATING)) {
             double r = x->real - pc->aux.fimm;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_sf(b, frame, pc, BB_OP_SUB, pc->aux.fimm);
         VM_NEXT();
@@ -1591,7 +1593,7 @@ vm_dispatch_switch:
         if (LIKELY(x->type == FLOATING)) {
             double r = x->real * pc->aux.fimm;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_sf(b, frame, pc, BB_OP_MUL, pc->aux.fimm);
         VM_NEXT();
@@ -1602,7 +1604,7 @@ vm_dispatch_switch:
         if (LIKELY(x->type == FLOATING && pc->aux.fimm != 0.0)) {
             double r = x->real / pc->aux.fimm;
             if (LIKELY(isfinite(r))) { STORE_F64(pc->a, pc->flags, r); VM_NEXT(); }
-            slow_reject(b, frame, pc, "float overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "float overflow");
         }
         slow_binop_sf(b, frame, pc, BB_OP_DIV, pc->aux.fimm);
         VM_NEXT();
@@ -1747,7 +1749,7 @@ vm_dispatch_switch:
                 }
                 VM_DISPATCH();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_inc_slot(b, frame, pc);
         pc = base_pc + pc->c;
@@ -1770,7 +1772,7 @@ vm_dispatch_switch:
                 }
                 VM_DISPATCH();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         slow_inc_slot(b, frame, pc);
         pc = base_pc + pc->c;
@@ -1793,7 +1795,7 @@ vm_dispatch_switch:
                 }
                 VM_DISPATCH();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         frame->saved_fast = pc; b->active_frame = frame;
         Scalar rx = bb_read(*idx), rs = bb_read(*step);
@@ -1819,7 +1821,7 @@ vm_dispatch_switch:
                 }
                 VM_DISPATCH();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         frame->saved_fast = pc; b->active_frame = frame;
         Scalar rx = bb_read(*idx), rs = bb_read(*step);
@@ -1844,7 +1846,7 @@ vm_dispatch_switch:
                 }
                 VM_DISPATCH();
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         frame->saved_fast = pc; b->active_frame = frame;
         Scalar rx = bb_read(*idx);
@@ -2023,7 +2025,7 @@ vm_dispatch_switch:
                 }
                 goto enter_frame;
             }
-            slow_reject(b, frame, pc, "integer overflow");
+            slow_arithmetic_error(b, frame, pc, "OverflowError", "integer overflow");
         }
         if (f->fast_flags & FN_NO_ALLOC) zero_slots(slots, f->arity, fn_total_slots(f));
         MAYBE_GC();
@@ -2115,7 +2117,11 @@ vm_dispatch_switch:
     }
 
     VM_CASE(FOP_RET_NONE_FAST): {
-        if (UNLIKELY(frame->dest != ABSENT)) slow_reject(b, frame, pc, "missing return value");
+        if (UNLIKELY(frame->dest != ABSENT)) {
+            frame->saved_fast = pc;
+            b->active_frame = frame;
+            reject(b, "missing return value");
+        }
         Frame *caller = pop_frame(b, frame);
         if (UNLIKELY(caller == stop)) {
             if (out) *out = (Scalar){0};
@@ -2553,6 +2559,43 @@ vm_dispatch_switch:
 #pragma GCC diagnostic pop
 #endif
 
+// Only explicit data failures use this path. Verification, type errors,
+// resource limits and panic still call reject(), including in a try block.
+_Noreturn void bb_raise(BBImage *b, const char *name, const char *message) {
+    if (!b->recovery || !b->active_frame) reject(b, message);
+    b->fault_type = bb_error_type(b, name, true);
+    if (!b->fault_type) reject(b, "cannot register runtime error");
+    snprintf(b->fault_message, sizeof b->fault_message, "%s", message);
+    longjmp(*b->recovery, 1);
+}
+
+// One boundary per entry into the interpreter, not per instruction or
+// BlueBird call. Dispatch stores the failing frame and PC before slow paths.
+static BBStatus run_frames(BBImage *b, Frame *frame, Scalar *globals, Frame *stop, Scalar *out) {
+    if (!(b->features & BB_FEATURE_RECOVERY))
+        return dispatch_frames(b, frame, globals, stop, out);
+    jmp_buf trap;
+    jmp_buf *previous = b->recovery;
+    b->recovery = &trap;
+    Frame *next;
+    if (setjmp(trap)) {
+        size_t length = strlen(b->fault_message);
+        Scalar error = {.type=b->fault_type, .length=length, .owned=1,
+                        .object=bb_object(b, 0, length)};
+        memcpy(error.object->items, b->fault_message, length);
+        next = propagate(b, b->active_frame, error, stop, out);
+        // The handler slot now roots the error. A native callback's outgoing
+        // exception is rooted by the extension instead, after we return.
+        if (next && (b->stress || b->live >= b->threshold))
+            bb_collect(b, next, globals);
+    } else {
+        next = frame;
+    }
+    BBStatus status = dispatch_frames(b, next, globals, stop, out);
+    b->recovery = previous;
+    return status;
+}
+
 BBStatus bb_callback(BBImage *b, Frame *caller, Scalar *globals, Id target,
                      const Scalar *args, Id count, bool capture, Scalar *out) {
     if (b->trace_depth >= MAX_DEPTH) reject(b, "call stack overflow");
@@ -2602,6 +2645,7 @@ bool bb_execute(BBImage *b, char *error, size_t capacity) {
     }
     b->active_frame = NULL;
     b->offset_delta = 0;
+    b->recovery = NULL;
 #ifndef BB_VM_SANITIZED
     if (success && b->cli_fast_exit && !b->has_finalizers &&
         !b->native && !b->trace_gc && !b->stress) {

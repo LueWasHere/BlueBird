@@ -213,7 +213,8 @@ static void directory(BBImage *b, size_t length) {
     if (version != 0x00010000 && version != 0x00020000) reject(b, "unsupported BBVM version");
     b->minor = version >> 16;
     Id required = 9;
-    if (word(b, &r)) reject(b, "unsupported feature");
+    b->features = word(b, &r);
+    if (b->features & ~BB_FEATURE_RECOVERY) reject(b, "unsupported feature");
     Id n = word(b, &r);
     if (word(b, &r) != 32) reject(b, "invalid directory offset");
     b->entry = word(b, &r);

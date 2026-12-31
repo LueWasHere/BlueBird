@@ -411,12 +411,12 @@ static Id position(BBImage *b, Scalar v, Scalar key) {
     }
     if (v.type != BYTES && v.type != LIST && v.type != STRING) reject(b, "expected collection");
     if (key.type == UNSIGNED) {
-        if (key.u >= v.length) reject(b, "index out of range");
+        if (key.u >= v.length) bb_raise(b, "IndexError", "index out of range");
         return (Id)key.u;
     }
     if (key.type != SIGNED) reject(b, "type mismatch: collection index must be an integer");
     if (key.i < 0 || (uint64_t)key.i >= v.length)
-        reject(b, "index out of range");
+        bb_raise(b, "IndexError", "index out of range");
     return (Id)key.i;
 }
 
@@ -473,7 +473,7 @@ static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
         for (Id i = 0; i < count; i++) {
             Scalar item = bb_read(args[i]);
             if (!(i % 2) && position(b, v, item) != i)
-                reject(b, "duplicate key");
+                bb_raise(b, "KeyError", "duplicate key");
             if (item.type >= 256) item = bb_copy(b, item);
             bb_retain(item);
             v.object->items[i] = item;
@@ -499,7 +499,7 @@ static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
     }
     Id at = op == 0x74 ? x.length : position(b, x, y);
     if (op == 0x72) {
-        if (at == x.length) reject(b, "missing dictionary key");
+        if (at == x.length) bb_raise(b, "KeyError", "missing dictionary key");
         if (x.type == BYTES) return (Scalar){.type=SIGNED, .i=bb_bytes(x)[at]};
         if (x.type == STRING) {
             return (Scalar){.type=STRING, .length=1, .text=bb_byte_table + bb_bytes(x)[at]};

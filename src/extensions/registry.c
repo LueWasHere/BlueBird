@@ -36,7 +36,7 @@ static char *copy_name(const char *s) {
     return copy;
 }
 
-Id native_error_type(BBImage *b, const char *name, bool unrestricted) {
+Id bb_error_type(BBImage *b, const char *name, bool unrestricted) {
     if (!name) return 0;
     if (!strcmp(name, "Error")) return 18;
     size_t length = strlen(name);
@@ -97,7 +97,7 @@ static bool bind_export(BBModule *m, const BBExport *entry) {
     if (s->count != want->count || s->result != want->result ||
         (s->result != BB_NONE && !supported_type(m, s->result)) ||
         strcmp(s->effect, want->effect)) return false;
-    fn->effect = native_error_type(m->image, s->effect, false);
+    fn->effect = bb_error_type(m->image, s->effect, false);
     fn->name = copy_name(s->name);
     if (!fn->effect || !fn->name) return false;
     fn->function = entry->function;

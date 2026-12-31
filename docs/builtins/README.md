@@ -2,9 +2,9 @@
 
 [Documentation](../README.md) · [Standard library](../stdlib/README.md)
 
-These operations work without the standard library. Invalid argument types,
-out-of-range casts and writes to immutable bindings are fatal diagnostics.
-These operations do not throw catchable errors.
+These operations work without the standard library. Invalid argument types
+and writes to immutable bindings remain fatal. Explicit casts can throw
+[recoverable errors](../language/error-recovery.md).
 
 ## print
 
@@ -72,7 +72,9 @@ a range on future assignments too.
 | `Ufloat32`, `Ufloat64` | Same precision rules, with negative results rejected. |
 
 Numeric conversions also accept [decimal strings](../language/README.md#executable-subset).
-Invalid syntax or overflow terminates the program.
+Malformed numeric text throws `ValueError`. Out-of-range numeric conversions
+throw `OverflowError`. A string of the wrong byte length for `char` or an
+integer outside 0 through 255 when packing `bytes` throws `ValueError`.
 
 ```bluebird
 print(int32("-42"), Uint8(255), int64(-2.9))
