@@ -381,6 +381,22 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         }
         reject(b, "base not initialized");
     }
+    if (b->features & BB_FEATURE_CHECKS) {
+        for (Id i = 0; i < c.fields; i++) {
+            if (frame->pending.object->items[i].type) continue;
+            if (b->source && c.init_fn != ABSENT) {
+                b->source->function = c.init_fn;
+                b->source->parameter = 0;
+                b->source->declaration = true;
+            }
+            Constant field = b->pool[c.names[i]];
+            Constant name = b->pool[b->named[c.type - 256].name];
+            char reason[320];
+            snprintf(reason, sizeof reason, "uninitialized field %.*s.%.*s at constructor exit",
+                     (int)name.length, b->bytes + name.start, (int)field.length, b->bytes + field.start);
+            reject(b, reason);
+        }
+    }
     if (parent) bb_slot_set(parent, frame->pending);
     else assign(b, frame, dest, frame->pending);
     frame->pending = (Scalar){0};
@@ -447,6 +463,20 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
             assign(b, frame, dest, x);
         }
         return frame;
+    }
+    case BB_OP_RANGE_CHECK:
+        if ((x.type != SIGNED && x.type != UNSIGNED) ||
+            (y.type != SIGNED && y.type != UNSIGNED))
+            reject(b, "range bounds must be integers");
+        break;
+    case BB_OP_SEARCH_EQ: {
+        bool comparable = (x.type == y.type && (x.type == BOOLEAN || x.type == FLOATING ||
+                           x.type == BYTES || x.type == STRING)) ||
+                          ((x.type == SIGNED || x.type == UNSIGNED) &&
+                           (y.type == SIGNED || y.type == UNSIGNED));
+        assign(b, frame, d, comparable ? bb_operation(b, BB_OP_EQ, x, y) :
+               (Scalar){.type=BOOLEAN, .i=0});
+        break;
     }
     case 0x10: frame->slots[d] = (Scalar){0}; break;
     case 0xb3:

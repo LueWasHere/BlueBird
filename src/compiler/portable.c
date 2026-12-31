@@ -234,7 +234,11 @@ static Id arguments(Node *args, Id *count, bool preserve) {
     if (!*count) return 0;
     Id base = temps(*count), i = base;
     for (Node *a = args; a; a = a->next, i++) {
-        if (preserve && a->form == READ) {
+        if (a->form == ADDRESS_OF) {
+            if (!preserve) fail(a->token->offset, "inline ref requires a reference parameter");
+            reset(i);
+            op(BB_OP_REF, 0); arg(i); arg(slot(a));
+        } else if (preserve && a->form == READ) {
             reset(i);
             op(BB_OP_PREP_ARG, a->global ? 4 : 0);
             arg(i);
@@ -453,6 +457,26 @@ static void branch_true(Node *n, Id *true_jumps) {
 
 /* Each expression owns its temporaries until its destination is complete.
    Argument windows are reserved before lowering any nested calls. */
+static void warn_receiver(Node *call) {
+    Node *receiver = call->left;
+    Node *origin = receiver;
+    if (receiver->form == READ && receiver->global) {
+        Node *binding = receiver->binding;
+        if (!binding || binding->mutated || binding->addressed || binding->form != ASSIGN) return;
+        origin = binding->left;
+    }
+    if (!origin || origin->form != CONSTRUCT) return;
+    for (Class *c = origin->klass; c; c = c->parent) {
+        for (Method *m = c->methods; m; m = m->next) {
+            if (strcmp(m->name, call->token->text)) continue;
+            if (m->writes_self)
+                diagnostic_warning(call->token->offset,
+                    "method writes to a temporary copy, update a local and write it back");
+            return;
+        }
+    }
+}
+
 static void expression(Node *n, Id d) {
     Id saved = fn.top, x, y, base, count;
     Token *t = n->token;
@@ -465,6 +489,7 @@ static void expression(Node *n, Id d) {
         if (n->global) move(d, n->binding->entry, 1);
         else move(d, slot(n), 0);
         break;
+    case ADDRESS_OF: fail(t->offset, "inline ref requires a reference parameter");
     case THIS: move(d, fn.receiver, 0); break;
     case FUNCTION_VALUE:
         callables = true;
@@ -503,6 +528,10 @@ static void expression(Node *n, Id d) {
         break;
     case METHOD: case SUPER_INIT: case CONSTRUCT: case INDIRECT: case CALL:
         x = 0;
+        if (options.check && n->form == METHOD) warn_receiver(n);
+        if (options.check && n->form == CALL && !n->function->token->module &&
+            !strcmp(n->token->text, "main"))
+            diagnostic_warning(t->offset, "explicit call does not suppress automatic main invocation");
         if (n->form == METHOD && n->left->form != SUPER) x = receiver(n->left);
         if (n->form == INDIRECT && n->left) x = evaluate(n->left);
         else if (n->form == CONSTRUCT || n->form == INDIRECT) {
@@ -542,6 +571,17 @@ static void expression(Node *n, Id d) {
         op(BB_OP_CAST, mx << 2); arg(d); arg(y); arg(x);
         break;
     }
+    case DICT_KEYS:
+        x = evaluate(n->left);
+        line(t);
+        op(BB_OP_KEYS, 0); arg(d); arg(x);
+        break;
+    case SEARCH_EQ:
+        x = evaluate(n->left);
+        y = evaluate(n->right);
+        line(t);
+        op(BB_OP_SEARCH_EQ, 0); arg(d); arg(x); arg(y);
+        break;
     case UNARY: case LENGTH: {
         if (n->form == LENGTH && n->left->form == LITERAL && n->left->token->kind == STRING) {
             move(d, (Id)strlen(n->left->token->literal), 3);
@@ -702,6 +742,8 @@ static void repeat(Node *n) {
             expression(n->left, index);
         } else index = evaluate(n->left);
         limit = evaluate(n->right);
+        line(n->token);
+        op(BB_OP_RANGE_CHECK, 0); arg(index); arg(limit);
     } else {
         Id items = slot(n) + 1;
         expression(n->left, items);
@@ -937,6 +979,30 @@ static void statements(Node *root, Loop *outer) {
     fn.active_count = scope;
 }
 
+// Conservative source-level check. Walk flat elif chains without recursion.
+static bool may_finish(Node *n) {
+    for (; n; n = n->next) {
+        if (n->form == RETURN || n->form == PANIC || n->form == THROW) return false;
+        if (n->form == IF) {
+            Node *arm = n;
+            while (arm && arm->form == IF) {
+                if (may_finish(arm->body)) break;
+                arm = arm->otherwise;
+                if (!arm || arm->form != IF || arm->next) {
+                    if (!may_finish(arm)) return false;
+                    break;
+                }
+            }
+        }
+        if (n->form == TRY && !may_finish(n->body)) {
+            Node *h = n->otherwise;
+            while (h && !may_finish(h->body)) h = h->next;
+            if (!h) return false;
+        }
+    }
+    return true;
+}
+
 static void function(Node *n, Node *root, int slots, Node *main_fn) {
     bool defaults = n && n->form == CLASS;
     Class *owner = n ? n->klass : NULL;
@@ -948,6 +1014,8 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     memset(&fn, 0, sizeof fn);
     fn.constructor = n && n->constructor;
     fn.result = result;
+    if (options.check && result && result != NONE && may_finish(root))
+        diagnostic_warning(n->token->offset, "typed function may finish without returning a value");
     fn.start = code.size;
     fn.id = functions.count++;
     if (direct) {
@@ -1195,7 +1263,7 @@ static int write_image(const char *path, const char *output) {
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
     number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
-    word(&header, BB_FEATURE_RECOVERY | (uses_pairs ? BB_FEATURE_PAIRS : 0)); word(&header, count); word(&header, 32); word(&header, 0);
+    word(&header, BB_FEATURE_RECOVERY | BB_FEATURE_CHECKS | (uses_pairs ? BB_FEATURE_PAIRS : 0)); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
         Id id = i < legacy ? i+1 : 9+i-legacy;

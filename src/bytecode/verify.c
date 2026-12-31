@@ -28,6 +28,8 @@ const Opcode bb_opcodes[256] = {
     [BB_OP_LE] = {"LE", "DSS"},
     [BB_OP_GT] = {"GT", "DSS"},
     [BB_OP_GE] = {"GE", "DSS"},
+    [BB_OP_RANGE_CHECK] = {"RANGE_CHECK", "SS"},
+    [BB_OP_SEARCH_EQ] = {"SEARCH_EQ", "DSS"},
     [BB_OP_NOT] = {"NOT", "DS"},
     [BB_OP_JMP] = {"JMP", "J"},
     [BB_OP_JT] = {"JT", "SJ"},
@@ -100,6 +102,8 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
+    if ((op == BB_OP_RANGE_CHECK || op == BB_OP_SEARCH_EQ) && !(b->features & BB_FEATURE_CHECKS))
+        reject(b, "missing checked operations feature");
     if (op == BB_OP_PAIRS && !(b->features & BB_FEATURE_PAIRS)) reject(b, "missing dictionary pairs feature");
     if (!format || (b->minor < 2 && (op == BB_OP_LOAD_FUNCTION || op == BB_OP_CALL_INDIRECT || op == BB_OP_CALL_EXTERNAL || op == BB_OP_PREP_ARG || op == BB_OP_OPEN_FILE))) reject(b, "unknown opcode");
     in->dest = in->jump = ABSENT;

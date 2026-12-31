@@ -314,7 +314,34 @@ void bb_print(BBImage *b, Scalar v) {
     fwrite(bb_bytes(s), 1, s.length, stdout);
 }
 
-static Scalar parse_number(BBImage *b, Scalar value) {
+// The grammar has already been checked. Move the decimal point logically,
+// consuming only integer digits. Never allocate or iterate by exponent size.
+static bool decimal_integer(const char *start, size_t whole, size_t digits,
+                            int64_t exponent, Scalar *out) {
+    bool negative = *start == '-';
+    const char *p = start + (negative || *start == '+');
+    int64_t keep = (int64_t)whole + exponent;
+    uint64_t limit = negative ? UINT64_C(1) << 63 : UINT64_MAX;
+    uint64_t n = 0;
+    for (size_t i = 0; keep > 0 && i < digits; i++, keep--) {
+        if (*p == '.') p++;
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (limit - digit) / 10) return false;
+        n = n * 10 + digit;
+    }
+    while (keep > 0 && n) {
+        if (n > limit / 10) return false;
+        n *= 10;
+        keep--;
+    }
+    if (negative)
+        *out = (Scalar){.type=SIGNED, .i=n == (UINT64_C(1) << 63) ? INT64_MIN : -(int64_t)n};
+    else if (n > INT64_MAX) *out = (Scalar){.type=UNSIGNED, .u=n};
+    else *out = (Scalar){.type=SIGNED, .i=(int64_t)n};
+    return true;
+}
+
+static Scalar parse_number(BBImage *b, Scalar value, Id target) {
     const unsigned char *s = bb_bytes(value);
     // Fast path for plain non-empty ASCII decimal integers without whitespace.
     if (value.length >= 1 && value.length <= 18) {
@@ -351,6 +378,8 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     const char *start = text + strspn(text, " \t\n\r\f\v");
     const char *p = start + (*start == '+' || *start == '-');
     size_t digits = strspn(p, "0123456789");
+    size_t whole = digits;
+    int64_t shift = 0;
     p += digits;
     bool floating = *p == '.';
     if (floating) {
@@ -361,14 +390,27 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     if (*p == 'e' || *p == 'E') {
         floating = true;
         p++;
+        bool minus = *p == '-';
         if (*p == '-' || *p == '+') p++;
         size_t exponent = strspn(p, "0123456789");
         if (!exponent) goto invalid;
+        for (size_t i = 0; i < exponent && shift <= (int64_t)value.length + 20; i++)
+            shift = shift * 10 + (p[i] - '0');
+        if (minus) shift = -shift;
         p += exponent;
     }
     if (!digits || p != text + value.length) goto invalid;
     char *end;
     Scalar result;
+    if (b->features & BB_FEATURE_CHECKS) {
+        if (target <= 9) {
+            bool ok = decimal_integer(start, whole, digits, shift, &result);
+            if (mark) release_until(b, mark);
+            if (!ok) bb_raise(b, "OverflowError", "integer overflow");
+            return result;
+        }
+        floating = true;
+    }
     errno = 0;
     if (floating) {
         result = (Scalar){.type=FLOATING, .real=parse_decimal(start, &end)};
@@ -424,7 +466,7 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
     if (t == BOOLEAN && (v.type == SIGNED || v.type == UNSIGNED || v.type == FLOATING))
         return (Scalar){.type=BOOLEAN, .i=v.type == FLOATING ? v.real != 0 :
                         v.type == UNSIGNED ? v.u != 0 : v.i != 0};
-    if (v.type == STRING && t >= 2 && t <= 13) v = parse_number(b, v);
+    if (v.type == STRING && t >= 2 && t <= 13) v = parse_number(b, v, t);
     if (t >= 2 && t <= 9) {
         if (v.type == BOOLEAN) v.type = SIGNED;
         if (v.type == FLOATING) {

@@ -25,6 +25,8 @@ typedef enum {
     BB_OP_GT = 0x34,
     BB_OP_GE = 0x35,
     BB_OP_NOT = 0x36,
+    BB_OP_RANGE_CHECK = 0x37,
+    BB_OP_SEARCH_EQ = 0x38,
     BB_OP_JMP = 0x40,
     BB_OP_JT = 0x41,
     BB_OP_JF = 0x42,

@@ -12,7 +12,7 @@ typedef struct Block {
 } Block;
 
 static Block *blocks;
-static int used, depth;
+static int used, depth, class_depth;
 
 static void release_nodes(void) {
     while (blocks) {
@@ -23,6 +23,10 @@ static void release_nodes(void) {
 }
 
 static Node *node(Form form, Token *token) {
+    if ((form == ASSIGN || form == WRITE || form == ADDRESS_OF || form == FUNCTION ||
+         form == CLASS || form == CATCH || form == LOOP || form == EACH) &&
+        (!strcmp(token->text, "true") || !strcmp(token->text, "false")))
+        fail(token->offset, "boolean literal cannot be used as a binding");
     if (!blocks || used == 256) {
         if (!blocks && atexit(release_nodes)) fail(token->offset, "cannot register cleanup");
         Block *block = malloc(sizeof *block);
@@ -80,9 +84,10 @@ static Node *arguments(int parameters) {
                 if (take(':')) {
                     if (word("ref")) { at++; (*tail)->through_ref = 1; }
                     (*tail)->type = binding_type();
-                    if ((*tail)->through_ref && !type_name((*tail)->type->text))
-                        fail((*tail)->type->offset, "invalid reference parameter");
                 }
+            } else if (word("ref") && at[1].kind == NAME) {
+                at++;
+                *tail = node(ADDRESS_OF, expect(NAME));
             } else *tail = expression();
             tail = &(*tail)->next;
             if (at->kind == ',' && at[1].kind == ')')
@@ -258,7 +263,10 @@ static Node *statement_body(void) {
     if (word("class")) {
         at++;
         Node *n = node(CLASS, expect(NAME));
+        int saved = class_depth;
+        class_depth = depth + 1;
         n->body = suite(start);
+        class_depth = saved;
         return n;
     }
     if (word("guard")) {
@@ -290,6 +298,10 @@ static Node *statement_body(void) {
             if (take(':')) {
                 handler->type = expect(NAME);
                 if (!error_name(handler->type->text)) fail(handler->type->offset, "expected error type");
+                for (Node *prior = n->otherwise; prior; prior = prior->next)
+                    if (!strcmp(prior->type->text, handler->type->text))
+                        fail(handler->type->offset, "duplicate catch for %s (first caught on line %d)",
+                             handler->type->text, prior->type->line);
             }
             handler->body = suite(keyword);
             *tail = handler;
@@ -457,6 +469,7 @@ static Node *statement_body(void) {
         at++;
         if (n->type) fail(n->type->offset, "typed binding cannot hold a reference");
         n->form = REF;
+        if (word("true") || word("false")) fail(at->offset, "cannot reference a boolean literal");
         n->left = node(READ, expect(NAME));
     } else n->left = expression();
     if (n->body) {
@@ -471,7 +484,7 @@ static Node *statement(void) {
     int visible = priv || word("pub");
     if (visible) at++;
     Node *n = statement_body();
-    if (visible && depth == 1 && n->form == ASSIGN)
+    if (visible && depth != class_depth && n->form == ASSIGN)
         fail(n->token->offset, "visibility requires a function or class member");
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");

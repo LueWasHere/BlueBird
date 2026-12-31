@@ -15,6 +15,8 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   comment does not add to the indentation before the comment.
   A trailing binary operator or assignment sign continues the expression
   on the next line. Put the operator on the first line of a continuation.
+- Boolean literals `true` and `false` cannot be binding names. Visibility
+  modifiers apply to functions and class members, never local variables.
 - Assignments create mutable bindings. Use mut for clarity or imut to
   prohibit rebinding. Unannotated bindings can change type. An annotation
   fixes the type and every write must satisfy it. No implicit conversions.
@@ -34,9 +36,10 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   one digit is required before the exponent. An exponent begins with
   `e` or `E`, optionally followed by a sign, then one or more digits.
   For example, `.25`, `1.` and `-1.2e3` are valid strings.
-  In source literals, use `0.25` and `1.0`. Decimal text with a point or
-  exponent passes through binary floating point, which can round before
-  integer conversion. For exact integer input, use integer text. Base prefixes,
+  In source literals, use `0.25` and `1.0`. Integer casts from decimal text
+  truncate the exact decimal toward zero before checking the target range.
+  For example, `int64("0.99999999999999999")` yields zero. An explicit
+  intermediate floating cast can round the value before truncation. Base prefixes,
   separators, trailing whitespace and nonfinite values are rejected.
   See [numeric examples](../../tests/integration/numbers.bb).
 - Assignment copies the current value. Use r = ref x to alias a binding,
@@ -48,7 +51,9 @@ All 12 top-level files in [examples](../../bluebird/examples/) run in the CLI. E
   list elements and values in parallel assignments.
 - Two-target assignment evaluates both expressions before storing.
   print accepts comma-separated expressions and separates results with spaces.
-- for i in start..end evaluates both bounds once and excludes end.
+- for i in start..end evaluates both bounds once from left to right and excludes end.
+  Both bounds must be integers, even for an empty range. The check happens
+  before the first iteration.
   Parentheses and iterator annotations are optional. For example,
   `for (i: Uint64 in 1..n)` checks each iteration value against the annotation.
   Each loop chooses braces or indentation independently. A brace must
@@ -98,7 +103,10 @@ print(total)
   -> none cannot return a value. A typed result must be present on the
   executed path. A statement call discards any result.
 
-For a reference parameter, pass an explicit reference to a mutable binding
+For a reference parameter, pass an alias or use inline `inc(ref x)`.
+Class reference parameters require an exact declared class match, including
+when a derived instance could otherwise be passed by value.
+Pass a reference to a mutable binding
 of the exact declared type. Every alias along the reference chain must
 also be mutable. An untyped target or different width fails the
 call. Ordinary arguments capture their value when evaluated. A parameter such as
@@ -182,7 +190,7 @@ an identifier. The compiler looks for a sibling file with that name and a
 `.bb` extension, independent of the working directory. No package search
 or network lookup occurs.
 
-Calls to public [standard library](../../bluebird/std/) functions resolve
+Except for the explicit [dictionary helpers](../stdlib/collections.md#keys), calls to public [standard library](../../bluebird/std/) functions resolve
 automatically in the entry file and local modules. For example,
 `print(gcd(54, 24))` prints `6`. Local function and class declarations
 reserve their names throughout the file, so calling them before declaration
@@ -362,6 +370,8 @@ print(r)
 
 ## Guards and exceptions
 
+A try statement cannot repeat a typed catch. A nested try may handle the same type.
+
 ```bluebird
 fn require_positive(n: int32) -> int32 | !ValueError
     guard n > 0 else
@@ -464,6 +474,10 @@ print(c.step())
 counter
 5
 ```
+
+Construction checks that every declared field has a value before publishing
+the instance, including after a bare return. Base constructors check their
+own fields. A missing field is a fatal constructor error.
 
 Use the reserved keyword `init` directly inside a class. Omit parentheses for a zero-argument constructor or write `init()`. A constructor can use a bare `return`, but cannot return a value. Constructors run through the class call and cannot be called as ordinary methods.
 

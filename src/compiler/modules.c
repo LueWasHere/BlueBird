@@ -185,6 +185,8 @@ static Token *import_one(Module *m, Token *t) {
         (file[3].kind && file[3].line == t->line))
         fail(t->offset, "expected 'from module import function' on its own line");
     Token *name = file + 2;
+    if (!strcmp(name->text, "true") || !strcmp(name->text, "false"))
+        fail(name->offset, "boolean literal cannot be used as an import");
     if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
 
     Node *fn = import_function(m, file, name, standard);

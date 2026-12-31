@@ -94,7 +94,7 @@ alignment gaps or native structs occur on disk. Reserved bits must be zero.
 | 0 | magic[4] | 42 42 56 4d (hex, BBVM) |
 | 4 | major:u16 | 0 |
 | 6 | minor:u16 | 1 |
-| 8 | features | required bits, 0x02 for runtime error recovery and 0x04 for dictionary pairs |
+| 8 | features | required bits, 0x02 for runtime error recovery and 0x04 for dictionary pairs, 0x08 for checked operations |
 | 12 | sectionCount | number of directory records |
 | 16 | directoryOffset | 32 |
 | 20 | entry | free function ID, zero parameters, result NONE |
@@ -228,6 +228,8 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 27 | ADD_DYNAMIC | D S S | resolve BlueBird `+` using current values |
 | 30–35 | EQ NE LT LE GT GE | D S S | compare, produce bool |
 | 36 | NOT | D S | invert bool |
+| 37 | RANGE_CHECK | S S | require signed or unsigned integer bounds |
+| 38 | SEARCH_EQ | D S S | test comparable scalar equality, otherwise return false |
 | 40 | JMP | target | unconditional branch |
 | 41–42 | JT JF | S target | branch on true or false |
 | 50 | CALL | D? functionID args | invoke free function |
@@ -299,6 +301,15 @@ before committing a call result. Construction and initialization functions
 are accessible only through construction operations. SUPER requires an
 instance context. Static checks apply to known targets, dynamic checks
 to late dispatch.
+
+### Checked operations
+
+New compilers set mask 0x08 for both versions. RANGE_CHECK and SEARCH_EQ
+require this bit. Integer casts of decimal text truncate before range checks.
+Floating casts parse floating text directly even when written without a point.
+Constructors verify field initialization before returning. In 0.2 the bit
+also allows reference parameters with exact class descriptors.
+Without the bit, retain the original conversions and lazy field checks.
 
 ### Required dictionary pairs feature
 

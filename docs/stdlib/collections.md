@@ -1,16 +1,17 @@
-# std.collections · Lists
+# std.collections · Lists and dictionaries
 
 [Standard library](README.md) · [Documentation](../README.md)
 
-These functions leave the input list unchanged. Arithmetic overflow in
-`sum` throws `OverflowError`. Unsupported comparisons or additions remain
-fatal VM errors. See [built-ins](../builtins/README.md) for `len` and `append`.
+These functions leave their inputs unchanged. Arithmetic overflow in
+`sum` throws `OverflowError`. Search skips incomparable values. Integers compare across signedness,
+but integers and floats do not match. Containers and objects never match.
+Ordinary equality remains strict. Unsupported additions remain fatal. See [built-ins](../builtins/README.md) for `len` and `append`.
 
 ## contains
 
 `contains(items: list, value) -> bool`
 
-Return whether any element of `items` equals `value` using ordinary `==`. Stops on the first match. An empty list returns false.
+Return whether any element of `items` equals `value` using the search rules above. Stops on the first match. An empty list returns false.
 
 ```bluebird
 print(contains([3, 5], 5))
@@ -28,7 +29,7 @@ See also [`count`](#count).
 
 `count(items: list, value) -> int64`
 
-Return the number of elements in `items` equal to `value` using `==`. Returns zero for an empty list.
+Return the number of elements in `items` equal to `value` using the search rules above. Returns zero for an empty list.
 
 ```bluebird
 print(count([1, 2, 1], 1))
@@ -78,3 +79,93 @@ print(sum([3, 4, 5]), sum([]))
 ```
 
 See also [`reverse`](#reverse).
+
+## keys
+
+`keys(d: dict) -> list`
+
+Return the keys in insertion order. Import this helper explicitly.
+
+```bluebird
+from std.collections import keys
+d = {"a": 0, "b": false}
+print(keys(d))
+```
+
+**Output**
+
+```text
+[a, b]
+```
+
+## values
+
+`values(d: dict) -> list`
+
+Return a snapshot of the values in insertion order. Import this helper explicitly.
+
+```bluebird
+from std.collections import values
+d = {"a": 0, "b": false}
+print(values(d))
+```
+
+**Output**
+
+```text
+[0, false]
+```
+
+## items
+
+`items(d: dict) -> list`
+
+Return a snapshot of two-element lists containing a key and its value. Import this helper explicitly.
+
+```bluebird
+from std.collections import items
+d = {"a": 0, "b": false}
+print(items(d))
+```
+
+**Output**
+
+```text
+[[a, 0], [b, false]]
+```
+
+## has_key
+
+`has_key(d: dict, key: string) -> bool`
+
+Test whether the key exists, including when its value is false or zero. Import this helper explicitly.
+
+```bluebird
+from std.collections import has_key
+d = {"a": 0, "b": false}
+print(has_key(d, "a"))
+```
+
+**Output**
+
+```text
+true
+```
+
+## get
+
+`get(d: dict, key: string, fallback)`
+
+Return the stored value for an existing key, otherwise return the fallback. All arguments are evaluated before the call. Import this helper explicitly.
+
+```bluebird
+from std.collections import get
+d = {"a": 0, "b": false}
+print(get(d, "b", 42), get(d, "c", 42))
+```
+
+**Output**
+
+```text
+false 42
+```

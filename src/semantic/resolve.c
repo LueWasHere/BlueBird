@@ -149,6 +149,18 @@ static void resolve_expression(Node *n) {
 
     if (n->form == CALL) {
         if (standard_module(n->token->module) &&
+            (!strcmp(name, "__dict_keys") || !strcmp(name, "__search_equal"))) {
+            n->form = !strcmp(name, "__dict_keys") ? DICT_KEYS : SEARCH_EQ;
+            n->left = n->args;
+            n->right = n->left ? n->left->next : NULL;
+            if (n->discard || !n->left || (n->form == DICT_KEYS ? n->right != NULL :
+                                          !n->right || n->right->next))
+                fail(offset, "invalid collection intrinsic call");
+            expression(n->left);
+            if (n->right) expression(n->right);
+            return;
+        }
+        if (standard_module(n->token->module) &&
             (!strcmp(name, "__read_file") || !strcmp(name, "__write_file") ||
              !strcmp(name, "__append_file") || !strcmp(name, "__open_file"))) {
             n->form = !strcmp(name, "__read_file") ? FILE_READ :
@@ -168,6 +180,8 @@ static void resolve_expression(Node *n) {
         Node *param = n->function->args;
         for (Node *arg = n->args; arg; arg = arg->next) {
             if (!param) fail(n->token->offset, "too many arguments");
+            if (arg->form == ADDRESS_OF && !param->through_ref)
+                fail(arg->token->offset, "inline ref requires a reference parameter");
             expression(arg);
             param = param->next;
         }
@@ -239,7 +253,11 @@ static void resolve_function(Node *fn) {
     for (Node *p = fn->args; p; p = p->next) {
         if (lookup(p->token)) fail(p->token->offset, "duplicate parameter");
         bind(p, 1);
-        if (p->through_ref) p->addressed = 1;
+        if (p->through_ref) {
+            if (!type_name(p->type->text) && !find_class(p->type->text))
+                fail(p->type->offset, "invalid reference parameter");
+            p->addressed = 1;
+        }
     }
     resolve(fn->body);
     count = base;
@@ -312,12 +330,14 @@ int resolve(Node *root) {
                 if (object->form == INDEX) indexed = 1;
                 object = object->left;
             }
+            if (object->form == THIS) current->method->writes_self = 1;
             if (object->global) fail(offset, "write a local copy back with global");
             if (indexed) fail(offset, "update a local copy and assign it back to the collection");
             if (n->left->form == THIS && current->constructor) {
                 Field *f = declare_field(current->klass, n->token->text, offset, 0);
                 if (n->private_member) f->private_member = 1;
-            } else if (n->private_member) fail(offset, "private field outside initializer");
+            } else if (n->private_member || n->exported)
+                fail(offset, "field visibility requires an initializer");
             continue;
         }
         if (n->form == TRY) {
