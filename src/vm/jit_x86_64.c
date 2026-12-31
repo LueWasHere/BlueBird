@@ -566,7 +566,6 @@ static void copy_scalar_16(JitBuf *j, int dst_base, int32_t dst_off,
 
 /* Helpers for Scalar slots and common idioms */
 static inline int32_t slot_off(uint16_t idx) { return (int32_t)idx * (int32_t)sizeof(Scalar); }
-static inline int32_t val_off(uint16_t idx)  { return slot_off(idx) + (int32_t)offsetof(Scalar, i); }
 
 static void emit_store_i64_opt(JitBuf *j, uint16_t dst, uint8_t dk, int val_reg, Id cur, bool already_i64) {
     if (dk > DEST_I64) { jmp_deopt(j, cur); return; }
@@ -1338,7 +1337,7 @@ static bool emit_i64_fast(BBImage *b, const Function *f, JitBuf *j, size_t *out_
 
     /* Fast base-case shortcut (e.g. if n <= 1 { return n }) before allocating stack frame */
     Id start_ins = 0;
-    if (f->nfast >= 2 && f0->op >= FOP_EQ_SI_JF && f0->op <= FOP_GE_SI_JF &&
+    if (f->nfast >= 2 && f0->op >= FOP_LT_SI_JF && f0->op <= FOP_NE_SI_JF &&
         f0->a == 0 && f0->b >= 2 && f->fast[1].op == FOP_RET_FAST && f->fast[1].a == 0) {
         int k = f0->op == FOP_EQ_SI_JF ? 0 : f0->op == FOP_NE_SI_JF ? 1 :
                 f0->op == FOP_LT_SI_JF ? 2 : f0->op == FOP_LE_SI_JF ? 3 :
@@ -1358,12 +1357,14 @@ static bool emit_i64_fast(BBImage *b, const Function *f, JitBuf *j, size_t *out_
     mov_m_r64(j, RSP, 0, RDI);
     if (f->arity == 2) mov_m_r64(j, RSP, 8, RSI);
 
+    // Both six-opcode comparison groups run from LT through NE.
+    // Drop fallthrough register assumptions at each possible branch target.
     bool is_lbl[64];
     memset(is_lbl, 0, sizeof is_lbl);
     for (Id i = start_ins; i < f->nfast; i++) {
         const FastIns *pc = f->fast + i;
-        if (pc->op >= FOP_EQ_SI_JF && pc->op <= FOP_GE_SI_JF && pc->b < 64) is_lbl[pc->b] = true;
-        else if (pc->op >= FOP_EQ_SS_JF && pc->op <= FOP_GE_SS_JF && pc->aux.u.u0 < 64) is_lbl[pc->aux.u.u0] = true;
+        if (pc->op >= FOP_LT_SI_JF && pc->op <= FOP_NE_SI_JF && pc->b < 64) is_lbl[pc->b] = true;
+        else if (pc->op >= FOP_LT_SS_JF && pc->op <= FOP_NE_SS_JF && pc->aux.u.u0 < 64) is_lbl[pc->aux.u.u0] = true;
         else if (pc->op == FOP_JMP && pc->aux.u.u0 < 64) is_lbl[pc->aux.u.u0] = true;
     }
 
