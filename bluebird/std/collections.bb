@@ -44,3 +44,8 @@ pub fn get(d: dict, key: string, fallback)
     for k, value in d
         if k == key { return value }
     return fallback
+
+pub fn sum_from(items: list, seed)
+    total = seed
+    for item in items { total = total + item }
+    return total

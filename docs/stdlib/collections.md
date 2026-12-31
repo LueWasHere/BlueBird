@@ -169,3 +169,20 @@ print(get(d, "b", 42), get(d, "c", 42))
 ```text
 false 42
 ```
+
+## sum_from
+
+`sum_from(items: list, seed)`
+
+Start addition at the supplied seed and return it unchanged for an empty list.
+
+```bluebird
+from std.collections import sum_from
+print(sum_from([], 0.0) + 1.5)
+```
+
+**Output**
+
+```text
+1.5
+```

@@ -185,12 +185,15 @@ print(distance_squared(3, 4))
 25
 ```
 
-Place imports before other statements, one per line. Each module name is
+Place imports before other statements, one per line. Use
+`from std.math import gcd as divisor` to choose a local name for an export.
+An alias is local to the importing module and can be used as a function value.
+Aliases cannot collide with another import. Each module name is
 an identifier. The compiler looks for a sibling file with that name and a
 `.bb` extension, independent of the working directory. No package search
 or network lookup occurs.
 
-Except for the explicit [dictionary helpers](../stdlib/collections.md#keys), calls to public [standard library](../../bluebird/std/) functions resolve
+Except for the [explicit helpers](../stdlib/README.md), calls to public [standard library](../../bluebird/std/) functions resolve
 automatically in the entry file and local modules. For example,
 `print(gcd(54, 24))` prints `6`. Local function and class declarations
 reserve their names throughout the file, so calling them before declaration

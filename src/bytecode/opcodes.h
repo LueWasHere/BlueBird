@@ -60,6 +60,7 @@ typedef enum {
     BB_OP_CAST = 0xa0,
     BB_OP_FORMAT = 0xa1,
     BB_OP_CONCAT = 0xa2,
+    BB_OP_REPR = 0xa3,
     BB_OP_LOAD_FUNCTION = 0xb0,
     BB_OP_PREP_ARG = 0xb3,
     BB_OP_CALL_EXTERNAL = 0xb2,

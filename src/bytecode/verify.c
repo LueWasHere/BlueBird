@@ -62,6 +62,7 @@ const Opcode bb_opcodes[256] = {
     [BB_OP_THROW] = {"THROW", "S"},
     [BB_OP_PANIC] = {"PANIC", "S"},
     [BB_OP_CAST] = {"CAST", "DTS"},
+    [BB_OP_REPR] = {"REPR", "DS"},
     [BB_OP_FORMAT] = {"FORMAT", "DS"},
     [BB_OP_CONCAT] = {"CONCAT", "DSS"},
     [BB_OP_LOAD_FUNCTION] = {"LOAD_FUNCTION", "DKF"},
@@ -102,7 +103,7 @@ static void decode(BBImage *b, Function *f, Reader *r, Instruction *in) {
     Id op = in->op = read_le(b, r, 1);
     Id modes = read_le(b, r, 1);
     const char *format = bb_opcodes[op].layout;
-    if ((op == BB_OP_RANGE_CHECK || op == BB_OP_SEARCH_EQ) && !(b->features & BB_FEATURE_CHECKS))
+    if ((op == BB_OP_RANGE_CHECK || op == BB_OP_SEARCH_EQ || op == BB_OP_REPR) && !(b->features & BB_FEATURE_CHECKS))
         reject(b, "missing checked operations feature");
     if (op == BB_OP_PAIRS && !(b->features & BB_FEATURE_PAIRS)) reject(b, "missing dictionary pairs feature");
     if (!format || (b->minor < 2 && (op == BB_OP_LOAD_FUNCTION || op == BB_OP_CALL_INDIRECT || op == BB_OP_CALL_EXTERNAL || op == BB_OP_PREP_ARG || op == BB_OP_OPEN_FILE))) reject(b, "unknown opcode");

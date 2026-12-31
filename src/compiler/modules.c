@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "compiler/modules.h"
+#include "runtime/class.h"
 #include "compiler/manifest.h"
 #include <limits.h>
 #include "core/storage.h"
@@ -8,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+
+typedef struct { const char *local; Node *function; } Import;
 
 typedef struct {
     struct stat identity;
@@ -50,9 +53,9 @@ void select_module(int id) {
 
 Node *imported_function(Token *name) {
     Module *m = files + name->module;
-    Node **imports = m->imports.data;
+    Import *imports = m->imports.data;
     for (int i = 0; i < m->count; i++)
-        if (!strcmp(imports[i]->token->text, name->text)) return imports[i];
+        if (!strcmp(imports[i].local, name->text)) return imports[i].function;
     return NULL;
 }
 
@@ -181,18 +184,27 @@ static Token *import_one(Module *m, Token *t) {
     if (file->kind == NAME && file[1].kind == NAME && file[2].kind == NAME && file[3].kind == ',')
         fail(file[3].offset, "use one import per line");
     if (t->indent || file->kind != NAME || file[1].kind != NAME ||
-        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
-        (file[3].kind && file[3].line == t->line))
+        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line)
         fail(t->offset, "expected 'from module import function' on its own line");
     Token *name = file + 2;
     if (!strcmp(name->text, "true") || !strcmp(name->text, "false"))
         fail(name->offset, "boolean literal cannot be used as an import");
-    if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
-
+    Token *local = name;
+    if (name[1].kind && name[1].line == t->line) {
+        if (name[1].kind != NAME || strcmp(name[1].text, "as") ||
+            name[2].kind != NAME || name[2].line != t->line ||
+            (name[3].kind && name[3].line == t->line))
+            fail(t->offset, "expected 'from module import function' on its own line");
+        local = name + 2;
+        if (!strcmp(local->text, "true") || !strcmp(local->text, "false") ||
+            !strcmp(local->text, "len") || type_name(local->text) || error_name(local->text))
+            fail(local->offset, "reserved import alias");
+    }
+    if (imported_function(local)) fail(local->offset, "duplicate import '%s'", local->text);
     Node *fn = import_function(m, file, name, standard);
-    Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
-    imports[m->count++] = fn;
-    return name + 1;
+    Import *imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
+    imports[m->count++] = (Import){local->text, fn};
+    return local + 1;
 }
 
 // Only public names in the default library belong here. An explicit import

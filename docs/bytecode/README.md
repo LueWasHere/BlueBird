@@ -262,6 +262,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | a0 | CAST | D type S | checked scalar conversion |
 | a1 | FORMAT | D S | render using print formatting |
 | a2 | CONCAT | D S S | concatenate strings |
+| a3 | REPR | D S | render with quoted and escaped strings |
 | c0 | SERVICE | serviceID:u16 args | invoke runtime service |
 | c1 | READ_FILE | D S | read path into an empty or singleton list |
 | c2 | WRITE_FILE | D S S | replace path contents with bytes, return success |
@@ -304,7 +305,7 @@ to late dispatch.
 
 ### Checked operations
 
-New compilers set mask 0x08 for both versions. RANGE_CHECK and SEARCH_EQ
+New compilers set mask 0x08 for both versions. RANGE_CHECK, SEARCH_EQ and REPR
 require this bit. Integer casts of decimal text truncate before range checks.
 Floating casts parse floating text directly even when written without a point.
 Constructors verify field initialization before returning. In 0.2 the bit

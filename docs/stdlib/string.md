@@ -215,3 +215,22 @@ print(repeat("ha", 3))
 ```text
 hahaha
 ```
+
+## repr
+
+`repr(value) -> string`
+
+Quote strings recursively for debugging. Escape control characters, quotes,
+backslashes and non-ASCII bytes. This display format is unsuitable for
+serialization. Ordinary print output stays unchanged.
+
+```bluebird
+from std.string import repr
+print(repr([""]), repr([]))
+```
+
+**Output**
+
+```text
+[""] []
+```

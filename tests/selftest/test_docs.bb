@@ -106,8 +106,9 @@ fn library_signatures(fixture)
             if starts_with(line, "pub fn ")
                 signature = split(line, "pub fn ")[1]
                 name = split(signature, "(")[0]
-                if module == "collections.bb" and contains(["get","has_key","keys","values","items"],name)
+                if module == "collections.bb" and contains(["get","has_key","keys","values","items","sum_from"],name)
                     imports = imports + "from std.collections import " + name + "\n"
+                if module == "string.bb" and name == "repr" { imports = imports + "from std.string import repr\n" }
                 # Exercise each declaration with its documented import policy. Use
                 # check so the dummy arguments never perform any I/O.
                 params = split(split(signature,"(")[1],")")[0]

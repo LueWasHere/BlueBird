@@ -571,10 +571,10 @@ static void expression(Node *n, Id d) {
         op(BB_OP_CAST, mx << 2); arg(d); arg(y); arg(x);
         break;
     }
-    case DICT_KEYS:
+    case DICT_KEYS: case DEBUG_REPR:
         x = evaluate(n->left);
         line(t);
-        op(BB_OP_KEYS, 0); arg(d); arg(x);
+        op(n->form == DICT_KEYS ? BB_OP_KEYS : BB_OP_REPR, 0); arg(d); arg(x);
         break;
     case SEARCH_EQ:
         x = evaluate(n->left);

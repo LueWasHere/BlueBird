@@ -149,11 +149,12 @@ static void resolve_expression(Node *n) {
 
     if (n->form == CALL) {
         if (standard_module(n->token->module) &&
-            (!strcmp(name, "__dict_keys") || !strcmp(name, "__search_equal"))) {
-            n->form = !strcmp(name, "__dict_keys") ? DICT_KEYS : SEARCH_EQ;
+            (!strcmp(name, "__dict_keys") || !strcmp(name, "__repr") || !strcmp(name, "__search_equal"))) {
+            n->form = !strcmp(name, "__dict_keys") ? DICT_KEYS :
+                      !strcmp(name, "__repr") ? DEBUG_REPR : SEARCH_EQ;
             n->left = n->args;
             n->right = n->left ? n->left->next : NULL;
-            if (n->discard || !n->left || (n->form == DICT_KEYS ? n->right != NULL :
+            if (n->discard || !n->left || (n->form != SEARCH_EQ ? n->right != NULL :
                                           !n->right || n->right->next))
                 fail(offset, "invalid collection intrinsic call");
             expression(n->left);

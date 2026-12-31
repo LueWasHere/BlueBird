@@ -229,7 +229,7 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         op == 0x22 ? a*d : op == 0x23 ? a/d : a%d};
 }
 
-typedef struct { unsigned char *data; size_t length; } Output;
+typedef struct { unsigned char *data; size_t length; bool quote; } Output;
 
 static void emit(BBImage *b, Output *out, const void *data, size_t n) {
     if (n > MAX_MEMORY - out->length) reject(b, "formatted string too large");
@@ -237,7 +237,31 @@ static void emit(BBImage *b, Output *out, const void *data, size_t n) {
     out->length += n;
 }
 
+static void quoted_text(BBImage *b, Output *out, Scalar v) {
+    static const char hex[] = "0123456789abcdef";
+    const unsigned char *s = bb_text(v);
+    emit(b, out, "\"", 1);
+    for (Id i = 0; i < v.length; i++) {
+        unsigned char c = s[i];
+        if (c == '"' || c == '\\') {
+            emit(b, out, "\\", 1);
+            emit(b, out, &c, 1);
+        } else if (c == '\n') emit(b, out, "\\n", 2);
+        else if (c == '\r') emit(b, out, "\\r", 2);
+        else if (c == '\t') emit(b, out, "\\t", 2);
+        else if (c < 32 || c >= 127) {
+            char escaped[] = {'\\', 'x', hex[c >> 4], hex[c & 15]};
+            emit(b, out, escaped, 4);
+        } else emit(b, out, &c, 1);
+    }
+    emit(b, out, "\"", 1);
+}
+
 static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
+    if (out->quote && v.type == STRING) {
+        quoted_text(b, out, v);
+        return;
+    }
     char text[64];
     int n;
     switch (v.type) {
@@ -298,9 +322,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     emit(b, out, text, n);
 }
 
-Scalar bb_format(BBImage *b, Scalar v) {
-    if (v.type == STRING) return v;
-    Output out = {0};
+static Scalar render(BBImage *b, Scalar v, bool quote) {
+    if (!quote && v.type == STRING) return v;
+    Output out = {.quote=quote};
     format(b, &out, v, 0);
     HeapObject *o = bb_object(b, 0, out.length);
     out.data = (unsigned char *)o->items;
@@ -308,6 +332,9 @@ Scalar bb_format(BBImage *b, Scalar v) {
     format(b, &out, v, 0);
     return (Scalar){.type=STRING, .length=out.length, .owned=1, .object=o};
 }
+
+Scalar bb_format(BBImage *b, Scalar v) { return render(b, v, false); }
+Scalar bb_repr(BBImage *b, Scalar v) { return render(b, v, true); }
 
 void bb_print(BBImage *b, Scalar v) {
     Scalar s = bb_format(b, v);

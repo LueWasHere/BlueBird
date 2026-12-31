@@ -594,6 +594,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         bb_store_fast(b, link.object->items, link.object->binding, x);
         break;
     case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
+    case BB_OP_REPR: assign(b, frame, d, bb_repr(b, x)); break;
     case 0xa1: assign(b, frame, d, bb_format(b, x)); break;
     case 0xa2:
         if (x.type != STRING || y.type != STRING) reject(b, "expected strings");

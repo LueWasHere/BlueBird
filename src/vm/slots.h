@@ -186,6 +186,7 @@ Scalar bb_update_collection(BBImage *b, Id op, Scalar current, Scalar key, Scala
                             bool unique_slot);
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y);
 Scalar bb_concat_cow(BBImage *b, Scalar x, Scalar y, bool unique_slot);
+Scalar bb_repr(BBImage *b, Scalar value);
 Scalar bb_format(BBImage *b, Scalar value);
 bool bb_instance(BBImage *b, Id type);
 bool bb_subclass(BBImage *b, Id type, Id base);
