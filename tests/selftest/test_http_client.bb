@@ -22,6 +22,7 @@ peer_imports = "from net import listen\nfrom net import local_port\nfrom net imp
 peer_body = "fn wire(path: string) -> bytes\n    f = open(path, \"rb\")\n    data: bytes = f.read_bytes(4096)\n    f.close()\n    return data\n" +
     "listener = listen(\"127.0.0.1\", 0, 4)\nport = string(local_port(listener))\nwrite_text(\"port\", port)\n" +
     "if len(counts) > 0\n    socket = accept(listener, 3000)\n    for i in 0..len(counts)\n" +
+    "        if reconnect and i > 0 { \n            close(socket)\n            socket = accept(listener, 3000)\n        }\n" +
     "        prefix = string(i)\n        request = wire(prefix + \".before\") + wire(\"port\") + wire(prefix + \".after\")\n" +
     "        actual = receive_exact(socket, len(request), 2000)\n" +
     "        if actual != request { panic \"request wire differs\" }\n" +
@@ -49,7 +50,7 @@ fn checked(args, root)
     assert_equal(len(result["stderr"]), 0, string(result["stderr"]))
 
 
-fn exercise(fixture, exchanges, program, expected)
+fn exercise_requests(fixture, exchanges, program, expected, reconnect)
     root = temp_path(fixture)
     cmd = repo + "/build/bluebird"
     counts = []
@@ -60,7 +61,7 @@ fn exercise(fixture, exchanges, program, expected)
         write_binary_fixture(prefix + ".after", data[1])
         append(counts, len(data[2]))
         for j in 0..len(data[2]) { write_binary_fixture(prefix + "." + string(j), data[2][j]) }
-    write_text(root + "/peer.bb", peer_imports + "counts = " + string(counts) + "\n" + peer_body)
+    write_text(root + "/peer.bb", peer_imports + "reconnect = " + string(reconnect) + "\ncounts = " + string(counts) + "\n" + peer_body)
     write_text(root + "/main.bb", "from port_helper import load_port\n" + replace(program, "PORT", "load_port()"))
     checked([cmd, "build", "main.bb", "--strip", "--release"], root)
     for args in [[cmd, "main.bb"], [cmd, "--module-root", root, "main.bbc"],
@@ -76,6 +77,49 @@ fn request(verb, target, payload)
     return "from http_client import request\ntry\n" +
         "    r = request(\"" + verb + "\", \"127.0.0.1\", PORT, \"" + target + "\", bytes(" + payload + "), 500)\n" +
         "    print(r[\"status\"], list(r[\"body\"]))\ncatch e: Error\n    print(e.type)\n"
+
+fn exercise(fixture, exchanges, program, expected)
+    exercise_requests(fixture, exchanges, program, expected, false)
+
+fn options_files(fixture)
+    root = temp_path(fixture)
+    invoke(["cp","-R","--","build/packages/http_clock","build/packages/http_options.bb",root],0)
+
+fn custom_request(fixture)
+    options_files(fixture)
+    exchanges = [[bytes("PATCH /change HTTP/1.1\r\nHost: 127.0.0.1:"),
+        bytes("\r\nConnection: close\r\nX-Mode: test\r\nContent-Length: 1\r\n\r\na"),
+        [bytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]]
+    exercise(fixture,exchanges,"from http_options import request_options\n" +
+        "r = request_options(\"PATCH\",\"127.0.0.1\",PORT,\"/change\",bytes(\"a\"),{\"X-Mode\":\"test\"},2000,0)\n" +
+        "print(r[\"status\"])\n","200\n")
+
+fn invalid_headers(fixture)
+    options_files(fixture)
+    exercise(fixture,[],"from http_options import request_options\n" +
+        "for headers in [{\"Host\":\"other\"},{\"X-Mode\":\"a\\r\\nb\"},{\"Content-Length\":\"12\"}]\n" +
+        "    try { request_options(\"GET\",\"127.0.0.1\",PORT,\"/\",bytes(\"\"),headers,500,0) }\n" +
+        "    catch e: HTTPError { print(\"rejected\") }\n","rejected\nrejected\nrejected\n")
+
+fn same_origin_redirect(fixture)
+    options_files(fixture)
+    suffix = bytes("\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+    exchanges = [[bytes("GET /first HTTP/1.1\r\nHost: 127.0.0.1:"), suffix,
+        [bytes("HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\n\r\n")]],
+        [bytes("GET /next HTTP/1.1\r\nHost: 127.0.0.1:"), suffix,
+        [bytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]]
+    exercise_requests(fixture, exchanges, "from http_options import request_options\n" +
+        "r = request_options(\"GET\",\"127.0.0.1\",PORT,\"/first\",bytes(\"\"),{},2000,1)\n" +
+        "print(r[\"status\"])\n", "200\n", true)
+
+fn restricted_redirect(fixture)
+    options_files(fixture)
+    exchanges = [[bytes("GET / HTTP/1.1\r\nHost: 127.0.0.1:"),
+        bytes("\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"),
+        [bytes("HTTP/1.1 302 Found\r\nLocation: //other/\r\nContent-Length: 0\r\n\r\n")]]]
+    exercise(fixture,exchanges,"from http_options import request_options\n" +
+        "try { request_options(\"GET\",\"127.0.0.1\",PORT,\"/\",bytes(\"\"),{},2000,2) }\n" +
+        "catch e: HTTPError { print(e.message) }\n","redirect requires a same-origin path\n")
 
 fn fragmented_response(fixture)
     exchanges = [[bytes("POST /test%20file?q=a%2Fb&x=? HTTP/1.1\r\nHost: 127.0.0.1:"), bytes("\r\nConnection: close\r\nContent-Length: 2\r\n\r\n") +
@@ -157,7 +201,10 @@ fn truncated_response_cleanup(fixture)
     exchanges = [[bytes("GET / HTTP/1.1\r\nHost: 127.0.0.1:"), bytes("\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"), [bytes("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nx")]]]
     exercise(fixture, exchanges, request("GET", "/", "[]"), "HTTPError\n")
 
-run_fixtures_or_fail([test_case("fragmented response", fragmented_response),
+run_fixtures_or_fail([test_case("custom request",custom_request),
+    test_case("same origin redirect", same_origin_redirect),
+    test_case("invalid headers",invalid_headers),test_case("restricted redirect",restricted_redirect),
+    test_case("fragmented response", fragmented_response),
     test_case("sequential requests share one connection", sequential_requests_share_one_connection),
     test_case("stream fixed length", stream_fixed_length),
     test_case("stream chunked response and trailer", stream_chunked_response_and_trailer),

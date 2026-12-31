@@ -45,18 +45,26 @@ fn validate_target(data)
             if not allowed { throw HTTPError("invalid HTTP target") }
             i = i + 1
 
-fn request_head(method, host, port, target, length, close_after, default_port)
-    if method != "GET" and method != "HEAD" and method != "POST"
-        throw HTTPError("unsupported HTTP method")
+fn compose_head(method, host, port, target, length, close_after, default_port, extra)
     if len(target) == 0 or len(method) + len(target) + 10 > 8192 or target[0] != "/"
         throw HTTPError("expected an origin-form HTTP target")
     validate_target(bytes(target))
     if length < 0 or length > 1048576 { throw HTTPError("HTTP request body too large") }
     head = method + " " + target + " HTTP/1.1\r\nHost: " + authority(host, port, default_port) + "\r\n"
     if close_after { head = head + "Connection: close\r\n" }
-    return bytes(head + "Content-Length: " + string(length) + "\r\n\r\n")
+    return bytes(head + extra + "Content-Length: " + string(length) + "\r\n\r\n")
 
-fn read_reply(stream, method, timeout_ms, session)
+fn request_head(method, host, port, target, length, close_after, default_port)
+    if method != "GET" and method != "HEAD" and method != "POST"
+        throw HTTPError("unsupported HTTP method")
+    return compose_head(method, host, port, target, length, close_after, default_port, "")
+
+fn time_left(deadline, clock)
+    left = deadline - clock()
+    if left <= 0 { throw NetworkError("HTTP request deadline elapsed") }
+    return int32(left)
+
+fn read_reply(stream, method, timeout_ms, session, deadline, clock)
     wire = []
     cursor = 0
     head = {}
@@ -91,6 +99,7 @@ fn read_reply(stream, method, timeout_ms, session)
             head = {}
             state = []
         else
+            if deadline > 0 { timeout_ms = time_left(deadline, clock) }
             chunk = receive(stream, 16384, timeout_ms)
             eof = len(chunk) == 0
             if len(wire) + len(chunk) > 2097152
@@ -101,7 +110,7 @@ fn single_request(stream, method, wire, timeout_ms)
     reply = {}
     try
         send_all(stream, wire, timeout_ms)
-        reply = read_reply(stream, method, timeout_ms, false)
+        reply = read_reply(stream, method, timeout_ms, false, 0, 0)
     catch e: Error
         close(stream)
         throw e
@@ -124,7 +133,7 @@ pub fn request_next(session: dict, method: string, target: string, body: bytes, 
     reply = {}
     try
         send_all(stream, head + body, timeout_ms)
-        reply = read_reply(stream, method, timeout_ms, true)
+        reply = read_reply(stream, method, timeout_ms, true, 0, 0)
     catch e: Error
         if e.message == "socket is closed" { throw HTTPError("session closed") }
         close(stream)
@@ -248,3 +257,51 @@ pub fn request_tls(method: string, host: string, port: int32, target: string, bo
     wire = request_head(method, host, port, target, len(body), true, 443) + body
     stream = tls_connect(host, port, ca_file, timeout_ms)
     return single_request(stream, method, wire, timeout_ms)
+
+fn header_line(name: string, value: string)
+    if len(name) == 0 or len(name) + len(value) > 8190
+        throw HTTPError("invalid header length")
+    for c in bytes(name)
+        if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 45)
+            throw HTTPError("invalid header name")
+    for c in bytes(value)
+        if c < 32 or c > 126 { throw HTTPError("invalid header value") }
+    return name + ": " + value + "\r\n"
+
+fn extra_headers(headers)
+    if len(headers) > 97 { throw HTTPError("too many headers") }
+    reserved = ["host","connection","content-length","transfer-encoding","upgrade","expect","te","trailer","proxy-connection","keep-alive"]
+    seen = []
+    extra = ""
+    for name, value in headers
+        line = header_line(name, value)
+        key = lower(name)
+        if contains(reserved,key) or contains(seen,key) { throw HTTPError("reserved or duplicate header") }
+        append(seen,key)
+        extra = extra + line
+        if len(extra) > 32000 { throw HTTPError("header section too large") }
+    return extra
+
+# The options module supplies a monotonic clock without making existing
+# clients depend on a second native package.
+pub fn timed_exchange(method: string, host: string, port: int32, target: string, body: bytes, headers: dict, deadline: int64, clock: callable, secure: bool, ca_file: string) -> dict
+    if not contains(["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"],method)
+        throw HTTPError("unsupported HTTP method")
+    standard = 80
+    if secure { standard = 443 }
+    wire = compose_head(method,host,port,target,len(body),true,standard,extra_headers(headers)) + body
+    stream = 0
+    if secure
+        stream = tls_connect(host,port,ca_file,time_left(deadline,clock))
+    else
+        stream = connect_host(host,port,time_left(deadline,clock))
+    result = {}
+    try
+        send_all(stream,wire,time_left(deadline,clock))
+        result = read_reply(stream,method,0,false,deadline,clock)
+        time_left(deadline,clock)
+    catch e: Error
+        close(stream)
+        throw e
+    close(stream)
+    return result
