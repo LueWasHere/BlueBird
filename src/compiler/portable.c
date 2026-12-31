@@ -1086,7 +1086,7 @@ static int write_image(const char *path, const char *output) {
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
     number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
-    word(&header, 0); word(&header, count); word(&header, 32); word(&header, 0);
+    word(&header, BB_FEATURE_RECOVERY); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
         Id id = i < legacy ? i+1 : 9+i-legacy;

@@ -342,7 +342,7 @@ static BBStatus finish(BBContext *c) {
 
 static BBStatus raise_error(BBContext *c, const char *name, const char *bytes, size_t n) {
     ENTER(c);
-    Id type = native_error_type(c->image, name, c->fn->effect == 18);
+    Id type = bb_error_type(c->image, name, c->fn->effect == 18);
     if (!type || (c->fn->effect != 18 && c->fn->effect != type))
         return fail(c, "undeclared or unknown error");
     c->returned = string_value(c, bytes, n);
@@ -509,12 +509,17 @@ BBStatus bb_native_call(BBImage *b, const char *module, const char *name,
     size_t capacity = b->capacity;
     b->error = r->error;
     b->capacity = sizeof r->error;
+    // Do not unwind through provider code. BlueBird callbacks establish
+    // their own recovery boundary and return errors via BB_THROW.
+    jmp_buf *recovery = b->recovery;
+    b->recovery = NULL;
     jmp_buf *previous = b->native_trap;
     active = r->active = &c;
     b->native_trap = &c.trap;
     BBStatus status = prepare(&c, args);
     if (status == BB_OK) status = fn->function(&c);
     b->native_trap = previous;
+    b->recovery = recovery;
     r->active = c.parent;
     active = NULL;
     b->error = error;

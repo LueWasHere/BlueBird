@@ -94,7 +94,7 @@ alignment gaps or native structs occur on disk. Reserved bits must be zero.
 | 0 | magic[4] | 42 42 56 4d (hex, BBVM) |
 | 4 | major:u16 | 0 |
 | 6 | minor:u16 | 1 |
-| 8 | features | 0 |
+| 8 | features | 0 for legacy images or 2 for runtime error recovery |
 | 12 | sectionCount | number of directory records |
 | 16 | directoryOffset | 32 |
 | 20 | entry | free function ID, zero parameters, result NONE |
@@ -300,13 +300,23 @@ are accessible only through construction operations. SUPER requires an
 instance context. Static checks apply to known targets, dynamic checks
 to late dispatch.
 
+### Required recovery feature
+
+For both 0.1 and 0.2, feature bit 1 (mask 0x02) selects
+[recoverable runtime errors](../language/error-recovery.md). New builds set
+it automatically. A fault in this set behaves like THROW at the failing
+instruction, including across calls, callbacks and declared error effects.
+With the bit clear these faults remain fatal even inside a handler. Reject
+all unknown feature bits. Older readers reject images requiring recovery.
+
 ### Value and memory rules
 
 Use the [language subset](../language/) for scalar operations, rendering,
 collection behavior and type checks. Integer arithmetic uses checked int64,
 or Uint64 with nonnegative inputs when unsigned arithmetic is required.
-Division truncates toward zero, remainder follows the dividend. Reject
-overflow, zero divisors, invalid conversions and nonfinite results.
+Division truncates toward zero, remainder follows the dividend. Handle
+overflow, zero divisors and invalid conversions according to the recovery
+feature. Never produce nonfinite numbers.
 Branches require bool. Perform range checks on constrained writes,
 including arguments, returns, fields and aliases. Untyped bindings may
 change type. Reject uninitialized reads. Collections and instances copy

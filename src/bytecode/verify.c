@@ -1949,7 +1949,8 @@ static void compile_fast_function(BBImage *b, Id fid) {
     f->nfast = out;
     f->nics = ic_next;
     // Mark leaf non-allocating functions so calls can skip zeroing uninitialized temps.
-    bool no_alloc = true;
+    // A caught fault allocates a trace and can collect while the frame is live.
+    bool no_alloc = !has_handlers;
     for (Id k = 0; k < out; k++) {
         FastOp fo = (FastOp)fast[k].op;
         if (fo == FOP_FALLBACK || fo == FOP_CALL_FAST || fo == FOP_CALL_FAST_1 ||

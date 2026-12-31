@@ -2,8 +2,8 @@
 
 [Standard library](README.md) · [Documentation](../README.md)
 
-These functions leave the input list unchanged. They raise no catchable
-errors. Unsupported comparisons or additions and arithmetic overflow are
+These functions leave the input list unchanged. Arithmetic overflow in
+`sum` throws `OverflowError`. Unsupported comparisons or additions remain
 fatal VM errors. See [built-ins](../builtins/README.md) for `len` and `append`.
 
 ## contains

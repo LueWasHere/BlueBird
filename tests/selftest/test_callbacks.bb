@@ -67,6 +67,19 @@ fn callback_reference(fixture)
         "update(change, r)\n" +
         "print(x)\n", "42\n", "", "C")
 
+fn callback_recovery(fixture)
+    check(fixture, "fn missing(n) { return {}[\"key\"] }\n" +
+        "fn handled(n) {\n" +
+        "    try { return 1 / n }\n" +
+        "    catch e: ZeroDivisionError { return 7 }\n" +
+        "}\n" +
+        "try { print(apply(missing, 1)) }\n" +
+        "catch e: KeyError { print(e.type) }\n" +
+        "print(apply(handled, 0))\n" +
+        "try { print([][0]) }\n" +
+        "catch e: IndexError { print(e.type) }\n",
+        "KeyError\n7\nIndexError\n", "", "CC")
+
 fn callback_throw(fixture)
     check(fixture, "fn broken(n) { throw ValueError(\"original\") }\n" +
         "try { apply(broken, 2) }\n" +
@@ -171,6 +184,7 @@ run_fixtures_or_fail([test_case("documented callback", documented),
     test_case("equivalent BlueBird provider", equivalent_provider),
     test_case("nested", nested),
     test_case("reference", callback_reference),
+    test_case("recovery across callbacks", callback_recovery),
     test_case("throw", callback_throw),
     test_case("inner handler", inner_handler),
     test_case("trace", trace),

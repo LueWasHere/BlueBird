@@ -59,13 +59,39 @@ fn truncated(fixture)
         write_binary_fixture(path, prefix(data, cut))
         rejects_image(path)
 
+fn recovery_feature(fixture)
+    root = temp_path(fixture)
+    src = root + "/recover.bb"
+    path = root + "/recover.bbc"
+    for item in [["{}[\"x\"]", "KeyError", "missing dictionary key"],
+                 ["[][0]", "IndexError", "index out of range"],
+                 ["int32(\"x\")", "ValueError", "invalid numeric conversion"],
+                 ["int8(128)", "OverflowError", "out of range"],
+                 ["1/0", "ZeroDivisionError", "division by zero"]]
+        write_text(src, "try { print(" + item[0] + ") }\ncatch e { print(e.type) }\n")
+        invoke(["build/bluebird", "build", src, "-o", path], 0)
+        data = list(read_binary_fixture(path, 65536))
+        assert_equal(data[8], 2, "recovery feature")
+        for exe in ["build/bluebird", "build/bbvm"]
+            expect_output([exe, path], item[1] + "\n")
+        # Same code and exception table, with the legacy feature word.
+        data[8] = 0
+        write_binary_fixture(path, bytes(data))
+        for exe in ["build/bluebird", "build/bbvm"]
+            result = invoke([exe, path], 1)
+            assert_equal(len(result["stdout"]), 0, "legacy fault caught")
+            assert_true(find(string(result["stderr"]), item[2]) >= 0, "legacy diagnostic")
+        data[8] = 3
+        write_binary_fixture(path, bytes(data))
+        rejects_image(path)
+
 fn profiles(fixture)
     root = temp_path(fixture)
     image = root + "/image.bbc"
     for source in ["tests/bytecode/print.bb", "tests/bytecode/conversions.bb", "tests/bytecode/entry.bb",
                    "tests/bytecode/dynamic_add.bb", "tests/bytecode/dynamic_each.bb",
                    "tests/programs/binary_local_rhs.bb", "tests/programs/loop_dead_iterator.bb",
-                   "tests/programs/loop_ref_reset.bb"]
+                   "tests/programs/loop_ref_reset.bb", "tests/programs/error_recovery.bb"]
         direct = invoke(["build/bluebird", source], 0)
         for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
             args = ["build/bluebird", "build", source, "-o", image]
@@ -76,5 +102,6 @@ fn profiles(fixture)
                 expect_output([exe, image], string(direct["stdout"]))
 
 run_fixtures_or_fail([test_case("frozen malformed images", frozen_malformed), test_case("golden disassembly", golden),
+    test_case("recovery feature and legacy faults", recovery_feature),
     test_case("truncated images", truncated), test_case("source and three runner parity", profiles)],
     "", setup, teardown)

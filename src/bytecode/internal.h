@@ -206,7 +206,7 @@ struct BBImage {
     External *external;
     unsigned char *bytes;
     Reader sections[12];
-    Id minor;
+    Id minor, features;
     Id entry, constants, types, globals, functions, classes, handlers;
     Constant *pool;
     Scalar *constant_values;
@@ -241,6 +241,9 @@ struct BBImage {
     size_t capacity;
     struct NativeRuntime *native;
     jmp_buf *native_trap;
+    jmp_buf *recovery;
+    Id fault_type;
+    char fault_message[160];
     jmp_buf failure;
     // Survives frame unwinding, including allocation failures at the depth limit.
     // Kept last so bb_load_owned can skip zeroing this 48 KiB tail on startup.
@@ -249,6 +252,8 @@ struct BBImage {
 
 _Noreturn void reject(BBImage *b, const char *message);
 void bb_sync_frame(BBImage *b);
+Id bb_error_type(BBImage *, const char *, bool);
+_Noreturn void bb_raise(BBImage *, const char *name, const char *message);
 void bb_free_pools(BBImage *b);
 void bb_free_frames(BBImage *b);
 void bb_jit_free(BBImage *b);
