@@ -1,4 +1,9 @@
+#define _POSIX_C_SOURCE 200809L
 #include "bbpkg/package.h"
+#include <errno.h>
+#include <limits.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,13 +19,34 @@ static void print_usage(FILE *out) {
         "       bbpkg add [DIR] (--path PATH | --archive FILE | --url URL)\n"
         "           [--ca-bundle FILE] [--pin] [--no-install]\n"
         "       bbpkg remove [DIR] NAME [--no-install]\n"
-        "       bbpkg pack MODULE_DIR [-o FILE.bbpkg]\n"
+        "       bbpkg pack MODULE_DIR [--check] [-o FILE.bbpkg]\n"
         "       bbpkg inspect FILE.bbpkg\n"
         "       bbpkg install [DIR] [--frozen] [--offline]\n"
         "       bbpkg update [DIR]\n"
         "       bbpkg verify [DIR]\n"
         "       bbpkg list [DIR]\n",
         out);
+}
+
+// Use the compiler installed alongside bbpkg, never a project-local executable.
+static bool check_package(const char *directory) {
+    char path[PATH_MAX];
+    ssize_t length = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (length <= 0 || (size_t)length >= sizeof path - 1) return false;
+    path[length] = 0;
+    char *slash = strrchr(path, '/');
+    if (!slash || (size_t)(slash - path) + sizeof "/bluebird" > sizeof path) return false;
+    strcpy(slash, "/bluebird");
+    pid_t child = fork();
+    if (child < 0) return false;
+    if (!child) {
+        execl(path, path, "check", "--package", directory, (char *)NULL);
+        perror(path);
+        _exit(127);
+    }
+    int status;
+    while (waitpid(child, &status, 0) < 0) if (errno != EINTR) return false;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 int main(int argc, char **argv) {
@@ -136,8 +162,10 @@ int main(int argc, char **argv) {
             return 2;
         }
         const char *mod_dir = argv[2], *out_path = NULL;
+        bool check = false;
         for (int i = 3; i < argc; i++) {
-            if (!strcmp(argv[i], "-o")) {
+            if (!strcmp(argv[i], "--check") && !check) check = true;
+            else if (!strcmp(argv[i], "-o")) {
                 if (out_path || i + 1 >= argc || !argv[i + 1][0]) {
                     print_usage(stderr);
                     return 2;
@@ -147,6 +175,10 @@ int main(int argc, char **argv) {
                 print_usage(stderr);
                 return 2;
             }
+        }
+        if (check && !check_package(mod_dir)) {
+            fputs("bbpkg: module compiler check failed\n", stderr);
+            return 1;
         }
         if (!bb_pkg_pack(mod_dir, out_path, err, sizeof err)) {
             fprintf(stderr, "bbpkg: %s\n", err);

@@ -12,7 +12,7 @@ typedef struct Block {
 } Block;
 
 static Block *blocks;
-static int used, depth;
+static int used, depth, class_depth;
 
 static void release_nodes(void) {
     while (blocks) {
@@ -23,6 +23,10 @@ static void release_nodes(void) {
 }
 
 static Node *node(Form form, Token *token) {
+    if ((form == ASSIGN || form == WRITE || form == ADDRESS_OF || form == FUNCTION ||
+         form == CLASS || form == CATCH || form == LOOP || form == EACH) &&
+        (!strcmp(token->text, "true") || !strcmp(token->text, "false")))
+        fail(token->offset, "boolean literal cannot be used as a binding");
     if (!blocks || used == 256) {
         if (!blocks && atexit(release_nodes)) fail(token->offset, "cannot register cleanup");
         Block *block = malloc(sizeof *block);
@@ -80,9 +84,10 @@ static Node *arguments(int parameters) {
                 if (take(':')) {
                     if (word("ref")) { at++; (*tail)->through_ref = 1; }
                     (*tail)->type = binding_type();
-                    if ((*tail)->through_ref && !type_name((*tail)->type->text))
-                        fail((*tail)->type->offset, "invalid reference parameter");
                 }
+            } else if (word("ref") && at[1].kind == NAME) {
+                at++;
+                *tail = node(ADDRESS_OF, expect(NAME));
             } else *tail = expression();
             tail = &(*tail)->next;
             if (at->kind == ',' && at[1].kind == ')')
@@ -134,6 +139,8 @@ static Node *atom(void) {
         at++;
         return node(LITERAL, t);
     }
+    if (t->kind == '.' && t[1].kind == NUMBER)
+        fail(t->offset, "expected a digit before the decimal point");
     Node *n = node(READ, expect(NAME));
     if (at->kind == '(' && at->line == t->line) {
         n->form = CALL;
@@ -171,6 +178,8 @@ static Node *parse_expr(int minimum) {
             continue;
         }
         if (take('.')) {
+            if (value->form == LITERAL && value->token->kind == NUMBER && at->kind != NAME)
+                fail(at[-1].offset, "expected a digit after the decimal point");
             Node *member = node(MEMBER, expect(NAME));
             member->left = value;
             if (at->kind == '(' && at->line == at[-1].line) {
@@ -254,7 +263,10 @@ static Node *statement_body(void) {
     if (word("class")) {
         at++;
         Node *n = node(CLASS, expect(NAME));
+        int saved = class_depth;
+        class_depth = depth + 1;
         n->body = suite(start);
+        class_depth = saved;
         return n;
     }
     if (word("guard")) {
@@ -286,6 +298,10 @@ static Node *statement_body(void) {
             if (take(':')) {
                 handler->type = expect(NAME);
                 if (!error_name(handler->type->text)) fail(handler->type->offset, "expected error type");
+                for (Node *prior = n->otherwise; prior; prior = prior->next)
+                    if (!strcmp(prior->type->text, handler->type->text))
+                        fail(handler->type->offset, "duplicate catch for %s (first caught on line %d)",
+                             handler->type->text, prior->type->line);
             }
             handler->body = suite(keyword);
             *tail = handler;
@@ -377,9 +393,20 @@ static Node *statement_body(void) {
         int wrapped = take('(');
         Node *n = node(LOOP, expect(NAME));
         if (take(':')) n->type = binding_type();
+        if (take(',')) {
+            Node *value = n->args = node(EACH, expect(NAME));
+            if (take(':')) value->type = binding_type();
+            if (strcmp(value->token->text, "_") && !strcmp(n->token->text, value->token->text))
+                fail(value->token->offset, "duplicate iterator name");
+            for (Node *part = n; part; part = part->args)
+                if (part->type && !strcmp(part->token->text, "_"))
+                    fail(part->token->offset, "discard cannot have a type annotation");
+        }
         if (!word("in")) fail(at->offset, "expected in");
         at++;
         n->left = expression();
+        if (n->args && at->kind == RANGE)
+            fail(at->offset, "two iterators require a dictionary");
         if (take(RANGE)) n->right = expression();
         else n->form = EACH;
         if (wrapped) expect(')');
@@ -395,6 +422,8 @@ static Node *statement_body(void) {
             update->right = expression();
             return update;
         }
+        if (call->form == INDEX && at->kind == '=')
+            fail(start->offset, "update a local copy and assign it back to the collection");
         if (call->form == MEMBER && take('=')) {
             call->form = FIELD_SET;
             call->right = expression();
@@ -440,6 +469,7 @@ static Node *statement_body(void) {
         at++;
         if (n->type) fail(n->type->offset, "typed binding cannot hold a reference");
         n->form = REF;
+        if (word("true") || word("false")) fail(at->offset, "cannot reference a boolean literal");
         n->left = node(READ, expect(NAME));
     } else n->left = expression();
     if (n->body) {
@@ -454,7 +484,7 @@ static Node *statement(void) {
     int visible = priv || word("pub");
     if (visible) at++;
     Node *n = statement_body();
-    if (visible && depth == 1 && n->form == ASSIGN)
+    if (visible && depth != class_depth && n->form == ASSIGN)
         fail(n->token->offset, "visibility requires a function or class member");
     if (visible && n->form != FUNCTION && n->form != ASSIGN && n->form != FIELD_SET)
         fail(n->token->offset, "invalid visibility modifier");

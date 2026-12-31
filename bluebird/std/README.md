@@ -2,6 +2,7 @@
 
 [Function reference](../../docs/stdlib/README.md) · [File I/O examples](../../docs/stdlib/io.md)
 
+Use explicit imports for `repr`, `sum_from` and dictionary helpers such as `from std.collections import keys`.
 Call the functions below directly in a program or local module. The compiler
 loads a library module when it sees a call that needs it. Built-ins such as
 `print` and `len` work even without the library directory.

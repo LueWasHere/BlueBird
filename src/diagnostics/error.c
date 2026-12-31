@@ -52,7 +52,7 @@ static int render(const char *p, const char *end, int print) {
     return cells;
 }
 
-static void report(int offset, const char *format, va_list args) {
+static void report(int offset, const char *level, const char *format, va_list args) {
     const char *begin = source, *end = NULL;
     int column = 1, line = 1;
     if (source && offset >= 0 && (size_t)offset <= strlen(source)) {
@@ -69,7 +69,7 @@ static void report(int offset, const char *format, va_list args) {
         display_fragment(safe_path, sizeof safe_path, (const unsigned char *)path, strlen(path));
         fprintf(stderr, "%s:%d:%d: ", safe_path, line, column);
     }
-    fputs("error: ", stderr);
+    fputs(level, stderr);
     char message[8192], safe[8192];
     vsnprintf(message, sizeof message, format, args);
     display_fragment(safe, sizeof safe, (const unsigned char *)message, strlen(message));
@@ -85,14 +85,21 @@ static void report(int offset, const char *format, va_list args) {
 void diagnostic_error(int offset, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    report(offset, format, args);
+    report(offset, "error: ", format, args);
     va_end(args);
 }
 
 _Noreturn void fail(int offset, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    report(offset, format, args);
+    report(offset, "error: ", format, args);
     va_end(args);
     exit(1);
+}
+
+void diagnostic_warning(int offset, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report(offset, "warning: ", format, args);
+    va_end(args);
 }

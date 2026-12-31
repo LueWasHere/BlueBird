@@ -18,8 +18,9 @@ int bb_file(const char *path, bool execute, LaunchOptions options) {
 #ifndef BB_SANITIZED_BUILD
     if (image && execute) image->cli_fast_exit = true;
 #endif
-    bool ok = image && (!execute || (load_providers(image, options, NULL, error, sizeof error) &&
-                                     bb_execute(image, error, sizeof error)));
+    bool ok = image && (!(execute || options.deployment) ||
+                       load_providers(image, options, NULL, error, sizeof error));
+    if (ok && execute) ok = bb_execute(image, error, sizeof error);
     if (execute && (fflush(stdout) || ferror(stdout))) {
         fputs("BBVM: cannot write standard output\n", stderr);
         if (ok) { bb_free(image); return 1; }

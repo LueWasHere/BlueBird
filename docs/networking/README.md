@@ -110,7 +110,23 @@ receive. DNS resolution and the total duration of the request are outside
 that budget. Request and decoded response bodies have a 1 MiB limit, and
 the response wire buffer is limited to 2 MiB.
 
-This API uses explicit plain-HTTP endpoints. The TLS section below documents HTTPS. Redirects and custom headers are future work.
+This API uses explicit plain-HTTP endpoints. The TLS section below documents HTTPS. For custom headers and redirects, install `http_options` alongside `http_client` and `http_clock`.
+
+```bluebird
+from http_options import request_options
+reply = request_options("GET", "localhost", 8080, "/start", bytes(""), {"X-Mode": "test"}, 2000, 2)
+```
+
+`request_tls_options` takes an additional `ca_file` immediately after the headers.
+Both accept GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS. Header names use
+ASCII letters, digits and hyphens. Values use printable ASCII. The client rejects
+case-insensitive duplicates and reserves host, framing and connection controls.
+A positive timeout in milliseconds covers all exchanges. Blocking system calls
+such as name resolution may return after the deadline.
+Zero redirects returns the first response. Limits 1 through 8 allow a bodyless
+GET or HEAD to follow 301, 302, 303, 307 and 308 responses with one Location
+starting with a single slash. The host, port and transport stay fixed. Missing
+Location returns the response. Invalid locations and exhausted limits raise `HTTPError`.
 
 For sequential requests to one origin, use
 `open_session(host, port, timeout_ms)`, then call
@@ -256,3 +272,17 @@ to TLS streams.
 one HTTPS request and returns the buffered HTTP response. It always uses
 TLS and does not retry over plain HTTP. Server-side TLS termination and
 HTTPS connection reuse are separate extensions.
+
+## Resuming a partial read
+
+Install `build/packages/net_progress.bb`, `net` and `http_clock` together.
+Use `from net_progress import receive_progress` for resumable stream reads.
+The original `receive_exact` contract is unchanged.
+
+`receive_progress(stream, size, timeout_ms)` accepts 0 through 1 MiB.
+It uses a single monotonic deadline. Its dictionary contains the bytes
+actually consumed in `data`, a boolean `complete`, a `status` of `complete`,
+`timeout`, `eof` or `error`, and a `message` for errors and timeouts.
+Invalid arguments or an unusable stream can throw before the read starts.
+After a timeout, keep the returned bytes and request only the remaining
+count. No consumed bytes are replayed by the next read.

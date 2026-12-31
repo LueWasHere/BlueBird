@@ -19,8 +19,31 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct, callables, preserve_arguments;
+static bool direct, callables, preserve_arguments, uses_pairs;
 static Buffer declarations;
+// Keep call sites even for stripped builds. The verifier knows which local
+// aliases are still provably bound after control-flow joins and side effects.
+typedef struct { Id function, pc; Token *token; } CallSite;
+static Buffer call_sites;
+static size_t call_count;
+
+static void report_call_error(const char *error) {
+    unsigned function;
+    size_t pc;
+    int start = 0;
+    if (sscanf(error, "byte %*u, function %u, pc %zu: %n", &function, &pc, &start) != 2 || !start)
+        return;
+    const char *message = error + start;
+    if (strcmp(message, "wrong argument count") && strcmp(message, "capture of none") &&
+        strcmp(message, "expected callable")) return;
+    CallSite *sites = call_sites.data;
+    for (size_t i = 0; i < call_count; i++) {
+        if (sites[i].function != function || sites[i].pc != pc) continue;
+        Token *t = sites[i].token;
+        select_module(t->module);
+        fail(t->offset, "%s", message);
+    }
+}
 
 
 static void append(Section *s, const void *data, size_t n) {
@@ -138,12 +161,15 @@ static struct {
     Id id, start, arity, receiver, result, top, peak, last_location;
     bool constructor;
     Local locals[LIMIT];
+    Id active[LIMIT], active_count;
+    bool *protected_slots;
 } fn;
 static Id pc(void) { return code.size - fn.start; }
-static Id slot(Node *n) {
-    Id id = n->slot;
+static Id local_slot(Id id) {
     return id + (fn.receiver != ABSENT && id >= fn.arity);
 }
+
+static Id slot(Node *n) { return local_slot(n->slot); }
 
 static Id temps(Id count) {
     if (count > LIMIT - fn.top) fail(-1, "portable frame exceeds 4096 slots");
@@ -208,7 +234,11 @@ static Id arguments(Node *args, Id *count, bool preserve) {
     if (!*count) return 0;
     Id base = temps(*count), i = base;
     for (Node *a = args; a; a = a->next, i++) {
-        if (preserve && a->form == READ) {
+        if (a->form == ADDRESS_OF) {
+            if (!preserve) fail(a->token->offset, "inline ref requires a reference parameter");
+            reset(i);
+            op(BB_OP_REF, 0); arg(i); arg(slot(a));
+        } else if (preserve && a->form == READ) {
             reset(i);
             op(BB_OP_PREP_ARG, a->global ? 4 : 0);
             arg(i);
@@ -427,6 +457,26 @@ static void branch_true(Node *n, Id *true_jumps) {
 
 /* Each expression owns its temporaries until its destination is complete.
    Argument windows are reserved before lowering any nested calls. */
+static void warn_receiver(Node *call) {
+    Node *receiver = call->left;
+    Node *origin = receiver;
+    if (receiver->form == READ && receiver->global) {
+        Node *binding = receiver->binding;
+        if (!binding || binding->mutated || binding->addressed || binding->form != ASSIGN) return;
+        origin = binding->left;
+    }
+    if (!origin || origin->form != CONSTRUCT) return;
+    for (Class *c = origin->klass; c; c = c->parent) {
+        for (Method *m = c->methods; m; m = m->next) {
+            if (strcmp(m->name, call->token->text)) continue;
+            if (m->writes_self)
+                diagnostic_warning(call->token->offset,
+                    "method writes to a temporary copy, update a local and write it back");
+            return;
+        }
+    }
+}
+
 static void expression(Node *n, Id d) {
     Id saved = fn.top, x, y, base, count;
     Token *t = n->token;
@@ -439,6 +489,7 @@ static void expression(Node *n, Id d) {
         if (n->global) move(d, n->binding->entry, 1);
         else move(d, slot(n), 0);
         break;
+    case ADDRESS_OF: fail(t->offset, "inline ref requires a reference parameter");
     case THIS: move(d, fn.receiver, 0); break;
     case FUNCTION_VALUE:
         callables = true;
@@ -477,6 +528,10 @@ static void expression(Node *n, Id d) {
         break;
     case METHOD: case SUPER_INIT: case CONSTRUCT: case INDIRECT: case CALL:
         x = 0;
+        if (options.check && n->form == METHOD) warn_receiver(n);
+        if (options.check && n->form == CALL && !n->function->token->module &&
+            !strcmp(n->token->text, "main"))
+            diagnostic_warning(t->offset, "explicit call does not suppress automatic main invocation");
         if (n->form == METHOD && n->left->form != SUPER) x = receiver(n->left);
         if (n->form == INDIRECT && n->left) x = evaluate(n->left);
         else if (n->form == CONSTRUCT || n->form == INDIRECT) {
@@ -491,6 +546,8 @@ static void expression(Node *n, Id d) {
             op(n->function->provider ? BB_OP_CALL_EXTERNAL : BB_OP_CALL, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
         } else if (n->form == INDIRECT && preserve_arguments) {
             callables = true;
+            CallSite *sites = reserve(&call_sites, call_count + 1, sizeof *sites, t->offset);
+            sites[call_count++] = (CallSite){fn.id, pc(), t};
             op(BB_OP_CALL_INDIRECT, 0); arg(n->discard ? ABSENT : d); arg(x);
         } else if (n->form == METHOD) {
             bool super = n->left->form == SUPER;
@@ -514,7 +571,22 @@ static void expression(Node *n, Id d) {
         op(BB_OP_CAST, mx << 2); arg(d); arg(y); arg(x);
         break;
     }
+    case DICT_KEYS: case DEBUG_REPR:
+        x = evaluate(n->left);
+        line(t);
+        op(n->form == DICT_KEYS ? BB_OP_KEYS : BB_OP_REPR, 0); arg(d); arg(x);
+        break;
+    case SEARCH_EQ:
+        x = evaluate(n->left);
+        y = evaluate(n->right);
+        line(t);
+        op(BB_OP_SEARCH_EQ, 0); arg(d); arg(x); arg(y);
+        break;
     case UNARY: case LENGTH: {
+        if (n->form == LENGTH && n->left->form == LITERAL && n->left->token->kind == STRING) {
+            move(d, (Id)strlen(n->left->token->literal), 3);
+            break;
+        }
         Id opc = n->form == LENGTH ? BB_OP_LEN : t->kind == '-' ? BB_OP_NEG : t->kind == '+' ? BB_OP_POS : BB_OP_NOT;
         Id mx = 0;
         x = direct_operand(n->left, opc, true, true, &mx);
@@ -558,7 +630,21 @@ static void expression(Node *n, Id d) {
     fn.top = saved;
 }
 
-typedef struct { Id breaks, continues; } Loop;
+// RESET drops a frame root without overwriting any escaped reference cell.
+static void track_local(Node *n) {
+    if (!n || !n->declaration || n->shared || n->global) return;
+    Id i = slot(n);
+    if (!n->addressed && fn.locals[i].type && fn.locals[i].type <= 13) return;
+    if (!n->addressed && !n->mutated && n->left && numeric_expr(n->left)) return;
+    fn.active[fn.active_count++] = i;
+    if (fn.protected_slots) fn.protected_slots[i] = true;
+}
+
+static void clear_locals(Id saved) {
+    for (Id i = saved; i < fn.active_count; i++) reset(fn.active[i]);
+}
+
+typedef struct { Id breaks, continues, active; } Loop;
 static void link_jump(Id *head) {
     branch(*head);
     *head = code.size-4;
@@ -594,8 +680,46 @@ static void assignment(Node *n, Id src) {
 
 static void statements(Node *root, Loop *outer);
 
+static void pair_loop(Node *n) {
+    uses_pairs = true;
+    Loop loop = {.active=fn.active_count};
+    Id items = local_slot(n->limit);
+    if (fn.protected_slots) fn.protected_slots[items] = true;
+    expression(n->left, items);
+    line(n->token);
+    op(BB_OP_PAIRS, 0); arg(items); arg(items);
+    Id index = temps(1), limit = temps(1), cond = temps(1);
+    move(index, 0, 3);
+    op(BB_OP_LEN, 0); arg(limit); arg(items);
+    Id begin = pc();
+    op(BB_OP_LT, 0); arg(cond); arg(index); arg(limit);
+    Id end = jump(BB_OP_JF, cond);
+    for (Node *part = n; part; part = part->args) {
+        if (part->declaration) {
+            line(part->token);
+            declare(part);
+            reset(slot(part));
+            op(BB_OP_INDEX, 0); arg(slot(part)); arg(items); arg(index);
+            if (fn.protected_slots) fn.protected_slots[slot(part)] = true;
+        }
+        op(BB_OP_ADD, 48); arg(index); arg(index); arg(1);
+    }
+    statements(n->body, &loop);
+    resolve_jumps(loop.continues);
+    branch(begin);
+    patch(&code, end, pc());
+    resolve_jumps(loop.breaks);
+    for (Node *part = n; part; part = part->args)
+        if (part->declaration) reset(slot(part));
+    reset(items);
+}
+
 static void repeat(Node *n) {
-    Loop loop = {0};
+    if (n->form == EACH && n->args) {
+        pair_loop(n);
+        return;
+    }
+    Loop loop = {.active=fn.active_count};
     Id begin = pc(), cond, index = 0, limit = 0;
     bool direct_iter = false;
     if (n->form == WHILE) {
@@ -618,6 +742,8 @@ static void repeat(Node *n) {
             expression(n->left, index);
         } else index = evaluate(n->left);
         limit = evaluate(n->right);
+        line(n->token);
+        op(BB_OP_RANGE_CHECK, 0); arg(index); arg(limit);
     } else {
         Id items = slot(n) + 1;
         expression(n->left, items);
@@ -634,7 +760,7 @@ static void repeat(Node *n) {
     line(n->token);
     // Detach a promoted iterator cell on each successful iteration. When the
     // iterator is unused or held directly in its own slot, skip reset and copy.
-    bool dead = n->form == LOOP && !n->addressed && !n->shared && !n->referenced;
+    bool dead = n->form == LOOP && !n->type && !n->addressed && !n->shared && !n->referenced;
     bool skip_reset = dead || direct_iter ||
                       (n->form == EACH && !n->addressed && !n->shared && !n->immutable && !n->type);
     if (n->form != WHILE && !skip_reset) reset(slot(n));
@@ -654,8 +780,14 @@ static void repeat(Node *n) {
 
 static void guarded(Node *n, Loop *loop) {
     Id start = pc(), exits = 0;
+    bool touched[LIMIT] = {0};
+    bool *parent = fn.protected_slots;
+    fn.protected_slots = touched;
     op(0, 0);
     statements(n->body, loop);
+    fn.protected_slots = parent;
+    if (parent)
+        for (Id i = 0; i < fn.top; i++) parent[i] |= touched[i];
     Id end = pc();
     link_jump(&exits);
     for (Node *h = n->otherwise; h; h = h->next) {
@@ -664,7 +796,13 @@ static void guarded(Node *n, Loop *loop) {
         word(&handlers, pc()); word(&handlers, h->type ? annotation(h->type) : 18);
         word(&handlers, slot(h));
         handlers.count++;
+        // Unwinding bypasses ordinary scope exits inside the protected block.
+        for (Id i = 0; i < fn.top; i++) if (touched[i]) reset(i);
+        Id saved = fn.active_count;
+        track_local(h);
         statements(h->body, loop);
+        clear_locals(saved);
+        fn.active_count = saved;
         link_jump(&exits);
     }
     resolve_jumps(exits);
@@ -674,7 +812,12 @@ static void update_collection(Node *n) {
     Id opc = n->through_ref ? (n->right ? BB_OP_PUT_REF : BB_OP_APPEND_REF)
                             : (n->right ? BB_OP_PUT : BB_OP_APPEND);
     Id mf = 0, ms = 0;
-    Id first = direct_operand(n->left, opc, true, pure(n->right), &mf);
+    // PUT fast paths take a slot index. A literal index would otherwise
+    // force every iteration through the generic interpreter.
+    bool index_slot = opc == BB_OP_PUT && n->left->form == LITERAL &&
+                      n->left->token->kind == NUMBER && fn.top < LIMIT - 1 &&
+                      (n->right->form == READ || n->right->form == LITERAL);
+    Id first = index_slot ? evaluate(n->left) : direct_operand(n->left, opc, true, pure(n->right), &mf);
     Id second = n->right ? direct_operand(n->right, opc, false, true, &ms) : 0;
     Id dest = slot(n);
     Id modes = (mf << 2) | (ms << 4);
@@ -701,6 +844,7 @@ static void update_collection(Node *n) {
 }
 
 static void statements(Node *root, Loop *outer) {
+    Id scope = fn.active_count;
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION || n->form == CLASS) continue;
         line(n->token);
@@ -725,6 +869,7 @@ static void statements(Node *root, Loop *outer) {
         case LOOP: case EACH: case WHILE: repeat(n); break;
         case BREAK: case CONTINUE:
             if (!outer) fail(n->token->offset, "outside loop");
+            clear_locals(outer->active);
             link_jump(n->form == BREAK ? &outer->breaks : &outer->continues);
             break;
         case TRY: guarded(n, outer); break;
@@ -824,8 +969,38 @@ static void statements(Node *root, Loop *outer) {
             break;
         default: fail(n->token->offset, "unsupported portable statement");
         }
+        if (n->form == ASSIGN || n->form == REF) {
+            track_local(n);
+            track_local(n->body);
+        }
         fn.top = saved;
     }
+    if (!terminates(root)) clear_locals(scope);
+    fn.active_count = scope;
+}
+
+// Conservative source-level check. Walk flat elif chains without recursion.
+static bool may_finish(Node *n) {
+    for (; n; n = n->next) {
+        if (n->form == RETURN || n->form == PANIC || n->form == THROW) return false;
+        if (n->form == IF) {
+            Node *arm = n;
+            while (arm && arm->form == IF) {
+                if (may_finish(arm->body)) break;
+                arm = arm->otherwise;
+                if (!arm || arm->form != IF || arm->next) {
+                    if (!may_finish(arm)) return false;
+                    break;
+                }
+            }
+        }
+        if (n->form == TRY && !may_finish(n->body)) {
+            Node *h = n->otherwise;
+            while (h && !may_finish(h->body)) h = h->next;
+            if (!h) return false;
+        }
+    }
+    return true;
 }
 
 static void function(Node *n, Node *root, int slots, Node *main_fn) {
@@ -839,6 +1014,8 @@ static void function(Node *n, Node *root, int slots, Node *main_fn) {
     memset(&fn, 0, sizeof fn);
     fn.constructor = n && n->constructor;
     fn.result = result;
+    if (options.check && result && result != NONE && may_finish(root))
+        diagnostic_warning(n->token->offset, "typed function may finish without returning a value");
     fn.start = code.size;
     fn.id = functions.count++;
     if (direct) {
@@ -1086,7 +1263,7 @@ static int write_image(const char *path, const char *output) {
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
     number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
-    word(&header, BB_FEATURE_RECOVERY); word(&header, count); word(&header, 32); word(&header, 0);
+    word(&header, BB_FEATURE_RECOVERY | BB_FEATURE_CHECKS | (uses_pairs ? BB_FEATURE_PAIRS : 0)); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
         Id id = i < legacy ? i+1 : 9+i-legacy;
@@ -1109,8 +1286,17 @@ static int write_image(const char *path, const char *output) {
         }
         char error[512];
         BBImage *image = bb_load_owned(bytes, offset, error, sizeof error);
-        if (!image) fail(-1, "internal: generated bytecode rejected: %s", error);
-        if (options.check) { bb_free(image); return 0; }
+        if (!image) {
+            report_call_error(error);
+            fail(-1, "internal: generated bytecode rejected: %s", error);
+        }
+        if (options.check) {
+            bool valid = !options.launch.deployment ||
+                load_providers(image, options.launch, source_manifest, error, sizeof error);
+            if (!valid) fprintf(stderr, "deployment check failed: %s\n", error);
+            bb_free(image);
+            return !valid;
+        }
         if (output) {
             bool written = fwrite(bytes, 1, offset, stdout) == offset && !fflush(stdout);
             bb_free(image);
@@ -1141,7 +1327,8 @@ static int write_image(const char *path, const char *output) {
                     at = function->args;
                     for (Id i = 1; at && i < context.parameter; i++) at = at->next;
                 }
-                if (at) {
+                // Standard library parameter errors belong at the caller.
+                if (at && !(context.parameter && context.line && standard_module(at->token->module))) {
                     select_module(at->token->module);
                     where = at->token->offset;
                 }
@@ -1166,8 +1353,10 @@ static int write_image(const char *path, const char *output) {
     char error[256];
     BBImage *image = bb_load(file.temporary, error, sizeof error);
     if (!image) {
+        finish_output(&file, 0);
+        report_call_error(error);
         fprintf(stderr, "%s: bytecode verification failed: %s\n", path, error);
-        return finish_output(&file, 0);
+        return 1;
     }
     bb_free(image);
     return finish_output(&file, 1);

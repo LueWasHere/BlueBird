@@ -71,7 +71,7 @@ fn recovery_feature(fixture)
         write_text(src, "try { print(" + item[0] + ") }\ncatch e { print(e.type) }\n")
         invoke(["build/bluebird", "build", src, "-o", path], 0)
         data = list(read_binary_fixture(path, 65536))
-        assert_equal(data[8], 2, "recovery feature")
+        assert_equal(data[8], 10, "recovery and checks features")
         for exe in ["build/bluebird", "build/bbvm"]
             expect_output([exe, path], item[1] + "\n")
         # Same code and exception table, with the legacy feature word.
@@ -85,13 +85,43 @@ fn recovery_feature(fixture)
         write_binary_fixture(path, bytes(data))
         rejects_image(path)
 
+fn checked_profile(fixture)
+    root = temp_path(fixture)
+    src = root + "/checked.bb"
+    path = root + "/checked.bbc"
+    for item in [["print(int64(\"0.99999999999999999\"))","1\n"],
+                 ["class C\n    init(flag)\n        if flag { this.x = 1 }\nc = C(false)\nprint(1)","1\n"],
+                 ["for n in 0..1 { print(n) }",""],
+                 ["print(contains([true, 1], 1))",""]]
+        write_text(src,item[0] + "\n")
+        invoke(["build/bluebird","build",src,"-o",path],0)
+        data = list(read_binary_fixture(path,65536))
+        data[8] = data[8] - 8
+        write_binary_fixture(path,bytes(data))
+        if item[1] == ""
+            rejects_image(path)
+        else
+            for exe in ["build/bluebird","build/bbvm"]
+                expect_output([exe,path],item[1])
+
+fn pairs_feature(fixture)
+    path = temp_path(fixture) + "/pairs.bbc"
+    invoke(["build/bluebird","build","tests/programs/dict_pairs.bb","-o",path],0)
+    data = list(read_binary_fixture(path,65536))
+    assert_equal(data[8],14,"pairs, recovery and checks features")
+    data[8] = 10
+    write_binary_fixture(path,bytes(data))
+    rejects_image(path)
+
 fn profiles(fixture)
     root = temp_path(fixture)
     image = root + "/image.bbc"
     for source in ["tests/bytecode/print.bb", "tests/bytecode/conversions.bb", "tests/bytecode/entry.bb",
                    "tests/bytecode/dynamic_add.bb", "tests/bytecode/dynamic_each.bb",
                    "tests/programs/binary_local_rhs.bb", "tests/programs/loop_dead_iterator.bb",
-                   "tests/programs/loop_ref_reset.bb", "tests/programs/error_recovery.bb"]
+                   "tests/programs/loop_ref_reset.bb", "tests/programs/error_recovery.bb",
+                   "tests/programs/dict_pairs.bb","tests/programs/exact_casts.bb","tests/programs/inline_refs.bb",
+                   "tests/programs/dict_helpers.bb","tests/programs/search_mixed.bb"]
         direct = invoke(["build/bluebird", source], 0)
         for flags in [[], ["--strip"], ["--release"], ["--release", "--strip"]]
             args = ["build/bluebird", "build", source, "-o", image]
@@ -102,6 +132,8 @@ fn profiles(fixture)
                 expect_output([exe, image], string(direct["stdout"]))
 
 run_fixtures_or_fail([test_case("frozen malformed images", frozen_malformed), test_case("golden disassembly", golden),
+    test_case("checked operations and legacy behavior",checked_profile),
+    test_case("dictionary pair feature", pairs_feature),
     test_case("recovery feature and legacy faults", recovery_feature),
     test_case("truncated images", truncated), test_case("source and three runner parity", profiles)],
     "", setup, teardown)

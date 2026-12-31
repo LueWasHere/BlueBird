@@ -39,6 +39,7 @@ fn check(fixture, program, expected)
     native_command(repo, root, "bluebird", ["check", "main.bb"], "", "", "")
     native_command(repo, root, "bluebird", ["build", "main.bb", "--release", "--strip"], "", "", "")
     native_command(repo, root, "bluebird", ["verify", "main.bbc"], "", "", "")
+    native_command(repo, root, "bluebird", ["check","--deployment","--module-root", root, "main.bbc"], "", "", "")
     actual = native_command(repo, root, "bluebird", ["main.bb"], "", "", "")
     assert_equal(actual, expected, "network source output")
     for exe in ["bluebird", "bbvm"]
@@ -139,6 +140,18 @@ fn tcp_helpers(fixture)
         "receive_exact reached EOF after 2 bytes\n" +
         "send_all failed after 0 bytes\n")
 
+fn partial_receive(fixture)
+    root = temp_path(fixture)
+    invoke(["cp","-R","--","build/packages/http_clock","build/packages/net_progress.bb",root],0)
+    check(fixture,"from net_progress import receive_progress\n" +
+        "listener = listen(\"127.0.0.1\",0,4)\nclient = connect(\"127.0.0.1\",local_port(listener),1000)\n" +
+        "server = accept(listener,1000)\nsend_all(client,bytes([7,8]),1000)\n" +
+        "p = receive_progress(server,3,100)\nprint(list(p[\"data\"]),p[\"complete\"],p[\"status\"])\n" +
+        "send_all(client,bytes([9]),1000)\np = receive_progress(server,1,1000)\n" +
+        "print(list(p[\"data\"]),p[\"complete\"],p[\"status\"])\nshutdown_write(client)\n" +
+        "print(receive_progress(server,1,1000)[\"status\"])\nclose(server)\nclose(client)\nclose(listener)\n",
+        "[7, 8] false timeout\n[9] true complete\neof\n")
+
 fn exact_receive_timeout_progress(fixture)
     check(fixture, "listener = listen(\"127.0.0.1\", 0, 4)\n" +
         "client = connect(\"127.0.0.1\", local_port(listener), 1000)\n" +
@@ -231,6 +244,7 @@ run_fixtures_or_fail([test_case("udp datagrams", udp_datagrams),
     test_case("round trip", round_trip),
     test_case("resolve", resolve),
     test_case("tcp helpers", tcp_helpers),
+    test_case("partial receive",partial_receive),
     test_case("exact receive timeout progress", exact_receive_timeout_progress),
     test_case("ipv6", ipv6),
     test_case("scoped address round trip", scoped_address_round_trip),

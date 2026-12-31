@@ -3,7 +3,7 @@
 
 typedef struct Method {
     const char *name;
-    int needs_self;
+    int needs_self, writes_self;
     struct Method *next;
 } Method;
 

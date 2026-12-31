@@ -3,7 +3,7 @@
 
 typedef struct {
     const char *root;
-    bool disabled;
+    bool disabled, deployment;
 } LaunchOptions;
 
 typedef const char *(*SourceManifest)(const char *name);

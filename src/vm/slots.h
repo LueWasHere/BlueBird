@@ -163,7 +163,7 @@ HeapObject *bb_object(BBImage *b, Id count, size_t bytes);
 HeapObject *bb_object_raw(BBImage *b, Id count, size_t bytes);
 size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals);
 Scalar bb_read(Scalar v);
-Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot);
+Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot, bool immutable);
 Scalar bb_argument_ref(Scalar v);
 Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);
@@ -186,6 +186,7 @@ Scalar bb_update_collection(BBImage *b, Id op, Scalar current, Scalar key, Scala
                             bool unique_slot);
 Scalar bb_concat(BBImage *b, Scalar x, Scalar y);
 Scalar bb_concat_cow(BBImage *b, Scalar x, Scalar y, bool unique_slot);
+Scalar bb_repr(BBImage *b, Scalar value);
 Scalar bb_format(BBImage *b, Scalar value);
 bool bb_instance(BBImage *b, Id type);
 bool bb_subclass(BBImage *b, Id type, Id base);

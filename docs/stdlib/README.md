@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Built-ins](../builtins/README.md)
 
-Call any public function directly. The compiler includes the module when
+Import the five dictionary helpers and `sum_from` explicitly from `std.collections` and [`repr`](string.md#repr) from `std.string`. Call other public functions directly. The compiler includes the module when
 needed. An explicit import such as `from std.io import read_text` is optional.
 Local declarations and explicit imports take precedence over default names.
 See [module resolution](../language/README.md#local-modules) and
@@ -32,6 +32,8 @@ Wrong argument types and exhausted VM resources can terminate execution.
 ## [std.collections](collections.md)
 
 [`contains`](collections.md#contains) · [`count`](collections.md#count) · [`reverse`](collections.md#reverse) · [`sum`](collections.md#sum)
+
+Explicit imports include [`keys`](collections.md#keys) · [`values`](collections.md#values) · [`items`](collections.md#items) · [`has_key`](collections.md#has_key) · [`get`](collections.md#get) · [`sum_from`](collections.md#sum_from).
 
 ## [std.math](math.md)
 

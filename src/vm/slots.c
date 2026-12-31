@@ -381,6 +381,22 @@ static Frame *construct(BBImage *b, Frame *frame, Id id, Id dest, Scalar *parent
         }
         reject(b, "base not initialized");
     }
+    if (b->features & BB_FEATURE_CHECKS) {
+        for (Id i = 0; i < c.fields; i++) {
+            if (frame->pending.object->items[i].type) continue;
+            if (b->source && c.init_fn != ABSENT) {
+                b->source->function = c.init_fn;
+                b->source->parameter = 0;
+                b->source->declaration = true;
+            }
+            Constant field = b->pool[c.names[i]];
+            Constant name = b->pool[b->named[c.type - 256].name];
+            char reason[320];
+            snprintf(reason, sizeof reason, "uninitialized field %.*s.%.*s at constructor exit",
+                     (int)name.length, b->bytes + name.start, (int)field.length, b->bytes + field.start);
+            reject(b, reason);
+        }
+    }
     if (parent) bb_slot_set(parent, frame->pending);
     else assign(b, frame, dest, frame->pending);
     frame->pending = (Scalar){0};
@@ -414,7 +430,9 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         x = source(b, frame, globals, mode, operand, in->src_offset[0]);
         if (op == 0xb3) {
             b->offset_delta = in->src_offset[0];
-            x = bb_prepare_argument(b, mode ? globals[operand] : frame->slots[operand], x);
+            Binding source_binding = mode ? b->global[operand] : f->slot[operand];
+            x = bb_prepare_argument(b, mode ? globals[operand] : frame->slots[operand],
+                                    x, source_binding.flags & 1);
             b->offset_delta = 0;
         }
     }
@@ -445,6 +463,20 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
             assign(b, frame, dest, x);
         }
         return frame;
+    }
+    case BB_OP_RANGE_CHECK:
+        if ((x.type != SIGNED && x.type != UNSIGNED) ||
+            (y.type != SIGNED && y.type != UNSIGNED))
+            reject(b, "range bounds must be integers");
+        break;
+    case BB_OP_SEARCH_EQ: {
+        bool comparable = (x.type == y.type && (x.type == BOOLEAN || x.type == FLOATING ||
+                           x.type == BYTES || x.type == STRING)) ||
+                          ((x.type == SIGNED || x.type == UNSIGNED) &&
+                           (y.type == SIGNED || y.type == UNSIGNED));
+        assign(b, frame, d, comparable ? bb_operation(b, BB_OP_EQ, x, y) :
+               (Scalar){.type=BOOLEAN, .i=0});
+        break;
     }
     case 0x10: frame->slots[d] = (Scalar){0}; break;
     case 0xb3:
@@ -516,7 +548,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
     }
     case 0x60: assign(b, frame, d, (Scalar){.type=CLASS, .length=fields[1]}); break;
     case 0x61: {
-        if (!frame->stage && x.type != CLASS) reject(b, "expected class");
+        if (!frame->stage && x.type != CLASS) reject(b, "expected callable or class");
         Id id = frame->stage ? b->named[frame->pending.type - 256].owner : x.length;
         return construct(b, frame, id, d, NULL, fields[2], count, cur_ip);
     }
@@ -530,6 +562,8 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         bb_slot_set(frame->slots + d, bb_field(b, target, fields[2], NULL));
         break;
     case 0x67:
+        if (is_error(b, target.type)) reject(b, "error fields are read-only and have no methods");
+        if (target.type == DICT) reject(b, "dictionary does not support methods or field assignment");
         if (target.type != CLASS && target.type != FILE_HANDLE && !bb_instance(b, target.type))
             reject(b, "expected instance");
         bb_slot_set(frame->slots + d, target);
@@ -537,7 +571,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
     case 0x70: case 0x71:
         assign(b, frame, d, bb_collection(b, op, frame->slots + fields[1], count, x, y, x));
         break;
-    case 0x72: case 0x75: case 0x76: case 0x77:
+    case 0x72: case 0x75: case 0x76: case 0x77: case BB_OP_PAIRS:
         assign(b, frame, d, bb_collection(b, op, NULL, 0, x, y, x));
         break;
     case 0x73: case 0x74: case 0x78: case 0x79: {
@@ -560,6 +594,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         bb_store_fast(b, link.object->items, link.object->binding, x);
         break;
     case 0xa0: assign(b, frame, d, bb_cast(b, fields[1], x)); break;
+    case BB_OP_REPR: assign(b, frame, d, bb_repr(b, x)); break;
     case 0xa1: assign(b, frame, d, bb_format(b, x)); break;
     case 0xa2:
         if (x.type != STRING || y.type != STRING) reject(b, "expected strings");

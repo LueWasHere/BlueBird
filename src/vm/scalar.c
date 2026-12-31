@@ -92,6 +92,9 @@ static Scalar constrain(BBImage *b, Id t, Scalar v, bool cast) {
     char reason[160];
     if (t >= 2 && t <= 9 && v.type == SIGNED)
         snprintf(reason, sizeof reason, "integer %" PRId64 " out of range for %s", v.i, type_label(t));
+    else if (t >= 2 && t <= 5 && v.type == UNSIGNED &&
+             v.u <= ((uint64_t)INT64_MAX >> (64 - (8 << (t-2)))))
+        snprintf(reason, sizeof reason, "type mismatch: expected %s, got unsigned integer", type_label(t));
     else if (t >= 2 && t <= 9 && v.type == UNSIGNED)
         snprintf(reason, sizeof reason, "integer %" PRIu64 " out of range for %s", v.u, type_label(t));
     else
@@ -226,7 +229,7 @@ Scalar bb_operation(BBImage *b, Id op, Scalar x, Scalar y) {
         op == 0x22 ? a*d : op == 0x23 ? a/d : a%d};
 }
 
-typedef struct { unsigned char *data; size_t length; } Output;
+typedef struct { unsigned char *data; size_t length; bool quote; } Output;
 
 static void emit(BBImage *b, Output *out, const void *data, size_t n) {
     if (n > MAX_MEMORY - out->length) reject(b, "formatted string too large");
@@ -234,7 +237,31 @@ static void emit(BBImage *b, Output *out, const void *data, size_t n) {
     out->length += n;
 }
 
+static void quoted_text(BBImage *b, Output *out, Scalar v) {
+    static const char hex[] = "0123456789abcdef";
+    const unsigned char *s = bb_text(v);
+    emit(b, out, "\"", 1);
+    for (Id i = 0; i < v.length; i++) {
+        unsigned char c = s[i];
+        if (c == '"' || c == '\\') {
+            emit(b, out, "\\", 1);
+            emit(b, out, &c, 1);
+        } else if (c == '\n') emit(b, out, "\\n", 2);
+        else if (c == '\r') emit(b, out, "\\r", 2);
+        else if (c == '\t') emit(b, out, "\\t", 2);
+        else if (c < 32 || c >= 127) {
+            char escaped[] = {'\\', 'x', hex[c >> 4], hex[c & 15]};
+            emit(b, out, escaped, 4);
+        } else emit(b, out, &c, 1);
+    }
+    emit(b, out, "\"", 1);
+}
+
 static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
+    if (out->quote && v.type == STRING) {
+        quoted_text(b, out, v);
+        return;
+    }
     char text[64];
     int n;
     switch (v.type) {
@@ -295,9 +322,9 @@ static void format(BBImage *b, Output *out, Scalar v, unsigned depth) {
     emit(b, out, text, n);
 }
 
-Scalar bb_format(BBImage *b, Scalar v) {
-    if (v.type == STRING) return v;
-    Output out = {0};
+static Scalar render(BBImage *b, Scalar v, bool quote) {
+    if (!quote && v.type == STRING) return v;
+    Output out = {.quote=quote};
     format(b, &out, v, 0);
     HeapObject *o = bb_object(b, 0, out.length);
     out.data = (unsigned char *)o->items;
@@ -306,12 +333,42 @@ Scalar bb_format(BBImage *b, Scalar v) {
     return (Scalar){.type=STRING, .length=out.length, .owned=1, .object=o};
 }
 
+Scalar bb_format(BBImage *b, Scalar v) { return render(b, v, false); }
+Scalar bb_repr(BBImage *b, Scalar v) { return render(b, v, true); }
+
 void bb_print(BBImage *b, Scalar v) {
     Scalar s = bb_format(b, v);
     fwrite(bb_bytes(s), 1, s.length, stdout);
 }
 
-static Scalar parse_number(BBImage *b, Scalar value) {
+// The grammar has already been checked. Move the decimal point logically,
+// consuming only integer digits. Never allocate or iterate by exponent size.
+static bool decimal_integer(const char *start, size_t whole, size_t digits,
+                            int64_t exponent, Scalar *out) {
+    bool negative = *start == '-';
+    const char *p = start + (negative || *start == '+');
+    int64_t keep = (int64_t)whole + exponent;
+    uint64_t limit = negative ? UINT64_C(1) << 63 : UINT64_MAX;
+    uint64_t n = 0;
+    for (size_t i = 0; keep > 0 && i < digits; i++, keep--) {
+        if (*p == '.') p++;
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (limit - digit) / 10) return false;
+        n = n * 10 + digit;
+    }
+    while (keep > 0 && n) {
+        if (n > limit / 10) return false;
+        n *= 10;
+        keep--;
+    }
+    if (negative)
+        *out = (Scalar){.type=SIGNED, .i=n == (UINT64_C(1) << 63) ? INT64_MIN : -(int64_t)n};
+    else if (n > INT64_MAX) *out = (Scalar){.type=UNSIGNED, .u=n};
+    else *out = (Scalar){.type=SIGNED, .i=(int64_t)n};
+    return true;
+}
+
+static Scalar parse_number(BBImage *b, Scalar value, Id target) {
     const unsigned char *s = bb_bytes(value);
     // Fast path for plain non-empty ASCII decimal integers without whitespace.
     if (value.length >= 1 && value.length <= 18) {
@@ -348,6 +405,8 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     const char *start = text + strspn(text, " \t\n\r\f\v");
     const char *p = start + (*start == '+' || *start == '-');
     size_t digits = strspn(p, "0123456789");
+    size_t whole = digits;
+    int64_t shift = 0;
     p += digits;
     bool floating = *p == '.';
     if (floating) {
@@ -358,14 +417,27 @@ static Scalar parse_number(BBImage *b, Scalar value) {
     if (*p == 'e' || *p == 'E') {
         floating = true;
         p++;
+        bool minus = *p == '-';
         if (*p == '-' || *p == '+') p++;
         size_t exponent = strspn(p, "0123456789");
         if (!exponent) goto invalid;
+        for (size_t i = 0; i < exponent && shift <= (int64_t)value.length + 20; i++)
+            shift = shift * 10 + (p[i] - '0');
+        if (minus) shift = -shift;
         p += exponent;
     }
     if (!digits || p != text + value.length) goto invalid;
     char *end;
     Scalar result;
+    if (b->features & BB_FEATURE_CHECKS) {
+        if (target <= 9) {
+            bool ok = decimal_integer(start, whole, digits, shift, &result);
+            if (mark) release_until(b, mark);
+            if (!ok) bb_raise(b, "OverflowError", "integer overflow");
+            return result;
+        }
+        floating = true;
+    }
     errno = 0;
     if (floating) {
         result = (Scalar){.type=FLOATING, .real=parse_decimal(start, &end)};
@@ -421,7 +493,7 @@ Scalar bb_cast(BBImage *b, Id t, Scalar v) {
     if (t == BOOLEAN && (v.type == SIGNED || v.type == UNSIGNED || v.type == FLOATING))
         return (Scalar){.type=BOOLEAN, .i=v.type == FLOATING ? v.real != 0 :
                         v.type == UNSIGNED ? v.u != 0 : v.i != 0};
-    if (v.type == STRING && t >= 2 && t <= 13) v = parse_number(b, v);
+    if (v.type == STRING && t >= 2 && t <= 13) v = parse_number(b, v, t);
     if (t >= 2 && t <= 9) {
         if (v.type == BOOLEAN) v.type = SIGNED;
         if (v.type == FLOATING) {

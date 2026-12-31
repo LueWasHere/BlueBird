@@ -214,7 +214,7 @@ static void directory(BBImage *b, size_t length) {
     b->minor = version >> 16;
     Id required = 9;
     b->features = word(b, &r);
-    if (b->features & ~BB_FEATURE_RECOVERY) reject(b, "unsupported feature");
+    if (b->features & ~(BB_FEATURE_RECOVERY | BB_FEATURE_PAIRS | BB_FEATURE_CHECKS)) reject(b, "unsupported feature");
     Id n = word(b, &r);
     if (word(b, &r) != 32) reject(b, "invalid directory offset");
     b->entry = word(b, &r);
@@ -434,7 +434,10 @@ static void functions(BBImage *b) {
         f->slot = allocate(b, f->slots, sizeof(Binding));
         for (Id j = 0; j < f->slots; j++) {
             Binding a = binding(b, &r, b->minor == 2 && j < f->arity ? 3 : 1);
-            if ((a.flags & 2) && (a.flags != 2 || !a.type || (a.type > 17 && a.type != 20 && a.type != 25 && a.type != 26)))
+            bool class_ref = (b->features & BB_FEATURE_CHECKS) && a.type >= 256 &&
+                             a.type - 256 < b->types && b->named[a.type - 256].kind == 1;
+            if ((a.flags & 2) && (a.flags != 2 || !a.type ||
+                (a.type > 17 && a.type != 20 && a.type != 25 && a.type != 26 && !class_ref)))
                 reject(b, "invalid reference parameter");
             f->slot[j] = a;
         }

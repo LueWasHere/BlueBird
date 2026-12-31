@@ -1,4 +1,5 @@
 #include "vm/slots.h"
+#include "bytecode/opcodes.h"
 #include "extensions/runtime.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -361,9 +362,10 @@ Scalar bb_target(Scalar v) {
 
 // A dynamic call chooses parameter modes only after evaluating all arguments.
 // A prepared alias keeps both choices visible to the ordinary heap tracer.
-Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot) {
+Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot, bool immutable) {
     Scalar ref = bb_target(binding);
     if (ref.type != ALIAS) return snapshot;
+    ref.readonly |= immutable;
     HeapObject *pair = bb_object(b, 2, 0);
     bb_slot_set(pair->items, bb_copy(b, snapshot));
     pair->items[1] = ref;
@@ -481,9 +483,18 @@ static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
         }
         return v;
     }
+    if (op == BB_OP_PAIRS) {
+        if (x.type != DICT) reject(b, "expected dictionary");
+        // Copy the alternating slots once. Repeated dictionary lookups
+        // would scan earlier keys again and observe later mutations.
+        Scalar pairs = {.type=LIST, .length=x.length, .owned=1, .object=bb_object(b, x.length, 0)};
+        if (x.length) memcpy(pairs.object->items, x.object->items, x.length * sizeof(Scalar));
+        retain_items(pairs.object, x.length);
+        return pairs;
+    }
     if (op == 0x74 && x.type != LIST) reject(b, "type mismatch: append requires a list");
     if (x.type != LIST && x.type != DICT && x.type != BYTES && x.type != STRING)
-        reject(b, op == 0x75 ? "expected list or string" : "expected collection");
+        reject(b, op == 0x75 ? "expected list, string, bytes or dict" : "expected collection");
     if (op == 0x75) return (Scalar){.type=SIGNED, .i=x.type == DICT ? x.length/2 : x.length};
     if (op == 0x77 && (x.type == LIST || x.type == BYTES)) return x;  // Updates replace list storage.
     if (op == 0x76 || op == 0x77) {

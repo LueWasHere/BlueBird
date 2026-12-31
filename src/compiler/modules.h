@@ -12,4 +12,5 @@ void select_module(int id);
 Node *imported_function(Token *name);
 Node *default_function(Token *name);
 int standard_module(int id);
+Node *load_package(const char *directory);
 Node *load_sdk_module(const char *directory);

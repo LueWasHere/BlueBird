@@ -91,3 +91,6 @@ pub fn repeat(text: string, copies: int64) -> string
         copies = copies / 2
         if copies > 0 { piece = piece + piece }
     return result
+
+pub fn repr(value) -> string
+    return __repr(value)

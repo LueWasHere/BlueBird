@@ -251,7 +251,17 @@ fn numeric_grammar(fixture)
     numeric(fixture, "int64(\" -1\"), Uint64(\" +42\")", "-1 42\n", "")
     numeric(fixture, "float64(\".25\"), int64(\"+1.2e2\"), float64(\"1.\"), int64(\" -2E-0\")", "0.25 120 1 -2\n", "")
 
-run_fixtures_or_fail([test_case("check run and build commands", commands),
+fn warnings(fixture)
+    path = temp_path(fixture) + "/warnings.bb"
+    write_text(path,"class Counter\n    pub n = 0\n    fn inc() { this.n = this.n + 1 }\n" +
+                    "c = Counter()\nfn run() { c.inc() }\nfn maybe(flag) -> int64\n    if flag { return 1 }\n" +
+                    "fn main() { run() }\nmain()\n")
+    result = invoke(["build/bluebird","check",path],0)
+    for message in ["automatic main","may finish without returning","temporary copy"]
+        contains(string(result["stderr"]),message,true)
+    assert_equal(len(invoke(["build/bluebird",path],0)["stderr"]),0,"warnings during execution")
+
+run_fixtures_or_fail([test_case("check warnings",warnings),test_case("check run and build commands", commands),
     test_case("atomic builds", atomic_build), test_case("debug profiles", debug_profiles),
     test_case("retained exceptions", retained_errors), test_case("mapped and stripped traces", stack_traces),
     test_case("cast fault locations", cast_locations), test_case("numeric string grammar", numeric_grammar)],

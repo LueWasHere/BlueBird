@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "compiler/modules.h"
+#include "runtime/class.h"
 #include "compiler/manifest.h"
 #include <limits.h>
 #include "core/storage.h"
@@ -8,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+
+typedef struct { const char *local; Node *function; } Import;
 
 typedef struct {
     struct stat identity;
@@ -50,9 +53,9 @@ void select_module(int id) {
 
 Node *imported_function(Token *name) {
     Module *m = files + name->module;
-    Node **imports = m->imports.data;
+    Import *imports = m->imports.data;
     for (int i = 0; i < m->count; i++)
-        if (!strcmp(imports[i]->token->text, name->text)) return imports[i];
+        if (!strcmp(imports[i].local, name->text)) return imports[i].function;
     return NULL;
 }
 
@@ -119,7 +122,7 @@ static const char *library(int offset) {
     return directory.data;
 }
 
-static void import_function(Module *m, Token *file, Token *name, int standard) {
+static Node *import_function(Module *m, Token *file, Token *name, int standard) {
     const char *root = standard ? library(file->offset) : m->path;
     const char *slash = strrchr(root, '/');
     size_t dir = standard ? strlen(root) : slash ? (size_t)(slash + 1 - root) : 0;
@@ -166,9 +169,7 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
     // The program list is linked in dependency order. Stop at this file's tail.
     for (Node *fn = dep->first; fn; fn = fn->next) {
         if (fn->exported && !strcmp(fn->token->text, name->text)) {
-            Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
-            imports[m->count++] = fn;
-            return;
+            return fn;
         }
         if (fn == dep->last) break;
     }
@@ -183,14 +184,27 @@ static Token *import_one(Module *m, Token *t) {
     if (file->kind == NAME && file[1].kind == NAME && file[2].kind == NAME && file[3].kind == ',')
         fail(file[3].offset, "use one import per line");
     if (t->indent || file->kind != NAME || file[1].kind != NAME ||
-        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line ||
-        (file[3].kind && file[3].line == t->line))
+        strcmp(file[1].text, "import") || file[2].kind != NAME || file[2].line != t->line)
         fail(t->offset, "expected 'from module import function' on its own line");
     Token *name = file + 2;
-    if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
-
-    import_function(m, file, name, standard);
-    return name + 1;
+    if (!strcmp(name->text, "true") || !strcmp(name->text, "false"))
+        fail(name->offset, "boolean literal cannot be used as an import");
+    Token *local = name;
+    if (name[1].kind && name[1].line == t->line) {
+        if (name[1].kind != NAME || strcmp(name[1].text, "as") ||
+            name[2].kind != NAME || name[2].line != t->line ||
+            (name[3].kind && name[3].line == t->line))
+            fail(t->offset, "expected 'from module import function' on its own line");
+        local = name + 2;
+        if (!strcmp(local->text, "true") || !strcmp(local->text, "false") ||
+            !strcmp(local->text, "len") || type_name(local->text) || error_name(local->text))
+            fail(local->offset, "reserved import alias");
+    }
+    if (imported_function(local)) fail(local->offset, "duplicate import '%s'", local->text);
+    Node *fn = import_function(m, file, name, standard);
+    Import *imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
+    imports[m->count++] = (Import){local->text, fn};
+    return local + 1;
 }
 
 // Only public names in the default library belong here. An explicit import
@@ -200,10 +214,16 @@ static const struct { const char *name, *module; } defaults[] = {
     {"reverse", "collections"}, {"sum", "collections"},
     {"open", "io"}, {"read_text", "io"}, {"write_text", "io"}, {"append_text", "io"},
     {"min", "math"}, {"max", "math"}, {"clamp", "math"}, {"gcd", "math"},
+    {"sign", "math"}, {"lcm", "math"},
     {"basename", "path"}, {"dirname", "path"}, {"join_path", "path"},
     {"starts_with", "string"}, {"ends_with", "string"}, {"find", "string"},
+    {"byte_slice", "string"}, {"slice_text", "string"}, {"lower", "string"},
+    {"upper", "string"}, {"replace", "string"}, {"repeat", "string"},
     {"trim", "string"}, {"split", "string"}, {"join", "string"},
 };
+
+// Keep the call cache separate from each file's explicit import namespace.
+static Node *resolved_defaults[MAX_MODULES][sizeof defaults / sizeof defaults[0]];
 
 // Resolution calls this only after checking actual bindings, including
 // parameters and loop variables. Newly parsed dependencies join the tail
@@ -213,6 +233,7 @@ Node *default_function(Token *name) {
     if (m->standard) return NULL;
     for (size_t i = 0; i < sizeof defaults / sizeof defaults[0]; i++) {
         if (strcmp(name->text, defaults[i].name)) continue;
+        if (resolved_defaults[name->module][i]) return resolved_defaults[name->module][i];
         // A later declaration reserves this name but is not yet callable.
         for (Node *n = m->first; n; n = n->next) {
             if ((n->form == FUNCTION || n->form == CLASS) &&
@@ -221,8 +242,8 @@ Node *default_function(Token *name) {
         }
         Token file = *name;
         strcpy(file.text, defaults[i].module);
-        import_function(m, &file, name, 1);
-        return imported_function(name);
+        // A default call must never bind the name for bare reads or declarations.
+        return resolved_defaults[name->module][i] = import_function(m, &file, name, 1);
     }
     return NULL;
 }
@@ -308,7 +329,7 @@ Node *load_program(const char *path, const char *output) {
 }
 
 // Use the same manifest, interface and mixed-definition checks as imports.
-Node *load_sdk_module(const char *directory) {
+static Module *load_directory(const char *directory) {
     char path[PATH_MAX];
     if (!realpath(directory, path)) fail(-1, "cannot resolve module directory");
     const char *name = strrchr(path, '/') + 1;
@@ -319,7 +340,20 @@ Node *load_sdk_module(const char *directory) {
     strcpy(via.text, name);
     if (strlen(path) + sizeof "/bluebird.toml" > sizeof path) fail(-1, "module path too long");
     strcat(path, "/bluebird.toml");
-    Module *m = load(path, &via, 0);
+    return load(path, &via, 0);
+}
+
+Node *load_package(const char *directory) {
+    // Reserve the entry module so package declarations have import semantics.
+    files[0].path = directory;
+    files[0].loaded = 1;
+    total = 1;
+    load_directory(directory);
+    return program;
+}
+
+Node *load_sdk_module(const char *directory) {
+    Module *m = load_directory(directory);
     if (!m->manifest.count) fail(-1, "module has no native functions");
     return m->first;
 }

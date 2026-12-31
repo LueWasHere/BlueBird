@@ -72,6 +72,9 @@ a range on future assignments too.
 | `Ufloat32`, `Ufloat64` | Same precision rules, with negative results rejected. |
 
 Numeric conversions also accept [decimal strings](../language/README.md#executable-subset).
+Integer targets truncate the exact decimal toward zero before range checking.
+For example, `Uint8("-0.5")` gives zero. Floating targets accept digit-only
+text outside the integer range when representable.
 Malformed numeric text throws `ValueError`. Out-of-range numeric conversions
 throw `OverflowError`. A string of the wrong byte length for `char` or an
 integer outside 0 through 255 when packing `bytes` throws `ValueError`.
