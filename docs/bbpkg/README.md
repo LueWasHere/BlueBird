@@ -20,7 +20,7 @@ Run `build/bbpkg` from the repository root after building with `make`.
 | `bbpkg init [DIR] [--name NAME]` | Create a starter `bbpkg.toml` in `DIR` (default `.`). Rejects an existing manifest. |
 | `bbpkg add [DIR] (--path PATH \| --archive FILE \| --url URL) [--ca-bundle FILE] [--pin] [--no-install]` | Resolve a package source, infer its module name, version, and digest, add `[dependencies.<name>]` to `bbpkg.toml`, and install + lock (unless `--no-install`). |
 | `bbpkg remove [DIR] NAME [--no-install]` | Remove `[dependencies.NAME]` from `bbpkg.toml`, remove it from `bbpkg.lock`, and delete its installed directory from `module_root` (unless `--no-install`). |
-| `bbpkg pack MODULE_DIR [-o FILE.bbpkg]` | Validate a module directory and write a deterministic ZIP-based `.bbpkg` archive. Default output is `<name>-<version>.bbpkg` in the current directory. |
+| `bbpkg pack MODULE_DIR [--check] [-o FILE.bbpkg]` | Validate a module directory and write a deterministic ZIP-based `.bbpkg` archive. Default output is `<name>-<version>.bbpkg` in the current directory. |
 | `bbpkg inspect FILE.bbpkg` | Validate a `.bbpkg` archive without extracting it and print its module identity, version, archive SHA-256, tree SHA-256, and sorted file entries. |
 | `bbpkg install [DIR] [--frozen] [--offline]` | Resolve dependencies from `bbpkg.toml`, verify digests against `bbpkg.lock` (creating or updating `bbpkg.lock` unless `--frozen`), and atomically materialize each package into `module_root`. |
 | `bbpkg update [DIR]` | Re-resolve dependencies from `bbpkg.toml`, verify any explicit manifest `sha256`, rewrite `bbpkg.lock`, and reinstall into `module_root`. |
@@ -113,6 +113,11 @@ declared by a module's `bluebird.toml` (`bluebird.toml`, `interface`, optional
 `source`, and any declared `native.targets` libraries).
 
 ### Deterministic packing
+
+Use `bbpkg pack MODULE_DIR --check` to run the sibling BlueBird compiler's
+package checks before writing an archive. The directory name must match
+the declared module name. A conflicting interface or missing implementation
+fails this check. Ordinary pack and offline verify retain their integrity checks.
 
 `bbpkg pack` produces reproducible byte-for-byte identical archives:
 

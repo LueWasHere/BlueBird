@@ -256,3 +256,17 @@ to TLS streams.
 one HTTPS request and returns the buffered HTTP response. It always uses
 TLS and does not retry over plain HTTP. Server-side TLS termination and
 HTTPS connection reuse are separate extensions.
+
+## Resuming a partial read
+
+Install `build/packages/net_progress.bb`, `net` and `http_clock` together.
+Use `from net_progress import receive_progress` for resumable stream reads.
+The original `receive_exact` contract is unchanged.
+
+`receive_progress(stream, size, timeout_ms)` accepts 0 through 1 MiB.
+It uses a single monotonic deadline. Its dictionary contains the bytes
+actually consumed in `data`, a boolean `complete`, a `status` of `complete`,
+`timeout`, `eof` or `error`, and a `message` for errors and timeouts.
+Invalid arguments or an unusable stream can throw before the read starts.
+After a timeout, keep the returned bytes and request only the remaining
+count. No consumed bytes are replayed by the next read.

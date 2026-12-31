@@ -317,7 +317,7 @@ Node *load_program(const char *path, const char *output) {
 }
 
 // Use the same manifest, interface and mixed-definition checks as imports.
-Node *load_sdk_module(const char *directory) {
+static Module *load_directory(const char *directory) {
     char path[PATH_MAX];
     if (!realpath(directory, path)) fail(-1, "cannot resolve module directory");
     const char *name = strrchr(path, '/') + 1;
@@ -328,7 +328,20 @@ Node *load_sdk_module(const char *directory) {
     strcpy(via.text, name);
     if (strlen(path) + sizeof "/bluebird.toml" > sizeof path) fail(-1, "module path too long");
     strcat(path, "/bluebird.toml");
-    Module *m = load(path, &via, 0);
+    return load(path, &via, 0);
+}
+
+Node *load_package(const char *directory) {
+    // Reserve the entry module so package declarations have import semantics.
+    files[0].path = directory;
+    files[0].loaded = 1;
+    total = 1;
+    load_directory(directory);
+    return program;
+}
+
+Node *load_sdk_module(const char *directory) {
+    Module *m = load_directory(directory);
     if (!m->manifest.count) fail(-1, "module has no native functions");
     return m->first;
 }

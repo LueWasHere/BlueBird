@@ -9,6 +9,9 @@ Use `bluebird --help`, `bbvm --help` or `bluebird sdk --help` to see usage.
 |---|---|
 | `bluebird [run] FILE.bb` | Compile, verify and execute in memory. |
 | `bluebird check FILE.bb` | Check source and dependencies without running the program or saving bytecode. Warn about possible typed fallthrough, explicit main calls and detectable writes to temporary copies. |
+| `bluebird check --trace-imports FILE.bb` | Print resolved dependency paths to standard error, including automatic imports. |
+| `bluebird check --package MODULE_DIR` | Check a manifest, interface, definitions and imports without running the package. |
+| `bluebird check --deployment FILE.bb` | Check native manifests, signatures and target libraries without loading them. For bytecode use `--module-root DIR FILE.bbc`. Dynamic loader dependencies and provider startup are checked only at runtime. |
 | `bluebird --version` or `bbvm --version` | Show the build identifier and supported image versions. |
 | `bluebird build FILE.bb [-o FILE.bbc]` | Save verified bytecode. The default output is a sibling file with the extension replaced. |
 | `bluebird [run] FILE.bbc` or `bbvm FILE.bbc` | Run a compiled image. Only the compiler accepts source. |

@@ -5,6 +5,7 @@ from testenv import temp_dir
 from testenv import temp_path
 from testenv import close_temp
 from testenv import list_files
+from testlib import assert_true
 from testlib import test_case
 from testlib import run_fixtures_or_fail
 
@@ -29,6 +30,8 @@ fn diamond(fixture)
     app = root + "/app.bb"
     write_text(app, "from left import left\nfrom right import right\nfn hidden(x) { return x }\nprint(left(10) + right(10) + hidden(1))\n")
     invoke(["build/bluebird", "check", app], 0)
+    trace = invoke(["build/bluebird","check","--trace-imports",app],0)
+    assert_true(find(string(trace["stderr"]),root + "/base.bb") >= 0,"missing resolved module")
     expect_output(["build/bluebird", app], "28\n")
     for mode in ["--embed-source", "--strip", "--no-source-map"]
         invoke(["build/bluebird", "build", app, mode, "-o", root + "/" + mode + ".bbc"], 0)

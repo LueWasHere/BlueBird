@@ -193,6 +193,11 @@ bool load_providers(BBImage *b, LaunchOptions options, SourceManifest source,
         plans[n].fd = -1;
         if (!prepare(b, &plans[n++], &b->external[i], root, source, error, capacity)) goto failed;
     }
+    if (options.deployment) {
+        // Preflight never loads executable code, even from a trusted root.
+        for (size_t i = 0; i < n; i++) close(plans[i].fd);
+        return true;
+    }
     size_t next = 0;
     for (Id i = 0; i < b->externals; i += b->external[i].module->count) {
         Provider *m = b->external[i].module;

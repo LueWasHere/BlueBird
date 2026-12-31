@@ -175,7 +175,7 @@ net: build/net.so build/http_clock.so
 	install -d build/packages/net
 	install -m 644 bluebird/packages/net/bluebird.toml bluebird/packages/net/net.bbi build/packages/net/
 	install -m 755 build/net.so build/packages/net/
-	install -m 644 bluebird/packages/http.bb bluebird/packages/http_client.bb bluebird/packages/http_server.bb build/packages/
+	install -m 644 bluebird/packages/http.bb bluebird/packages/http_client.bb bluebird/packages/http_server.bb bluebird/packages/net_progress.bb build/packages/
 
 .PHONY: testlib
 testlib:

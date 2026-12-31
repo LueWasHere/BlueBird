@@ -5,6 +5,7 @@
 #include "compiler/portable.h"
 #include "bytecode/image.h"
 #include "core/storage.h"
+#include "core/display.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -48,6 +49,18 @@ int main(int argc, char **argv) {
     const char *command = argc > 1 ? argv[1] : "";
     bool build = !strcmp(command, "build");
     BuildOptions options = {.check = !strcmp(command, "check")};
+    bool trace = false, package = false;
+    if (options.check) {
+        int dst = 2;
+        for (int i = 2; i < argc; i++) {
+            if (!trace && !strcmp(argv[i], "--trace-imports")) trace = true;
+            else if (!package && !strcmp(argv[i], "--package")) package = true;
+            else if (!options.launch.deployment && !strcmp(argv[i], "--deployment"))
+                options.launch.deployment = true;
+            else argv[dst++] = argv[i];
+        }
+        argv[argc = dst] = NULL;
+    }
     if (strcmp(command, "verify") && !launch_options(&argc, argv, &options.launch)) return 2;
     if (build && options.launch.disabled) {
         fputs("Invalid build option: --no-native\n", stderr);
@@ -63,7 +76,7 @@ int main(int argc, char **argv) {
     if (*command == '-' || (explicit && argc >= 3 && argv[2][0] == '-') ||
         (build ? argc < 3 : argc != (explicit ? 3 : 2))) {
         bool help = argc == 2 && !strcmp(argv[1], "--help");
-        fprintf(help ? stdout : stderr, "Usage: bluebird [--help | --version]\n       bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird sdk --help\n       bluebird test DIR [--filter TEXT] [--timeout-ms N] [--no-native]\n       bluebird check [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n"
+        fprintf(help ? stdout : stderr, "Usage: bluebird [--help | --version]\n       bluebird [run] [--no-native] [--module-root DIR] FILE.bb | FILE.bbc\n       bluebird sdk --help\n       bluebird test DIR [--filter TEXT] [--timeout-ms N] [--no-native]\n       bluebird check [--no-native] [--module-root DIR] [--trace-imports] [--deployment] FILE.bb | FILE.bbc\n       bluebird check --package MODULE_DIR\n"
                         "       bluebird verify FILE.bbc\n       bluebird inspect FILE.bbc\n"
                         "       bluebird disasm FILE.bbc [-o FILE.bba]\n"
                         "       bluebird build [--module-root DIR] FILE.bb [-o FILE.bbc] [--release]\n"
@@ -101,9 +114,20 @@ int main(int argc, char **argv) {
             sprintf(dest, "%s%s", path, ext && !strcmp(ext, ".bb") ? "c" : ".bbc");
             output = dest;
         }
-    } else if ((ext && !strcmp(ext, ".bbc")) || image_file(path)) return bb_file(path, !options.check, options.launch);
+    } else if (!package && ((ext && !strcmp(ext, ".bbc")) || image_file(path))) {
+        if (trace) { fputs("Import tracing requires source\n", stderr); return 2; }
+        return bb_file(path, !options.check, options.launch);
+    }
     set_module_root(options.launch.root);
-    Node *root = load_program(path, output);
+    Node *root = package ? load_package(path) : load_program(path, output);
     int slots = resolve(root);
+    if (trace) {
+        for (int i = 1; i < module_count(); i++) {
+            const char *name = module_path(i);
+            char safe[8192];
+            display_fragment(safe, sizeof safe, (const unsigned char *)name, strlen(name));
+            fprintf(stderr, "import %s\n", safe);
+        }
+    }
     return build_image(root, slots, path, output, options);
 }
