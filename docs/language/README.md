@@ -303,8 +303,37 @@ for key in counts
 total: 9
 ```
 
-Collection loops visit a snapshot of the list or dictionary keys in
-insertion order. A while loop checks a boolean condition before each
+A single iterator visits list elements or dictionary keys in insertion order.
+Two iterators visit dictionary keys and values together. The dictionary
+expression runs once. The loop takes a snapshot of the pairs before the
+first iteration, so replacing a value or inserting a key during the loop
+does not change the remaining pairs.
+
+```bluebird
+d = {"some": "dict"}
+for key, value in d
+    print(key, value)
+for _, value in d
+    print(value)
+for key, _ in d
+    print(key)
+```
+
+**Output**
+
+```text
+some dict
+dict
+some
+```
+
+In a pair, `_` discards that position without binding a name or hiding an
+outer `_`. Both positions may be discarded. Named iterators must be distinct
+and can each have a type annotation, as in `for k: string, v: int64 in d`.
+A discard cannot have an annotation. A single `for _ in d` retains its
+original meaning and binds the key to `_`.
+
+A while loop checks a boolean condition before each
 iteration. Use break and continue to exit or advance the innermost loop.
 Each range, list or dictionary iteration creates a fresh iterator binding.
 A reference to the first iteration keeps that binding when the loop advances.

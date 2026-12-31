@@ -541,7 +541,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
     case 0x70: case 0x71:
         assign(b, frame, d, bb_collection(b, op, frame->slots + fields[1], count, x, y, x));
         break;
-    case 0x72: case 0x75: case 0x76: case 0x77:
+    case 0x72: case 0x75: case 0x76: case 0x77: case BB_OP_PAIRS:
         assign(b, frame, d, bb_collection(b, op, NULL, 0, x, y, x));
         break;
     case 0x73: case 0x74: case 0x78: case 0x79: {

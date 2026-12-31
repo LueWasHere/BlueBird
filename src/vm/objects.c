@@ -1,4 +1,5 @@
 #include "vm/slots.h"
+#include "bytecode/opcodes.h"
 #include "extensions/runtime.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -481,6 +482,15 @@ static Scalar collection(BBImage *b, Id op, Scalar *args, Id count,
             v.length++;
         }
         return v;
+    }
+    if (op == BB_OP_PAIRS) {
+        if (x.type != DICT) reject(b, "expected dictionary");
+        // Copy the alternating slots once. Repeated dictionary lookups
+        // would scan earlier keys again and observe later mutations.
+        Scalar pairs = {.type=LIST, .length=x.length, .owned=1, .object=bb_object(b, x.length, 0)};
+        if (x.length) memcpy(pairs.object->items, x.object->items, x.length * sizeof(Scalar));
+        retain_items(pairs.object, x.length);
+        return pairs;
     }
     if (op == 0x74 && x.type != LIST) reject(b, "type mismatch: append requires a list");
     if (x.type != LIST && x.type != DICT && x.type != BYTES && x.type != STRING)

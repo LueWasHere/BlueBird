@@ -214,7 +214,7 @@ static void directory(BBImage *b, size_t length) {
     b->minor = version >> 16;
     Id required = 9;
     b->features = word(b, &r);
-    if (b->features & ~BB_FEATURE_RECOVERY) reject(b, "unsupported feature");
+    if (b->features & ~(BB_FEATURE_RECOVERY | BB_FEATURE_PAIRS)) reject(b, "unsupported feature");
     Id n = word(b, &r);
     if (word(b, &r) != 32) reject(b, "invalid directory offset");
     b->entry = word(b, &r);

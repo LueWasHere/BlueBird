@@ -48,6 +48,7 @@ typedef enum {
     BB_OP_SNAPSHOT = 0x77,
     BB_OP_PUT_REF = 0x78,
     BB_OP_APPEND_REF = 0x79,
+    BB_OP_PAIRS = 0x7a,
     BB_OP_REF = 0x80,
     BB_OP_WRITE = 0x81,
     BB_OP_REBIND_REF = 0x82,

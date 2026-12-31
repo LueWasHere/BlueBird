@@ -8,7 +8,7 @@
 typedef struct BBImage BBImage;
 
 // Required wire features. Bit zero is reserved by the legacy rejection vectors.
-enum { BB_FEATURE_RECOVERY = 1u << 1 };
+enum { BB_FEATURE_RECOVERY = 1u << 1, BB_FEATURE_PAIRS = 1u << 2 };
 
 /* The image owns its file bytes and decoded metadata. */
 BBImage *bb_load(const char *path, char *error, size_t capacity);

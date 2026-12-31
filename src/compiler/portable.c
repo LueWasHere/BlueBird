@@ -19,7 +19,7 @@ typedef struct { Buffer bytes; Id size, count; } Section;
 static Section pool, types, globals, functions, classes, code, handlers, debug, locations, symbols;
 static Section *sections[] = {&pool,&types,&globals,&functions,&classes,&code,&handlers,&debug};
 static BuildOptions options;
-static bool direct, callables, preserve_arguments;
+static bool direct, callables, preserve_arguments, uses_pairs;
 static Buffer declarations;
 // Keep call sites even for stripped builds. The verifier knows which local
 // aliases are still provably bound after control-flow joins and side effects.
@@ -165,10 +165,11 @@ static struct {
     bool *protected_slots;
 } fn;
 static Id pc(void) { return code.size - fn.start; }
-static Id slot(Node *n) {
-    Id id = n->slot;
+static Id local_slot(Id id) {
     return id + (fn.receiver != ABSENT && id >= fn.arity);
 }
+
+static Id slot(Node *n) { return local_slot(n->slot); }
 
 static Id temps(Id count) {
     if (count > LIMIT - fn.top) fail(-1, "portable frame exceeds 4096 slots");
@@ -639,7 +640,45 @@ static void assignment(Node *n, Id src) {
 
 static void statements(Node *root, Loop *outer);
 
+static void pair_loop(Node *n) {
+    uses_pairs = true;
+    Loop loop = {.active=fn.active_count};
+    Id items = local_slot(n->limit);
+    if (fn.protected_slots) fn.protected_slots[items] = true;
+    expression(n->left, items);
+    line(n->token);
+    op(BB_OP_PAIRS, 0); arg(items); arg(items);
+    Id index = temps(1), limit = temps(1), cond = temps(1);
+    move(index, 0, 3);
+    op(BB_OP_LEN, 0); arg(limit); arg(items);
+    Id begin = pc();
+    op(BB_OP_LT, 0); arg(cond); arg(index); arg(limit);
+    Id end = jump(BB_OP_JF, cond);
+    for (Node *part = n; part; part = part->args) {
+        if (part->declaration) {
+            line(part->token);
+            declare(part);
+            reset(slot(part));
+            op(BB_OP_INDEX, 0); arg(slot(part)); arg(items); arg(index);
+            if (fn.protected_slots) fn.protected_slots[slot(part)] = true;
+        }
+        op(BB_OP_ADD, 48); arg(index); arg(index); arg(1);
+    }
+    statements(n->body, &loop);
+    resolve_jumps(loop.continues);
+    branch(begin);
+    patch(&code, end, pc());
+    resolve_jumps(loop.breaks);
+    for (Node *part = n; part; part = part->args)
+        if (part->declaration) reset(slot(part));
+    reset(items);
+}
+
 static void repeat(Node *n) {
+    if (n->form == EACH && n->args) {
+        pair_loop(n);
+        return;
+    }
     Loop loop = {.active=fn.active_count};
     Id begin = pc(), cond, index = 0, limit = 0;
     bool direct_iter = false;
@@ -1156,7 +1195,7 @@ static int write_image(const char *path, const char *output) {
     Id offset = 32 + 24*count;
     append(&header, "BBVM", 4);
     number(&header, 0, 2); number(&header, callables ? 2 : 1, 2);
-    word(&header, BB_FEATURE_RECOVERY); word(&header, count); word(&header, 32); word(&header, 0);
+    word(&header, BB_FEATURE_RECOVERY | (uses_pairs ? BB_FEATURE_PAIRS : 0)); word(&header, count); word(&header, 32); word(&header, 0);
     number(&header, 0, 8);
     for (Id i = 0; i < count; i++) {
         Id id = i < legacy ? i+1 : 9+i-legacy;

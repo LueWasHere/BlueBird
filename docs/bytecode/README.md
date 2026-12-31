@@ -94,7 +94,7 @@ alignment gaps or native structs occur on disk. Reserved bits must be zero.
 | 0 | magic[4] | 42 42 56 4d (hex, BBVM) |
 | 4 | major:u16 | 0 |
 | 6 | minor:u16 | 1 |
-| 8 | features | 0 for legacy images or 2 for runtime error recovery |
+| 8 | features | required bits, 0x02 for runtime error recovery and 0x04 for dictionary pairs |
 | 12 | sectionCount | number of directory records |
 | 16 | directoryOffset | 32 |
 | 20 | entry | free function ID, zero parameters, result NONE |
@@ -250,6 +250,7 @@ constant ID. Multiple opcodes on one row share a layout in listed order.
 | 77 | SNAPSHOT | D S | snapshot list values or ordered dictionary keys, or preserve bytes in 0.2 |
 | 78 | PUT_REF | L S S | update an indexed collection through a required alias |
 | 79 | APPEND_REF | L S | append to a list through a required alias |
+| 7a | PAIRS | D S | snapshot a dictionary as alternating keys and values in insertion order |
 | 80 | REF | D L | bind a fresh alias to a cell |
 | 81 | WRITE | L S | assign through an alias |
 | 82 | REBIND_REF | D L | redirect an existing binding to another cell |
@@ -268,8 +269,7 @@ ADD_DYNAMIC concatenates two strings, two errors, or one of each,
 using each error’s message. Numeric operands use ADD semantics. Other
 pairs fail. SNAPSHOT returns a list independent of subsequent collection
 updates. In 0.1 only lists and dictionaries are iterable. ADD, CONCAT and KEYS
-retain their more specific contracts. Experimental 0.1 now defines
-59 instructions. Earlier readers reject images
+retain their more specific contracts. Earlier readers reject images
 containing the new opcodes.
 
 Reject every unassigned opcode, including reserved module range b0–bf.
@@ -299,6 +299,14 @@ before committing a call result. Construction and initialization functions
 are accessible only through construction operations. SUPER requires an
 instance context. Static checks apply to known targets, dynamic checks
 to late dispatch.
+
+### Required dictionary pairs feature
+
+In both 0.1 and 0.2, PAIRS requires feature bit 2 (mask 0x04). Reject
+PAIRS when the bit is clear. The source must be a dictionary. The result
+is a list of length twice the entry count. Each key is immediately followed
+by its value. The compiler sets this bit only for programs with pair loops.
+A discard skips the corresponding indexed read and still advances the cursor.
 
 ### Required recovery feature
 

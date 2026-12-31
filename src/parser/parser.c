@@ -381,9 +381,20 @@ static Node *statement_body(void) {
         int wrapped = take('(');
         Node *n = node(LOOP, expect(NAME));
         if (take(':')) n->type = binding_type();
+        if (take(',')) {
+            Node *value = n->args = node(EACH, expect(NAME));
+            if (take(':')) value->type = binding_type();
+            if (strcmp(value->token->text, "_") && !strcmp(n->token->text, value->token->text))
+                fail(value->token->offset, "duplicate iterator name");
+            for (Node *part = n; part; part = part->args)
+                if (part->type && !strcmp(part->token->text, "_"))
+                    fail(part->token->offset, "discard cannot have a type annotation");
+        }
         if (!word("in")) fail(at->offset, "expected in");
         at++;
         n->left = expression();
+        if (n->args && at->kind == RANGE)
+            fail(at->offset, "two iterators require a dictionary");
         if (take(RANGE)) n->right = expression();
         else n->form = EACH;
         if (wrapped) expect(')');

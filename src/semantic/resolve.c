@@ -387,7 +387,11 @@ int resolve(Node *root) {
             if (n->right) expression(n->right);
             int outer = count;
             depth++;
-            bind(n, 1);
+            if (n->args) {
+                // Pair discards do not shadow an outer variable named "_".
+                if (strcmp(n->token->text, "_")) bind(n, 1);
+                if (strcmp(n->args->token->text, "_")) bind(n->args, 1);
+            } else bind(n, 1);
             n->limit = allocate(n->token->offset);
             resolve(n->body);
             count = outer;
