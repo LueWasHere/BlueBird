@@ -92,6 +92,9 @@ static Scalar constrain(BBImage *b, Id t, Scalar v, bool cast) {
     char reason[160];
     if (t >= 2 && t <= 9 && v.type == SIGNED)
         snprintf(reason, sizeof reason, "integer %" PRId64 " out of range for %s", v.i, type_label(t));
+    else if (t >= 2 && t <= 5 && v.type == UNSIGNED &&
+             v.u <= ((uint64_t)INT64_MAX >> (64 - (8 << (t-2)))))
+        snprintf(reason, sizeof reason, "type mismatch: expected %s, got unsigned integer", type_label(t));
     else if (t >= 2 && t <= 9 && v.type == UNSIGNED)
         snprintf(reason, sizeof reason, "integer %" PRIu64 " out of range for %s", v.u, type_label(t));
     else

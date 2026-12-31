@@ -163,7 +163,7 @@ HeapObject *bb_object(BBImage *b, Id count, size_t bytes);
 HeapObject *bb_object_raw(BBImage *b, Id count, size_t bytes);
 size_t bb_collect(BBImage *b, Frame *frame, Scalar *globals);
 Scalar bb_read(Scalar v);
-Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot);
+Scalar bb_prepare_argument(BBImage *b, Scalar binding, Scalar snapshot, bool immutable);
 Scalar bb_argument_ref(Scalar v);
 Scalar bb_target(Scalar v);
 Scalar bb_copy(BBImage *b, Scalar v);

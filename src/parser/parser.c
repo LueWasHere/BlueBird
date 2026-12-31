@@ -395,6 +395,8 @@ static Node *statement_body(void) {
             update->right = expression();
             return update;
         }
+        if (call->form == INDEX && at->kind == '=')
+            fail(start->offset, "update a local copy and assign it back to the collection");
         if (call->form == MEMBER && take('=')) {
             call->form = FIELD_SET;
             call->right = expression();

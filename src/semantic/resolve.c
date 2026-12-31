@@ -172,10 +172,14 @@ static void resolve_expression(Node *n) {
             param = param->next;
         }
         if (param) fail(n->token->offset, "too few arguments");
+        if (!n->discard && n->function->type && !strcmp(n->function->type->text, "none"))
+            fail(offset, "capture of none");
     } else if (n->form == ARRAY || n->form == MAP) {
         for (Node *arg = n->args; arg; arg = arg->next) expression(arg);
     } else if (n->form == READ || n->form == ADDRESS_OF) {
         Node *binding = lookup(n->token);
+        if (!binding && n->form == ADDRESS_OF && global_binding(n))
+            fail(offset, "cannot reference a global from a function");
         if (!binding && n->form == READ) binding = global_binding(n);
         n->binding = binding;
         if (!binding && n->form == READ && !n->token->module && find_class(name)) {
@@ -211,6 +215,8 @@ static void bind(Node *n, int local) {
     int offset = n->token->offset;
     if (!local && old) {
         if (n->declaration) fail(offset, "duplicate declaration");
+        if (old->through_ref && n->form != WRITE)
+            fail(offset, "write through reference parameter with @");
         if (old->immutable && n->form != WRITE) fail(offset, "immutable binding");
         old->referenced = 1;
         old->mutated = 1;

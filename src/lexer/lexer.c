@@ -105,6 +105,9 @@ static char *scan(char *p, int line, int indent, int depth) {
                 }
             }
             if (!*p) fail(opening, "unterminated block comment");
+            // Only leading whitespace determines the indentation of code
+            // following a block comment on the same line.
+            start = 0;
             p += 3;
             continue;
         }

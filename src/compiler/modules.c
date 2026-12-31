@@ -119,7 +119,7 @@ static const char *library(int offset) {
     return directory.data;
 }
 
-static void import_function(Module *m, Token *file, Token *name, int standard) {
+static Node *import_function(Module *m, Token *file, Token *name, int standard) {
     const char *root = standard ? library(file->offset) : m->path;
     const char *slash = strrchr(root, '/');
     size_t dir = standard ? strlen(root) : slash ? (size_t)(slash + 1 - root) : 0;
@@ -166,9 +166,7 @@ static void import_function(Module *m, Token *file, Token *name, int standard) {
     // The program list is linked in dependency order. Stop at this file's tail.
     for (Node *fn = dep->first; fn; fn = fn->next) {
         if (fn->exported && !strcmp(fn->token->text, name->text)) {
-            Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
-            imports[m->count++] = fn;
-            return;
+            return fn;
         }
         if (fn == dep->last) break;
     }
@@ -189,7 +187,9 @@ static Token *import_one(Module *m, Token *t) {
     Token *name = file + 2;
     if (imported_function(name)) fail(name->offset, "duplicate import '%s'", name->text);
 
-    import_function(m, file, name, standard);
+    Node *fn = import_function(m, file, name, standard);
+    Node **imports = reserve(&m->imports, m->count + 1u, sizeof *imports, name->offset);
+    imports[m->count++] = fn;
     return name + 1;
 }
 
@@ -200,8 +200,11 @@ static const struct { const char *name, *module; } defaults[] = {
     {"reverse", "collections"}, {"sum", "collections"},
     {"open", "io"}, {"read_text", "io"}, {"write_text", "io"}, {"append_text", "io"},
     {"min", "math"}, {"max", "math"}, {"clamp", "math"}, {"gcd", "math"},
+    {"sign", "math"}, {"lcm", "math"},
     {"basename", "path"}, {"dirname", "path"}, {"join_path", "path"},
     {"starts_with", "string"}, {"ends_with", "string"}, {"find", "string"},
+    {"byte_slice", "string"}, {"slice_text", "string"}, {"lower", "string"},
+    {"upper", "string"}, {"replace", "string"}, {"repeat", "string"},
     {"trim", "string"}, {"split", "string"}, {"join", "string"},
 };
 
@@ -221,8 +224,8 @@ Node *default_function(Token *name) {
         }
         Token file = *name;
         strcpy(file.text, defaults[i].module);
-        import_function(m, &file, name, 1);
-        return imported_function(name);
+        // A default call must never bind the name for bare reads or declarations.
+        return import_function(m, &file, name, 1);
     }
     return NULL;
 }

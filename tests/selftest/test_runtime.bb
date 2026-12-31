@@ -103,6 +103,20 @@ fn peak(values, start, end)
         if values[i] > result { result = values[i] }
     return result
 
+fn scope_heap(fixture)
+    for exit in ["", "break", "continue", "throw ValueError(\"stop\")"]
+        body = "x: string = repeat(\"x\",131072)\n        " + exit
+        block = "    for i in 0..1\n        " + body + "\n"
+        if starts_with(exit,"throw")
+            block = "    try\n        " + body + "\n    catch e {}\n"
+        source = "fn run()\n" + repeat_text(block,8) + "    for j in 0..100\n        y = string(j)+\"!\"\nrun()\n"
+        path = program(fixture,source)
+        result = invoke(["env","BBVM_GC_STRESS=1","BLUEBIRD_GC_STATS=1","build/bluebird",path],0)
+        lines = split(string(result["stderr"]),"\n")
+        assert_true(len(lines) > 2,"missing heap measurements")
+        last = split(lines[len(lines)-2]," ")
+        assert_true(int64(split(last[1],"=")[1]) < 131072,"expired local retained after " + exit)
+
 fn unwind_and_heap(fixture)
     path = program(fixture, read_text("tests/stress/unwind.bb"))
     result = invoke(["env", "BLUEBIRD_GC_STATS=1", "build/bluebird", path], 0)
@@ -129,6 +143,7 @@ cases = [test_case("wide straight-line block", straight_line_slots),
     test_case("many functions and parameters", many_functions), test_case("long expression", long_expression),
     test_case("large source", large_source), test_case("large instruction stream", large_instructions),
     test_case("long branch chain", long_branch_chain), test_case("large input diagnostic", large_input_diagnostic),
+    test_case("scope heap", scope_heap),
     test_case("unwind and live heap", unwind_and_heap)]
 environment = run_process(["printenv", "BB_SANITIZED"], "", 1000, 1024)
 if environment["exit_code"] != 0

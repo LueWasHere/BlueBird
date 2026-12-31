@@ -138,6 +138,8 @@ static struct {
     Id id, start, arity, receiver, result, top, peak, last_location;
     bool constructor;
     Local locals[LIMIT];
+    Id active[LIMIT], active_count;
+    bool *protected_slots;
 } fn;
 static Id pc(void) { return code.size - fn.start; }
 static Id slot(Node *n) {
@@ -486,6 +488,18 @@ static void expression(Node *n, Id d) {
             else move(x, slot(n), 0);
         }
         base = arguments(n->args, &count, preserve_arguments);
+        // A stable local function value has the same signature as a direct call.
+        Node *bound = n->binding;
+        if (n->form == INDIRECT && bound && !bound->mutated && !bound->addressed &&
+            !bound->shared && bound->form == ASSIGN && bound->left &&
+            bound->left->form == FUNCTION_VALUE) {
+            Node *target = bound->left->function;
+            Id arity = 0;
+            for (Node *a = target->args; a; a = a->next) arity++;
+            if (arity != count) fail(t->offset, "wrong argument count");
+            if (!n->discard && target->type && !strcmp(target->type->text, "none"))
+                fail(t->offset, "capture of none");
+        }
         line(t);
         if (n->form == CALL) {
             op(n->function->provider ? BB_OP_CALL_EXTERNAL : BB_OP_CALL, 0); arg(n->discard ? ABSENT : d); arg(n->function->entry);
@@ -515,6 +529,10 @@ static void expression(Node *n, Id d) {
         break;
     }
     case UNARY: case LENGTH: {
+        if (n->form == LENGTH && n->left->form == LITERAL && n->left->token->kind == STRING) {
+            move(d, (Id)strlen(n->left->token->literal), 3);
+            break;
+        }
         Id opc = n->form == LENGTH ? BB_OP_LEN : t->kind == '-' ? BB_OP_NEG : t->kind == '+' ? BB_OP_POS : BB_OP_NOT;
         Id mx = 0;
         x = direct_operand(n->left, opc, true, true, &mx);
@@ -558,7 +576,21 @@ static void expression(Node *n, Id d) {
     fn.top = saved;
 }
 
-typedef struct { Id breaks, continues; } Loop;
+// RESET drops a frame root without overwriting any escaped reference cell.
+static void track_local(Node *n) {
+    if (!n || !n->declaration || n->shared || n->global) return;
+    Id i = slot(n);
+    if (!n->addressed && fn.locals[i].type && fn.locals[i].type <= 13) return;
+    if (!n->addressed && !n->mutated && n->left && numeric_expr(n->left)) return;
+    fn.active[fn.active_count++] = i;
+    if (fn.protected_slots) fn.protected_slots[i] = true;
+}
+
+static void clear_locals(Id saved) {
+    for (Id i = saved; i < fn.active_count; i++) reset(fn.active[i]);
+}
+
+typedef struct { Id breaks, continues, active; } Loop;
 static void link_jump(Id *head) {
     branch(*head);
     *head = code.size-4;
@@ -595,7 +627,7 @@ static void assignment(Node *n, Id src) {
 static void statements(Node *root, Loop *outer);
 
 static void repeat(Node *n) {
-    Loop loop = {0};
+    Loop loop = {.active=fn.active_count};
     Id begin = pc(), cond, index = 0, limit = 0;
     bool direct_iter = false;
     if (n->form == WHILE) {
@@ -634,7 +666,7 @@ static void repeat(Node *n) {
     line(n->token);
     // Detach a promoted iterator cell on each successful iteration. When the
     // iterator is unused or held directly in its own slot, skip reset and copy.
-    bool dead = n->form == LOOP && !n->addressed && !n->shared && !n->referenced;
+    bool dead = n->form == LOOP && !n->type && !n->addressed && !n->shared && !n->referenced;
     bool skip_reset = dead || direct_iter ||
                       (n->form == EACH && !n->addressed && !n->shared && !n->immutable && !n->type);
     if (n->form != WHILE && !skip_reset) reset(slot(n));
@@ -654,8 +686,14 @@ static void repeat(Node *n) {
 
 static void guarded(Node *n, Loop *loop) {
     Id start = pc(), exits = 0;
+    bool touched[LIMIT] = {0};
+    bool *parent = fn.protected_slots;
+    fn.protected_slots = touched;
     op(0, 0);
     statements(n->body, loop);
+    fn.protected_slots = parent;
+    if (parent)
+        for (Id i = 0; i < fn.top; i++) parent[i] |= touched[i];
     Id end = pc();
     link_jump(&exits);
     for (Node *h = n->otherwise; h; h = h->next) {
@@ -664,7 +702,13 @@ static void guarded(Node *n, Loop *loop) {
         word(&handlers, pc()); word(&handlers, h->type ? annotation(h->type) : 18);
         word(&handlers, slot(h));
         handlers.count++;
+        // Unwinding bypasses ordinary scope exits inside the protected block.
+        for (Id i = 0; i < fn.top; i++) if (touched[i]) reset(i);
+        Id saved = fn.active_count;
+        track_local(h);
         statements(h->body, loop);
+        clear_locals(saved);
+        fn.active_count = saved;
         link_jump(&exits);
     }
     resolve_jumps(exits);
@@ -674,7 +718,11 @@ static void update_collection(Node *n) {
     Id opc = n->through_ref ? (n->right ? BB_OP_PUT_REF : BB_OP_APPEND_REF)
                             : (n->right ? BB_OP_PUT : BB_OP_APPEND);
     Id mf = 0, ms = 0;
-    Id first = direct_operand(n->left, opc, true, pure(n->right), &mf);
+    // PUT fast paths take a slot index. A literal index would otherwise
+    // force every iteration through the generic interpreter.
+    bool index_slot = opc == BB_OP_PUT && n->left->form == LITERAL &&
+                      n->left->token->kind == NUMBER && fn.top < LIMIT - 1;
+    Id first = index_slot ? evaluate(n->left) : direct_operand(n->left, opc, true, pure(n->right), &mf);
     Id second = n->right ? direct_operand(n->right, opc, false, true, &ms) : 0;
     Id dest = slot(n);
     Id modes = (mf << 2) | (ms << 4);
@@ -701,6 +749,7 @@ static void update_collection(Node *n) {
 }
 
 static void statements(Node *root, Loop *outer) {
+    Id scope = fn.active_count;
     for (Node *n = root; n; n = n->next) {
         if (n->form == FUNCTION || n->form == CLASS) continue;
         line(n->token);
@@ -725,6 +774,7 @@ static void statements(Node *root, Loop *outer) {
         case LOOP: case EACH: case WHILE: repeat(n); break;
         case BREAK: case CONTINUE:
             if (!outer) fail(n->token->offset, "outside loop");
+            clear_locals(outer->active);
             link_jump(n->form == BREAK ? &outer->breaks : &outer->continues);
             break;
         case TRY: guarded(n, outer); break;
@@ -824,8 +874,14 @@ static void statements(Node *root, Loop *outer) {
             break;
         default: fail(n->token->offset, "unsupported portable statement");
         }
+        if (n->form == ASSIGN || n->form == REF) {
+            track_local(n);
+            track_local(n->body);
+        }
         fn.top = saved;
     }
+    if (!terminates(root)) clear_locals(scope);
+    fn.active_count = scope;
 }
 
 static void function(Node *n, Node *root, int slots, Node *main_fn) {
@@ -1141,7 +1197,8 @@ static int write_image(const char *path, const char *output) {
                     at = function->args;
                     for (Id i = 1; at && i < context.parameter; i++) at = at->next;
                 }
-                if (at) {
+                // Standard library parameter errors belong at the caller.
+                if (at && !(context.parameter && context.line && standard_module(at->token->module))) {
                     select_module(at->token->module);
                     where = at->token->offset;
                 }

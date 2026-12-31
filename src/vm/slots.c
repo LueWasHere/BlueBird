@@ -414,7 +414,9 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
         x = source(b, frame, globals, mode, operand, in->src_offset[0]);
         if (op == 0xb3) {
             b->offset_delta = in->src_offset[0];
-            x = bb_prepare_argument(b, mode ? globals[operand] : frame->slots[operand], x);
+            Binding source_binding = mode ? b->global[operand] : f->slot[operand];
+            x = bb_prepare_argument(b, mode ? globals[operand] : frame->slots[operand],
+                                    x, source_binding.flags & 1);
             b->offset_delta = 0;
         }
     }
@@ -516,7 +518,7 @@ static COLD_NOINLINE Frame *exec_decoded(BBImage *b, Frame *frame, Scalar *globa
     }
     case 0x60: assign(b, frame, d, (Scalar){.type=CLASS, .length=fields[1]}); break;
     case 0x61: {
-        if (!frame->stage && x.type != CLASS) reject(b, "expected class");
+        if (!frame->stage && x.type != CLASS) reject(b, "expected callable or class");
         Id id = frame->stage ? b->named[frame->pending.type - 256].owner : x.length;
         return construct(b, frame, id, d, NULL, fields[2], count, cur_ip);
     }
